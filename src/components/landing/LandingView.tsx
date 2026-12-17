@@ -1,5 +1,5 @@
 import gsap from "gsap";
-import { ArrowDown, ArrowRight, ArrowUpRight, Eye, Loader2, MapPin, Navigation, Route } from "lucide-react";
+import { ArrowDown, ArrowUpRight, ChevronsRight, Eye, Loader2, MapPin, Navigation, Route } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { HeadlightMode, RoutePreset } from "@/types";
@@ -159,16 +159,16 @@ export function LandingView() {
       </div>
 
       {/* Fixed Top Bar */}
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 h-16 border-b border-[#1E1E22] bg-[#0C0C0D]">
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 h-16 border-b border-[#2A2620] bg-[#0D0C0B]/95">
         <div className="mx-auto flex h-full w-full max-w-[1180px] items-center justify-between px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <Eye size={22} strokeWidth={1.5} className="shrink-0 text-ink" aria-hidden="true" />
-            <span className="brand-title shrink-0 text-lg font-medium text-ink">Drishti</span>
-            <div className="ml-2 flex min-w-0 items-center gap-2 rounded-sm border border-line bg-surface-2 px-2.5 py-1 text-[11px] text-ink-2">
+            <Eye size={22} strokeWidth={1.5} className="shrink-0 text-[#F3EDE0]" aria-hidden="true" />
+            <span className="brand-title shrink-0 text-lg font-medium text-[#F3EDE0]">Drishti</span>
+            <div className="ml-2 flex min-w-0 items-center gap-2 rounded-sm border border-[#363128] bg-[#141210] px-2.5 py-1 text-[11px] text-[#CFC6B4]">
               <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: live ? "#34A853" : "#5E5E66" }} />
               <span className="whitespace-nowrap">{live ? "Live telemetry" : landingAnchor.status === "loading" ? "Connecting telemetry" : "Telemetry unavailable"}</span>
               {live && visibility && landingAnchor.pm2_5 !== null && (
-                <span className="hidden whitespace-nowrap border-l border-line pl-2 font-mono tnum text-ink lg:inline">
+                <span className="hidden whitespace-nowrap border-l border-[#363128] pl-2 font-mono tnum text-[#F3EDE0] lg:inline">
                   {visibility} vis · {landingAnchor.pm2_5.toFixed(0)} PM2.5
                 </span>
               )}
@@ -179,13 +179,27 @@ export function LandingView() {
             type="button"
             disabled={departing}
             onClick={() => launchWithTransition(false)}
-            className="pointer-events-auto flex h-9 shrink-0 items-center gap-2 rounded-sm border border-[#2A2A2E] bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50"
+            className="pointer-events-auto flex h-9 shrink-0 items-center gap-2 rounded-sm border border-[#5D5344] bg-[#141210] px-3.5 text-xs font-medium text-[#F3EDE0] transition-colors hover:border-[#9E8F76] hover:bg-[#1F1C18] disabled:cursor-not-allowed disabled:opacity-50"
             title={analysis ? "Open active route map" : "Open route map"}
           >
             Open map <ArrowUpRight size={14} aria-hidden="true" />
           </button>
         </div>
       </header>
+
+      {/* Top-Right CAD Spec Table on Hero Stage */}
+      {activeStage === 0 && (
+        <div className="pointer-events-none fixed right-6 top-20 z-20 hidden rounded-sm border border-[#3E382E] bg-[#0F0E0C]/88 px-3 py-2 font-mono tnum text-[10px] leading-relaxed text-[#C9BA9B] sm:block">
+          <div className="grid grid-cols-2 gap-x-4">
+            <span className="text-[#8E836E]">SCALE</span>
+            <span className="text-right text-[#E8DEC8]">1:2500</span>
+            <span className="text-[#8E836E]">VERTICES</span>
+            <span className="text-right text-[#E8DEC8]">142,840</span>
+            <span className="text-[#8E836E]">VISIBILITY</span>
+            <span className="text-right text-[#E6A259]">{visibility ?? "LIVE"}</span>
+          </div>
+        </div>
+      )}
 
       {/* Scroll Content overlaid cleanly over the sticky 3D stage */}
       <div className="pointer-events-none relative z-20 -mt-[100vh]">
@@ -197,7 +211,7 @@ export function LandingView() {
           <div className="mx-auto w-full max-w-[1180px]">
             <div
               ref={badgeRef}
-              className="mb-6 inline-flex max-w-full items-center gap-2 rounded-sm border border-[#463018] bg-[#21180F] px-3 py-1.5 font-mono tnum text-[11px] font-medium uppercase tracking-[0.08em] text-[#E6A259]"
+              className="mb-6 inline-flex max-w-full items-center gap-2 rounded-sm border border-[#75532B] bg-[#1B140C]/90 px-3 py-1.5 font-mono tnum text-[11px] font-medium uppercase tracking-[0.08em] text-[#E6A259]"
             >
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E6A259]" />
               <span>Real-time highway telemetry · live from North India</span>
@@ -205,12 +219,12 @@ export function LandingView() {
 
             <h1
               ref={headlineRef}
-              className="font-display max-w-[850px] text-[clamp(3.5rem,6.7vw,7rem)] leading-[1.02] tracking-[-0.035em] text-[#F2F2F2]"
+              className="font-display max-w-[850px] text-[clamp(3.5rem,6.7vw,7rem)] leading-[1.02] tracking-[-0.035em] text-[#F4EFE4]"
             >
               <span className="block">Leave no route</span>{" "}
               <span className="block">to chance.</span>
             </h1>
-            <p ref={subtitleRef} className="mt-5 max-w-[710px] text-base leading-relaxed text-[#A8A8B0] md:text-lg">
+            <p ref={subtitleRef} className="mt-5 max-w-[710px] text-base leading-relaxed text-[#C2B9A8] md:text-lg">
               Drishti is an autonomous visibility &amp; collision-risk engine: it maps your entire highway route,
               evaluates ground-level smog &amp; hazard parameters, and drafts the safest path forward.
             </p>
@@ -218,37 +232,49 @@ export function LandingView() {
             <form
               ref={commandRef}
               onSubmit={handleSubmit}
-              className="pointer-events-auto mt-8 grid grid-cols-1 items-end gap-2 rounded-md border border-line bg-surface p-2.5 md:grid-cols-[minmax(0,1fr)_32px_minmax(0,1fr)_auto]"
+              className="pointer-events-auto relative mt-8 grid grid-cols-1 items-end gap-2.5 rounded-sm border border-[#453E33] bg-[#0F0E0C]/92 p-3 md:grid-cols-[minmax(0,1fr)_36px_minmax(0,1fr)_auto]"
             >
+              {/* CAD Corner Brackets */}
+              <span className="pointer-events-none absolute -left-px -top-px h-2.5 w-2.5 border-l-2 border-t-2 border-[#B9AA8B]" />
+              <span className="pointer-events-none absolute -right-px -top-px h-2.5 w-2.5 border-r-2 border-t-2 border-[#B9AA8B]" />
+              <span className="pointer-events-none absolute -bottom-px -left-px h-2.5 w-2.5 border-b-2 border-l-2 border-[#B9AA8B]" />
+              <span className="pointer-events-none absolute -bottom-px -right-px h-2.5 w-2.5 border-b-2 border-r-2 border-[#B9AA8B]" />
+
               <div className="min-w-0">
-                <label htmlFor="landing-origin" className="mb-1.5 block px-1 text-[11px] text-ink-2">Origin / Source</label>
+                <label htmlFor="landing-origin" className="mb-1.5 block px-1 font-mono text-[10px] text-[#9E9380]">Origin / Source</label>
                 <PlaceInput
                   inputId="landing-origin"
-                  icon={<Navigation size={15} />}
+                  icon={<Navigation size={15} className="text-[#B9AA8B]" />}
                   placeholder="New Delhi"
                   value={origin}
                   onSelect={setOrigin}
                   size="md"
+                  blueprint
                   className="!min-w-0"
                 />
               </div>
-              <ArrowRight size={20} className="mx-auto mb-3 hidden text-ink-2 md:block" aria-hidden="true" />
+              <ChevronsRight size={20} className="mx-auto mb-3 hidden text-[#9E9380] md:block" aria-hidden="true" />
               <div className="min-w-0">
-                <label htmlFor="landing-destination" className="mb-1.5 block px-1 text-[11px] text-ink-2">Destination</label>
+                <label htmlFor="landing-destination" className="mb-1.5 block px-1 font-mono text-[10px] text-[#9E9380]">Destination</label>
                 <PlaceInput
                   inputId="landing-destination"
-                  icon={<MapPin size={15} />}
+                  icon={<MapPin size={15} className="text-[#B9AA8B]" />}
                   placeholder="Agra or Amritsar"
                   value={destination}
                   onSelect={setDestination}
                   size="md"
+                  blueprint
                   className="!min-w-0"
                 />
               </div>
               <button
                 type="submit"
                 disabled={!origin || !destination || departing}
-                className="flex min-h-[48px] items-center justify-center gap-2 rounded-sm bg-accent px-6 text-sm font-medium whitespace-nowrap text-canvas transition-colors hover:bg-accent-hover disabled:cursor-not-allowed md:mb-0"
+                style={{
+                  backgroundImage:
+                    "repeating-linear-gradient(-45deg, rgba(232,222,200,0.06) 0, rgba(232,222,200,0.06) 1px, transparent 1px, transparent 6px)",
+                }}
+                className="flex min-h-[48px] items-center justify-center gap-2 rounded-sm border border-[#9E8F76] bg-[#191612] px-6 text-sm font-medium whitespace-nowrap text-[#F4EFE4] transition-colors hover:border-[#E8DEC8] hover:bg-[#24201A] disabled:cursor-not-allowed disabled:opacity-50 md:mb-0"
               >
                 {departing ? <Loader2 size={16} className="animate-spin" /> : null}
                 {departing ? "Analyzing route" : "Analyze route"}
@@ -258,14 +284,14 @@ export function LandingView() {
 
             <div ref={presetsRef} className="pointer-events-auto mt-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="mr-1 font-mono text-[10px] text-ink-2">Quick corridors</span>
+                <span className="mr-1 font-mono text-[10px] text-[#9E9380]">Quick corridors</span>
                 {ROUTE_PRESETS.map((preset) => (
                   <button
                     key={preset.id}
                     type="button"
                     disabled={departing}
                     onClick={() => handlePreset(preset)}
-                    className="inline-flex items-center gap-1.5 rounded-sm border border-line bg-surface px-2.5 py-1.5 text-[11px] text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-sm border border-[#3E382E] bg-[#11100E]/90 px-2.5 py-1.5 text-[11px] text-[#CFC6B4] transition-colors hover:border-[#786D5A] hover:bg-[#1C1A16] hover:text-[#F4EFE4] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Route size={11} aria-hidden="true" />
                     {preset.label}
@@ -276,7 +302,7 @@ export function LandingView() {
               <button
                 type="button"
                 onClick={() => scrollToSection(section1Ref.current)}
-                className="inline-flex items-center gap-1.5 rounded-sm border border-line bg-surface px-2.5 py-1.5 font-mono text-[10px] text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink"
+                className="inline-flex items-center gap-1.5 rounded-sm border border-[#3E382E] bg-[#11100E]/90 px-2.5 py-1.5 font-mono text-[10px] text-[#CFC6B4] transition-colors hover:border-[#786D5A] hover:bg-[#1C1A16] hover:text-[#F4EFE4]"
               >
                 <span>Physics &amp; engine breakdown</span>
                 <ArrowDown size={11} />

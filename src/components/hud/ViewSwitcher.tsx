@@ -18,7 +18,7 @@ export function ViewSwitcher() {
   return (
     <nav
       aria-label="Workspace view"
-      className="pointer-events-auto flex items-center rounded-full border border-line bg-surface p-1 shadow-none"
+      className="pointer-events-auto flex items-center gap-0.5 rounded-sm border border-line-strong bg-surface/95 p-1 shadow-none"
     >
       {OPTIONS.map((o) => (
         <button
@@ -27,10 +27,10 @@ export function ViewSwitcher() {
           onClick={() => setActiveTab(o.id)}
           aria-pressed={activeTab === o.id}
           className={cn(
-            "flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm transition-colors",
+            "flex items-center gap-1.5 whitespace-nowrap rounded-sm border px-3.5 py-1.5 text-xs font-medium transition-colors",
             activeTab === o.id
-              ? "bg-accent font-semibold text-canvas hover:bg-accent-hover"
-              : "font-medium text-ink-2 hover:text-ink",
+              ? "cad-hatch border-[#9E8F76] bg-[#1D1A15] font-semibold text-ink hover:border-accent"
+              : "border-transparent text-ink-2 hover:bg-surface-2 hover:text-ink",
           )}
         >
           {o.icon}

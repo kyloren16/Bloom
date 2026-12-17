@@ -1,19 +1,19 @@
 @import "tailwindcss";
 @import "maplibre-gl/dist/maplibre-gl.css";
 
-/* Matte editorial surfaces; hazard colors remain reserved for data and warnings. */
+/* Warm obsidian + parchment-ivory CAD blueprint palette; hazard colors remain reserved for telemetry. */
 :root {
-  --bg-canvas: #0c0c0d;
-  --bg-surface: #131315;
-  --bg-subtle: #1a1a1d;
-  --bg-hover: #222226;
-  --border-subtle: #242428;
-  --border-strong: #34343a;
-  --text-primary: #ededed;
-  --text-secondary: #9e9ea6;
-  --text-muted: #5e5e66;
-  --accent-primary: #ededed;
-  --accent-hover: #ffffff;
+  --bg-canvas: #0d0c0b;
+  --bg-surface: #11100e;
+  --bg-subtle: #171512;
+  --bg-hover: #211e19;
+  --border-subtle: #322d25;
+  --border-strong: #5b5244;
+  --text-primary: #f4efe4;
+  --text-secondary: #b9ae9b;
+  --text-muted: #7d7362;
+  --accent-primary: #e8dec8;
+  --accent-hover: #f7f1e3;
   --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
   --font-display: 'Newsreader', Georgia, serif;
@@ -63,7 +63,7 @@ body,
 /* The grain never scrolls and uses one tiny SVG tile instead of a runtime canvas. */
 .architectural-grid {
   background-color: var(--bg-canvas);
-  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.045) 0.7px, transparent 0.9px);
+  background-image: radial-gradient(circle, rgba(232, 222, 200, 0.055) 0.7px, transparent 0.9px);
   background-size: 24px 24px;
 }
 .architectural-grid::after {
@@ -77,8 +77,25 @@ body,
 }
 .landing-grain {
   opacity: 0.45;
-  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.045) 0.7px, transparent 0.9px);
+  background-image: radial-gradient(circle, rgba(232, 222, 200, 0.055) 0.7px, transparent 0.9px);
   background-size: 24px 24px;
+}
+
+.cad-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(232, 222, 200, 0.06) 0,
+    rgba(232, 222, 200, 0.06) 1px,
+    transparent 1px,
+    transparent 6px
+  );
+}
+
+.cad-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(215, 200, 170, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(215, 200, 170, 0.05) 1px, transparent 1px);
+  background-size: 16px 16px;
 }
 
 h1, h2, h3, .brand-title {
@@ -116,7 +133,7 @@ input:focus-visible,
   letter-spacing: 0.06em;
   text-transform: uppercase;
   text-decoration-line: none !important;
-  color: #9e9e9e;
+  color: #9e9380;
 }
 
 /* Thin neutral scrollbars */

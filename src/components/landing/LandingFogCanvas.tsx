@@ -202,12 +202,12 @@ function createCityData() {
 
       if (isInPlaza(bu, bv)) continue;
 
-      // Two skyline hubs: downtown core near (1.5, 1.0) and secondary financial hub near (-6.8, -1.2)
-      const cbdPrimary = Math.exp(-((bu - 1.5) ** 2 / 34 + (bv - 1.0) ** 2 / 24));
-      const cbdSecondary = Math.exp(-((bu + 6.8) ** 2 / 26 + (bv + 1.2) ** 2 / 20));
-      const urbanDensity = Math.max(cbdPrimary, cbdSecondary * 0.82);
+      // Two skyline hubs: taller dense downtown core so skyscrapers frame the right/center skyline
+      const cbdPrimary = Math.exp(-((bu - 1.5) ** 2 / 42 + (bv - 1.0) ** 2 / 28));
+      const cbdSecondary = Math.exp(-((bu + 5.8) ** 2 / 30 + (bv + 1.0) ** 2 / 22));
+      const urbanDensity = Math.max(cbdPrimary, cbdSecondary * 0.86);
 
-      if (random() > 0.34 + 0.62 * Math.exp(-((bu - 1) ** 2 / 260 + (bv - 0.5) ** 2 / 140))) continue;
+      if (random() > 0.42 + 0.56 * Math.exp(-((bu - 1) ** 2 / 290 + (bv - 0.5) ** 2 / 160))) continue;
 
       // Subdivide larger blocks into 1–2 distinct parcels for realistic city massing
       const splitU = blockW > 1.02 && random() < 0.58;
@@ -234,25 +234,25 @@ function createCityData() {
         const cv = (b + t) / 2;
         const [cx, cy] = cartesian(cu, cv);
 
-        const baseH = 0.22 + random() * 0.55;
-        const towerBoost = urbanDensity * (0.9 + random() * 2.9);
-        const landmarkSpike = urbanDensity > 0.55 && random() < 0.24 ? 1.1 + random() * 1.45 : 0;
+        const baseH = 0.28 + random() * 0.65;
+        const towerBoost = urbanDensity * (1.1 + random() * 3.2);
+        const landmarkSpike = urbanDensity > 0.52 && random() < 0.28 ? 1.25 + random() * 1.6 : 0;
         const h = baseH + towerBoost + landmarkSpike;
 
         const isTall = h > 1.8;
-        const shade = 0.075 + Math.min(0.06, h * 0.012) + random() * 0.025;
-        const warmTint = isTall ? 0.014 : 0.004;
+        const shade = 0.068 + Math.min(0.045, h * 0.01) + random() * 0.018;
+        const warmTint = isTall ? 0.016 : 0.008;
         buildings.push({
           x: cx,
           y: cy,
           w,
           d,
           h,
-          tone: 0.42 + Math.min(0.5, h * 0.14),
-          tint: [shade + warmTint, shade + warmTint * 0.6, shade + 0.012],
+          tone: 0.48 + Math.min(0.48, h * 0.14),
+          tint: [shade + warmTint, shade + warmTint * 0.72, shade + 0.003],
         });
 
-        const edgeTone = Math.min(0.95, 0.38 + h * 0.14);
+        const edgeTone = Math.min(0.96, 0.45 + h * 0.14);
         pushBoxWireframe(bldgEdgePositions, bldgEdgeTones, cx, cy, w, d, 0, h, edgeTone, Math.min(1, edgeTone + 0.2));
 
         // Architectural horizontal floor bands + stepped crown/spire on taller towers
@@ -316,7 +316,7 @@ function createCityData() {
     }
   }
 
-  // River shorelines + water channel mesh
+  // River shorelines + water channel mesh + flowing stream lines
   const waterPositions: number[] = [];
   const uSamples = 96;
   for (let s = 0; s < uSamples; s++) {
@@ -330,10 +330,26 @@ function createCityData() {
     const [bx1, by1] = cartesian(u1, v1 + RIVER_HALF_W);
     const [ax2, ay2] = cartesian(u2, v2 - RIVER_HALF_W);
     const [bx2, by2] = cartesian(u2, v2 + RIVER_HALF_W);
-    pushLine(streetPositions, streetTones, ax1, ay1, 0.015, ax2, ay2, 0.015, 0.48);
-    pushLine(streetPositions, streetTones, bx1, by1, 0.015, bx2, by2, 0.015, 0.48);
+    pushLine(streetPositions, streetTones, ax1, ay1, 0.015, ax2, ay2, 0.015, 0.62);
+    pushLine(streetPositions, streetTones, bx1, by1, 0.015, bx2, by2, 0.015, 0.62);
+    for (const laneFrac of [-0.48, 0, 0.48]) {
+      const [fx1, fy1] = cartesian(u1, v1 + RIVER_HALF_W * laneFrac);
+      const [fx2, fy2] = cartesian(u2, v2 + RIVER_HALF_W * laneFrac);
+      pushLine(streetPositions, streetTones, fx1, fy1, 0.005, fx2, fy2, 0.005, laneFrac === 0 ? 0.34 : 0.22);
+    }
     waterPositions.push(ax1, ay1, -0.02, bx1, by1, -0.02, ax2, ay2, -0.02);
     waterPositions.push(bx1, by1, -0.02, bx2, by2, -0.02, ax2, ay2, -0.02);
+  }
+
+  // Architectural CAD calibration frame lines floating over the city skyline
+  for (const [uA, vA, uB, vB, zH] of [
+    [-8.5, 4.5, 4.5, 4.5, 3.2],
+    [-8.5, 4.5, -8.5, -2.5, 3.2],
+    [1.5, -7.5, 11.5, -7.5, 2.4],
+  ] as const) {
+    const [x1, y1] = cartesian(uA, vA);
+    const [x2, y2] = cartesian(uB, vB);
+    pushLine(streetPositions, streetTones, x1, y1, zH, x2, y2, zH, 0.35);
   }
 
   // Plaza / park border rings
@@ -533,7 +549,7 @@ varying float vTone;
 varying float vRadius;
 void main() {
   float reveal = 1.0 - smoothstep(uRevealRadius - 1.4, uRevealRadius + 0.35, vRadius);
-  vec3 ivory = vec3(0.784, 0.761, 0.722);
+  vec3 ivory = vec3(0.89, 0.84, 0.72);
   gl_FragColor = vec4(ivory, reveal * vTone * uAlpha);
 }`;
 const ROUTE_VERTEX = `
@@ -775,13 +791,13 @@ function WireframeCity({
     const s12 = THREE.MathUtils.smoothstep(sp, 1.25, 1.92);
     const baseAz = searching
       ? -0.45
-      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(-0.35, 0.2, s01), 0.04, s12);
+      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(-0.48, 0.2, s01), 0.04, s12);
     const basePol = searching
       ? 0.84
-      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.72, 1.45, s01), 1.51, s12);
+      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.90, 1.45, s01), 1.51, s12);
     const baseDist = searching
       ? 16.5
-      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(19.0, 10.2, s01), 12.2, s12);
+      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(15.6, 10.2, s01), 12.2, s12);
 
     const parallaxAz = orbit.dragging ? 0 : smooth.current.x * 0.055;
     const parallaxPol = orbit.dragging ? 0 : smooth.current.y * 0.035;
@@ -977,7 +993,7 @@ export function LandingFogCanvas({ motionRef, searching = false, showOrbitContro
         <LandingSceneDirector motionRef={motionRef} orbitRef={orbitRef} searching={searching} />
       </Canvas>
       {!searching && (
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_78%_88%_at_28%_69%,rgba(12,12,13,0.72)_0%,rgba(12,12,13,0.36)_45%,rgba(12,12,13,0)_85%)]" />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_74%_84%_at_24%_66%,rgba(13,12,11,0.88)_0%,rgba(13,12,11,0.42)_45%,rgba(13,12,11,0)_84%)]" />
       )}
       {searching && (
         <div className="pointer-events-none absolute bottom-4 right-4 z-10 rounded-full border border-line bg-surface px-3 py-1 text-[11px] text-ink-2">

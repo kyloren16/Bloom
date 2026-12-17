@@ -183,10 +183,10 @@ export function CockpitHUD() {
           onClick={toggleCockpitHud}
           title={hudVisible ? "Hide cockpit HUD for clean driving view (C)" : "Show cockpit controls (C)"}
           className={cn(
-            "flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-all shadow-none",
+            "flex h-8 items-center gap-1.5 rounded-sm border px-2.5 text-xs font-medium transition-all shadow-none",
             hudVisible
-              ? "border-line bg-surface text-ink-2 hover:bg-surface hover:text-ink"
-              : "border-accent bg-accent text-canvas hover:bg-accent-hover",
+              ? "border-line-strong bg-surface/95 text-ink-2 hover:border-accent hover:text-ink"
+              : "cad-hatch border-[#9E8F76] bg-[#191612] text-ink hover:border-accent",
           )}
         >
           {hudVisible ? <EyeOff size={13} /> : <Eye size={13} />}
@@ -469,7 +469,7 @@ export function CockpitHUD() {
             type="button"
             disabled={!analysis}
             onClick={() => openReactionTest()}
-            className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-sm bg-accent px-2.5 text-xs font-semibold text-canvas shadow-none transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
+            className="cad-hatch flex h-8 flex-1 items-center justify-center gap-1.5 rounded-sm border border-[#9E8F76] bg-[#191612] px-2.5 text-xs font-semibold text-ink shadow-none transition-colors hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-3 disabled:text-ink-3"
           >
             <Timer size={13} />
             <span>Test reflexes</span>

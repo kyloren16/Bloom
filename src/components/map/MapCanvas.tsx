@@ -35,7 +35,7 @@ export function MapCanvas() {
 
       {/* Active forecast-offset reminder pill (when previewing a future departure hour from Trip Brief) */}
       {analysis && departureHourOffset > 0 && forecastTs && (
-        <div className="pointer-events-auto absolute left-4 top-4 z-10 flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs text-ink shadow-none">
+        <div className="pointer-events-auto absolute left-4 top-4 z-10 flex items-center gap-2 rounded-sm border border-line-strong bg-surface/95 px-3 py-1.5 text-xs text-ink shadow-none">
           <Clock size={12} className="text-accent" />
           <span>
             Forecast <strong className="font-mono tnum">+{departureHourOffset}h</strong> · {formatHourClock(forecastTs)}
@@ -55,7 +55,7 @@ export function MapCanvas() {
 
       {/* Legend & map actions docked bottom-right above attribution */}
       <div className="pointer-events-none absolute bottom-7 right-4 z-10 flex flex-col items-end gap-2">
-        <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs text-ink-2">
+        <div className="pointer-events-auto flex items-center gap-3 rounded-sm border border-line bg-surface/95 px-3.5 py-1.5 font-mono text-[11px] text-ink-2">
           <span className="flex items-center gap-1.5">
             <i className="h-1 w-3.5 rounded-full" style={{ background: COLOR_SAFE }} />
             Low
@@ -86,7 +86,7 @@ export function MapCanvas() {
             type="button"
             disabled={!analysis}
             onClick={() => window.dispatchEvent(new Event(RECENTER_EVENT))}
-            className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:text-ink-3"
+            className="flex items-center gap-1.5 rounded-sm border border-line-strong bg-surface/95 px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:text-ink-3"
           >
             <Crosshair size={13} /> Recenter
           </button>
@@ -94,7 +94,7 @@ export function MapCanvas() {
             type="button"
             disabled={!analysis}
             onClick={() => window.dispatchEvent(new Event(FIT_EVENT))}
-            className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:text-ink-3"
+            className="flex items-center gap-1.5 rounded-sm border border-line-strong bg-surface/95 px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:text-ink-3"
           >
             <Maximize2 size={13} /> Fit route
           </button>

@@ -154,8 +154,8 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
     <footer
       className={
         docked
-          ? "pointer-events-auto absolute inset-0 z-30 flex h-[84px] items-center gap-3 rounded-md border border-line bg-surface px-3.5"
-          : "pointer-events-auto absolute bottom-4 right-4 z-30 flex h-[84px] items-center gap-3 rounded-md border border-line bg-surface px-3.5"
+          ? "cad-grid-bg pointer-events-auto absolute inset-0 z-30 flex h-[84px] items-center gap-3 rounded-sm border border-line bg-surface px-3.5"
+          : "cad-grid-bg pointer-events-auto absolute bottom-4 right-4 z-30 flex h-[84px] items-center gap-3 rounded-sm border border-line bg-surface px-3.5"
       }
       style={docked ? undefined : { left: OPEN_LEFT }}
     >
@@ -178,7 +178,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
           type="button"
           onClick={togglePlaying}
           disabled={!analysis}
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-canvas transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
+          className="cad-hatch flex h-10 w-10 items-center justify-center rounded-sm border border-[#9E8F76] bg-[#191612] text-ink transition-colors hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-3 disabled:text-ink-3"
           title={playing ? "Pause" : "Play"}
           aria-label={playing ? "Pause" : "Play"}
         >
@@ -188,7 +188,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
           type="button"
           onClick={() => setPlaybackSpeed(playbackKmPerSec >= 4.8 ? 1.6 : playbackKmPerSec * 2)}
           disabled={!analysis}
-          className="flex h-9 items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 font-mono text-xs text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:text-ink-3"
+          className="flex h-9 items-center gap-1 rounded-sm border border-line bg-surface-2 px-2.5 font-mono text-xs text-ink-2 transition-colors hover:border-line-strong hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:text-ink-3"
           title="Playback speed"
         >
           <FastForward size={12} />
@@ -231,7 +231,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
           <svg width={width} height={CHART_H} className="absolute inset-0 overflow-visible">
             {chart ? (
               <>
-                <line x1={0} x2={width} y1={CHART_H - 0.5} y2={CHART_H - 0.5} stroke="#3E3E3E" strokeWidth={1} />
+                <line x1={0} x2={width} y1={CHART_H - 0.5} y2={CHART_H - 0.5} stroke="#3A342B" strokeWidth={1} />
                 {chart.bars.map((b, i) => (
                   <rect key={i} x={b.x + 1} y={CHART_H - 1 - b.h} width={b.w} height={b.h} rx={1.5} fill={b.color} />
                 ))}
@@ -247,7 +247,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
                 <circle cx={chart.worstX} cy={-2} r={2.5} fill="#E5484D" />
               </>
             ) : (
-              <text x={width / 2} y={CHART_H / 2 + 4} textAnchor="middle" fill="#B4B4B4" fontSize={12} fontFamily="IBM Plex Sans, sans-serif">
+              <text x={width / 2} y={CHART_H / 2 + 4} textAnchor="middle" fill="#9E9380" fontSize={12} fontFamily="IBM Plex Sans, sans-serif">
                 Analyze a route to see the hazard chart
               </text>
             )}

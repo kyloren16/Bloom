@@ -49,7 +49,7 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
       <div
         className={cn(
           "mt-4 flex flex-wrap items-center justify-between gap-3 rounded-sm border px-4 py-3",
-          isNowOptimal ? "border-safe/40 bg-[#12261A]" : "border-accent/40 bg-[#222222]",
+          isNowOptimal ? "border-safe/40 bg-[#12261A]" : "border-[#75532B] bg-[#1B140C]",
         )}
       >
         <div className="flex items-start gap-2.5">
@@ -96,7 +96,7 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
           <button
             type="button"
             onClick={() => onSelectOffset(curve.optimal.offset)}
-            className="shrink-0 rounded-sm bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas transition-colors hover:bg-accent-hover"
+            className="cad-hatch shrink-0 rounded-sm border border-[#9E8F76] bg-[#191612] px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-accent hover:bg-surface-3"
           >
             Apply optimal time
           </button>
@@ -250,7 +250,7 @@ function StatCell({
   return (
     <div className="rounded-sm border border-line bg-surface-2 p-3">
       <div className="text-[11px] text-ink-2">{label}</div>
-      <div className="mt-1 font-mono tnum text-sm font-semibold" style={{ color: color ?? "#EEEEEE" }}>
+      <div className="mt-1 font-mono tnum text-sm font-semibold" style={{ color: color ?? "#F4EFE4" }}>
         {value}
       </div>
       <div className="mt-0.5 truncate font-mono tnum text-[10px] text-ink-2">{sub}</div>

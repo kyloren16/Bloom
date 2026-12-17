@@ -112,14 +112,14 @@ export function TopBar() {
 
   const hasError = Object.values(health).some((h) => h.status === "error");
   const statusColor = loading
-    ? "#9E9E9E"
+    ? "#E6A259"
     : stage === "error"
-      ? "#EEEEEE"
+      ? "#E5484D"
       : stage === "done"
         ? hasError
-          ? "#9E9E9E"
-          : "#B4B4B4"
-        : "#6E6E6E";
+          ? "#E6A259"
+          : "#34A853"
+        : "#7D7362";
 
   const statusLabel = loading
     ? "Loading…"
@@ -159,8 +159,8 @@ export function TopBar() {
         </button>
       </div>
 
-      {/* Unified Google Maps Navigation Capsule (Clean, single container) */}
-      <div className="flex min-w-0 max-w-[620px] flex-1 items-center rounded-md border border-line bg-surface-2 p-1 shadow-none transition-colors focus-within:border-line-strong">
+      {/* Unified CAD Navigation Capsule */}
+      <div className="cad-grid-bg flex min-w-0 max-w-[620px] flex-1 items-center rounded-sm border border-line-strong bg-surface-2 p-1 shadow-none transition-colors focus-within:border-accent">
         <div className="flex min-w-0 flex-1 items-center">
           <PlaceInput
             inputId="topbar-origin"
@@ -199,7 +199,7 @@ export function TopBar() {
           type="button"
           onClick={() => void analyze()}
           disabled={loading || !origin || !destination}
-          className="flex h-8 shrink-0 items-center gap-1.5 rounded-sm bg-accent px-3.5 text-xs font-semibold text-canvas transition-all hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
+          className="cad-hatch flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-[#9E8F76] bg-[#191612] px-3.5 text-xs font-semibold text-ink transition-all hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-3 disabled:text-ink-3"
         >
           {loading ? <Loader2 size={13} className="animate-spin" /> : null}
           {loading ? "Analyzing…" : "Analyze"}

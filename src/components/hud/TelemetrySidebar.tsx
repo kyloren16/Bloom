@@ -16,7 +16,8 @@ import {
 } from "lucide-react";
 import { useMemo, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
-import type { ApiName, DangerBreakdown, PipelineStage, RoadSource, Severity } from "@/types";
+import type { DangerBreakdown, PipelineStage, RoadSource, Severity } from "@/types";
+import { CarLoader3D } from "@/components/hud/CarLoader3D";
 import { CountUp } from "@/components/hud/CountUp";
 import { useActiveTelemetry } from "@/hooks/useActiveTelemetry";
 import { ROUTE_PRESETS } from "@/services/geocode";
@@ -35,12 +36,6 @@ const STAGES: Array<{ id: PipelineStage; label: string }> = [
   { id: "physics", label: "Stopping-distance physics" },
 ];
 const STAGE_ORDER: PipelineStage[] = ["routing", "sampling", "atmosphere", "road", "physics", "done"];
-const API_LABEL: Record<ApiName, string> = {
-  routing: "Routing",
-  weather: "Weather",
-  air: "Air quality",
-  osm: "Road geometry",
-};
 
 function Card({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
@@ -89,7 +84,6 @@ function SourceTag({ source }: { source: RoadSource }) {
 
 function PipelineSkeleton({ stage, message }: { stage: PipelineStage; message: string }) {
   const idx = STAGE_ORDER.indexOf(stage);
-  const health = useDrishtiStore((s) => s.health);
   return (
     <div className="space-y-3">
       <Card>
@@ -103,7 +97,7 @@ function PipelineSkeleton({ stage, message }: { stage: PipelineStage; message: s
                 {state === "done" ? (
                   <Check size={13} className="text-ink-2" />
                 ) : state === "active" ? (
-                  <Loader2 size={13} className="animate-spin text-ink-2" />
+                  <Loader2 size={13} className="animate-spin text-[#E6A259]" />
                 ) : (
                   <span className="h-3 w-3 rounded-full border border-line" />
                 )}
@@ -119,32 +113,8 @@ function PipelineSkeleton({ stage, message }: { stage: PipelineStage; message: s
           })}
         </ul>
         <div className="mt-2.5 truncate text-[11px] text-ink-2">{message}</div>
-        <div className="mt-2.5 flex flex-wrap gap-2 border-t border-line pt-2.5">
-          {(Object.keys(API_LABEL) as ApiName[]).map((k) => {
-            const st = health[k].status;
-            const color =
-              st === "ok"
-                ? "#B4B4B4"
-                : st === "loading" || st === "fallback"
-                  ? "#9E9E9E"
-                  : st === "error"
-                    ? "#EEEEEE"
-                    : "#6E6E6E";
-            return (
-              <span key={k} className="flex items-center gap-1 text-[10px] text-ink-2">
-                <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />
-                {API_LABEL[k]}
-              </span>
-            );
-          })}
-        </div>
       </Card>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="skeleton h-[104px]" />
-        <div className="skeleton h-[104px]" />
-      </div>
-      <div className="skeleton h-[76px]" />
-      <div className="skeleton h-[220px]" />
+      <CarLoader3D />
     </div>
   );
 }
@@ -230,7 +200,7 @@ export function TelemetrySidebar() {
     <aside
       ref={scope}
       data-workspace-sidebar
-      className="pointer-events-auto absolute bottom-4 left-4 z-20 flex flex-col overflow-hidden rounded-md border border-line bg-surface shadow-none"
+      className="architectural-grid pointer-events-auto absolute bottom-4 left-4 z-20 flex flex-col overflow-hidden rounded-sm border border-line bg-surface shadow-none"
       style={{ width: SIDEBAR_W, top: TOPBAR_H + GAP }}
     >
       {/* Route summary header */}
@@ -238,7 +208,7 @@ export function TelemetrySidebar() {
         <div className="flex items-center justify-between gap-2">
           <div className="overline">Active waypoint telemetry</div>
           {analysis && departureHourOffset > 0 && forecastTs && (
-            <span className="inline-flex items-center gap-1 rounded bg-[#222222] px-1.5 py-0.5 font-mono tnum text-[10px] font-medium text-accent">
+            <span className="inline-flex items-center gap-1 rounded-sm border border-[#75532B] bg-[#1B140C] px-1.5 py-0.5 font-mono tnum text-[10px] font-medium text-[#E6A259]">
               <Clock size={10} />+{departureHourOffset}h · {formatHourClock(forecastTs)}
             </span>
           )}
@@ -462,9 +432,9 @@ export function TelemetrySidebar() {
           <button
             type="button"
             onClick={jumpToWorst}
-            className="flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-line bg-surface-2 text-sm font-medium text-accent transition-colors hover:bg-surface-3"
+            className="cad-hatch flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-line-strong bg-surface-2 text-xs font-medium text-ink transition-colors hover:border-accent hover:bg-surface-3"
           >
-            <AlertTriangle size={15} />
+            <AlertTriangle size={14} className="text-[#E6A259]" />
             Jump to worst segment
             <span className="font-mono tnum text-xs text-ink-2">km {worstKm.toFixed(0)}</span>
           </button>

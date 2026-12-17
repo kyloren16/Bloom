@@ -106,8 +106,8 @@ export function TacticalMap() {
           "text-allow-overlap": false,
         },
         paint: {
-          "text-color": "#8B8B93",
-          "text-halo-color": "#0F0F11",
+          "text-color": "#9E9380",
+          "text-halo-color": "#0F0E0C",
           "text-halo-width": 2.4,
         },
       });
@@ -130,8 +130,8 @@ export function TacticalMap() {
         minzoom: 7.2,
         paint: {
           "circle-radius": 3.5,
-          "circle-color": "#1A1A1D",
-          "circle-stroke-color": "#8B8B93",
+          "circle-color": "#171512",
+          "circle-stroke-color": "#9E9380",
           "circle-stroke-width": 1.2,
         },
       });
@@ -149,8 +149,8 @@ export function TacticalMap() {
           "text-optional": true,
         },
         paint: {
-          "text-color": "#8B8B93",
-          "text-halo-color": "#0C0C0D",
+          "text-color": "#9E9380",
+          "text-halo-color": "#0D0C0B",
           "text-halo-width": 1.5,
         },
       });
@@ -357,8 +357,8 @@ export function TacticalMap() {
     const el = document.createElement("div");
     el.style.cssText = "width:36px;height:36px;position:relative;";
     el.innerHTML = `
-      <div data-ring style="position:absolute;inset:3px;border-radius:50%;background:#0F0F11;border:2px solid #34A853"></div>
-      <svg viewBox="0 0 36 36" width="36" height="36" style="position:absolute;inset:0"><path d="M18 7 L25.5 27 L18 22.5 L10.5 27 Z" fill="#EEEEEE"/></svg>`;
+      <div data-ring style="position:absolute;inset:3px;border-radius:50%;background:#0F0E0C;border:2px solid #34A853"></div>
+      <svg viewBox="0 0 36 36" width="36" height="36" style="position:absolute;inset:0"><path d="M18 7 L25.5 27 L18 22.5 L10.5 27 Z" fill="#E8DEC8"/></svg>`;
     const ring = el.querySelector<HTMLDivElement>("[data-ring]")!;
     const marker = new Marker({ element: el, rotationAlignment: "map", pitchAlignment: "map" });
     let added = false;

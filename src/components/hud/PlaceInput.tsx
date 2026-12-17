@@ -11,6 +11,7 @@ export interface PlaceInputProps {
   onSelect: (p: Place | null) => void;
   size?: "sm" | "md";
   borderless?: boolean;
+  blueprint?: boolean;
   className?: string;
   inputId?: string;
 }
@@ -26,6 +27,7 @@ export function PlaceInput({
   onSelect,
   size = "sm",
   borderless = false,
+  blueprint = false,
   className,
   inputId,
 }: PlaceInputProps) {
@@ -91,11 +93,25 @@ export function PlaceInput({
           "flex items-center gap-2 transition-colors",
           borderless
             ? "h-9 rounded-sm bg-transparent px-2.5 focus-within:bg-surface-3/40"
-            : cn(
-                "rounded-sm border border-line bg-surface-2 px-3 focus-within:border-line-strong",
-                size === "md" ? "h-12" : "h-10",
-              ),
+            : blueprint
+              ? cn(
+                  "rounded-sm border border-[#4E463A] bg-[#0F0E0C]/85 px-3 focus-within:border-[#9E8F76]",
+                  size === "md" ? "h-12" : "h-10",
+                )
+              : cn(
+                  "rounded-sm border border-line bg-surface-2 px-3 focus-within:border-line-strong",
+                  size === "md" ? "h-12" : "h-10",
+                ),
         )}
+        style={
+          blueprint
+            ? {
+                backgroundImage:
+                  "linear-gradient(to right, rgba(215, 200, 170, 0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(215, 200, 170, 0.06) 1px, transparent 1px)",
+                backgroundSize: "14px 14px",
+              }
+            : undefined
+        }
       >
         <span className="shrink-0 text-ink-2">{icon}</span>
         <input
