@@ -1,4 +1,4 @@
-# Drishti — North India smog & fog collision-risk cockpit
+# Dyaus — North India smog & fog collision-risk cockpit
 
 Real-time North India highway smog, fog visibility, braking physics, and collision-risk navigation experience.
 Built with React 19 + Vite + TypeScript + Tailwind CSS v4, Google Maps JavaScript API + Routes API (with live
@@ -31,7 +31,7 @@ health anytime from the `?` button in the Top Bar.
      Origin/Destination search + Swap, and 4 instant preset chips (`Delhi → Agra`, `Chandigarh → Delhi`,
      `Gurugram → Jaipur`, `Agra → Lucknow Exp`).
    - GSAP fog-parting departure timeline accelerates the camera forward into the workspace; click the top-bar
-     `Drishti` logo (`← Home`) anytime to return.
+     `Dyaus` logo (`← Home`) anytime to return.
 
 2. **Stage 2 — 2D Route Map & 3D Cockpit Sim (`2D Route Map` | `3D Cockpit Sim`)**
    - **2D Route Map (`src/components/map/`):** Google Night Mode palette (`#1D2024` land, `#2C3036` highways,

@@ -1,4 +1,4 @@
-# Drishti API
+# Dyaus API
 
 Requires Node.js 22. From `backend/`, run `npm install` and `npm run dev`. No credentials are required: routing uses OSRM, place search uses Nominatim, weather and air forecasts use Open-Meteo, cache uses memory, and blackspots use the bundled GeoJSON.
 

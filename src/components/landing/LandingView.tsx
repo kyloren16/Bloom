@@ -1,8 +1,9 @@
 import gsap from "gsap";
-import { ArrowDown, ArrowUpRight, ChevronsRight, Eye, Loader2, MapPin, Navigation, Route } from "lucide-react";
+import { ArrowDown, ArrowUpRight, ChevronsRight, Loader2, MapPin, Navigation, Route } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { HeadlightMode, RoutePreset } from "@/types";
+import { DyausLogo } from "@/components/hud/DyausLogo";
 import { PlaceInput } from "@/components/hud/PlaceInput";
 import { LandingEditorial } from "@/components/landing/LandingEditorial";
 import { LandingFogCanvas, type LandingMotionRef } from "@/components/landing/LandingFogCanvas";
@@ -162,8 +163,8 @@ export function LandingView() {
       <header className="pointer-events-none fixed inset-x-0 top-0 z-30 h-16 border-b border-[#2A2620] bg-[#0D0C0B]/95">
         <div className="mx-auto flex h-full w-full max-w-[1180px] items-center justify-between px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <Eye size={22} strokeWidth={1.5} className="shrink-0 text-[#F3EDE0]" aria-hidden="true" />
-            <span className="brand-title shrink-0 text-lg font-medium text-[#F3EDE0]">Drishti</span>
+            <DyausLogo className="h-6 w-6 shrink-0 text-[#F3EDE0]" />
+            <span className="brand-title shrink-0 text-lg font-medium text-[#F3EDE0]">Dyaus</span>
             <div className="ml-2 flex min-w-0 items-center gap-2 rounded-sm border border-[#363128] bg-[#141210] px-2.5 py-1 text-[11px] text-[#CFC6B4]">
               <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: live ? "#34A853" : "#5E5E66" }} />
               <span className="whitespace-nowrap">{live ? "Live telemetry" : landingAnchor.status === "loading" ? "Connecting telemetry" : "Telemetry unavailable"}</span>
@@ -225,7 +226,7 @@ export function LandingView() {
               <span className="block">to chance.</span>
             </h1>
             <p ref={subtitleRef} className="mt-5 max-w-[710px] text-base leading-relaxed text-[#C2B9A8] md:text-lg">
-              Drishti is an autonomous visibility &amp; collision-risk engine: it maps your entire highway route,
+              Dyaus is an autonomous visibility &amp; collision-risk engine: it maps your entire highway route,
               evaluates ground-level smog &amp; hazard parameters, and drafts the safest path forward.
             </p>
 

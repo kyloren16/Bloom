@@ -123,7 +123,7 @@ export function LandingEditorial({
                 Never overdrive what you can actually see.
               </h2>
               <p className="mt-2.5 text-xs leading-relaxed text-ink-2 sm:text-sm">
-                Drishti derives safe cruising speed from the physical stopping envelope—combining driver reaction delay,
+                Dyaus derives safe cruising speed from the physical stopping envelope—combining driver reaction delay,
                 surface friction, vehicle braking capacity, and practical hazard-recognition distance.
               </p>
 
