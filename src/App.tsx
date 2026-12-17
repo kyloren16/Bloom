@@ -21,7 +21,7 @@ import { OPEN_LEFT, TOPBAR_H } from "@/utils/layout";
 gsap.registerPlugin(useGSAP);
 
 const TAB_ORDER: WorkspaceTab[] = ["map", "cockpit", "brief"];
-const HEADLIGHT_ORDER: HeadlightMode[] = ["low", "fog", "high"];
+const HEADLIGHT_ORDER: HeadlightMode[] = ["off", "low", "fog", "high"];
 /** Height reserved at the bottom of the stage root for the route scrubber. */
 const SCRUBBER_ZONE = 100;
 

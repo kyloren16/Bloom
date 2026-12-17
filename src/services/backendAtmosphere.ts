@@ -1,4 +1,5 @@
 import type { AirSample, LandingAnchorTelemetry, LatLng, WeatherSample } from "@/types";
+import { effectiveVisibilityFor } from "@/utils/atmosphere";
 
 const base = (import.meta.env.VITE_DRISHTI_API_BASE_URL ?? "/api").replace(/\/$/, "");
 
@@ -45,7 +46,10 @@ export async function fetchFusedAtmosphereBatch(points: LatLng[], signal?: Abort
     throw new Error("Drishti API returned an incomplete atmosphere batch");
   }
   const toWeather = (slot: FusedSlot): WeatherSample => ({
-    visibility: slot.effectiveVisibilityM,
+    visibility: Math.min(
+      slot.effectiveVisibilityM,
+      effectiveVisibilityFor(slot.rawModelVisibilityM, slot.pm2_5, slot.pm10, slot.humidity),
+    ),
     rawModelVisibilityM: slot.rawModelVisibilityM,
     visSource: slot.visSource,
     humidity: slot.humidity,

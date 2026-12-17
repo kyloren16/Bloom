@@ -204,7 +204,7 @@ export const useDrishtiStore = create<DrishtiState>()(
         const res = await fetchBackendAnchor(ctrl.signal).catch((error) => {
           if (ctrl.signal.aborted) throw error;
           return fetchLandingAnchor(YAMUNA_ANCHOR, ctrl.signal).then((direct) => direct.visibility != null && direct.pm2_5 != null
-            ? { ...direct, rawModelVisibilityM: direct.visibility, visibility: effectiveVisibilityFor(direct.visibility, direct.pm2_5, direct.pm10 ?? 0), visSource: "cams_visual_estimate" }
+            ? { ...direct, rawModelVisibilityM: direct.visibility, visibility: effectiveVisibilityFor(direct.visibility, direct.pm2_5, direct.pm10 ?? 0, direct.humidity ?? 65), visSource: "cams_visual_estimate" }
             : direct);
         });
         if (!ctrl.signal.aborted) set({ landingAnchor: res });

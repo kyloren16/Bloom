@@ -22,7 +22,7 @@ export function PiP3DPreview() {
       const s = useDrishtiStore.getState();
       if (!s.analysis) return;
       const t = telemetryAt(s.analysis, s.progress, s.departureHourOffset, s.vehicleClass);
-      const range = effectiveVisibilityFor(t.visibility, t.pm2_5, t.pm10);
+      const range = effectiveVisibilityFor(t.visibility, t.pm2_5, t.pm10, t.humidity);
       if (visRef.current) {
         visRef.current.textContent = range >= 1000 ? `${(range / 1000).toFixed(1)} km` : `${Math.round(range)} m`;
         visRef.current.title = `Estimated optical range: ${Math.round(range)} m. Weather visibility: ${Math.round(t.visibility)} m.`;

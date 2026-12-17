@@ -1,6 +1,7 @@
 import gsap from "gsap";
 import { useEffect } from "react";
 import * as THREE from "three";
+import type { HeadlightMode } from "@/types";
 import { BEAM_OPTICS } from "@/components/three/beamOptics";
 import { setAtmosphereTarget } from "@/components/three/volumetrics/lightingState";
 import { useDrishtiStore } from "@/store/useDrishtiStore";
@@ -62,7 +63,7 @@ export const sceneState = {
   collision: false,
   dangerScore: 0,
   scroll: 0,
-  headlightMode: "low" as "high" | "low" | "fog",
+  headlightMode: "low" as HeadlightMode,
   vehicleClass: "hatchback" as "hatchback" | "suv" | "two_wheeler" | "heavy_truck",
   hazardMode: "car" as "car" | "parked_truck",
   eyeHeight: VEHICLE_SPECS.hatchback.eyeHeightM,
@@ -167,12 +168,21 @@ export function useSceneDriver() {
       // Live atmosphere + solar geometry for the simulated hour at the active waypoint
       const timeMs = s.analysis.hourlyTimestamps[s.departureHourOffset] ?? Date.now();
       const sun = sunPosition(timeMs, { lat: t.lat, lng: t.lng }, t.heading);
-      const effVis = t.rawModelVisibilityM != null
-        ? t.visibility
-        : effectiveVisibilityFor(t.visibility, t.pm2_5, t.pm10);
+      const effVis = Math.min(
+        t.visibility,
+        effectiveVisibilityFor(t.rawModelVisibilityM ?? t.visibility, t.pm2_5, t.pm10, t.humidity),
+      );
       const smog = smogRatioFor(t.pm2_5);
       const fogSeverity = clamp(1 - Math.log(clamp(effVis, 40, 1600) / 40) / Math.log(40), 0, 1);
-      const glareTarget = fogSeverity * (s.headlightMode === "high" ? 0.9 : s.headlightMode === "low" ? 0.1 : 0.025);
+      const glareTarget =
+        fogSeverity *
+        (s.headlightMode === "high"
+          ? 0.9
+          : s.headlightMode === "low"
+            ? 0.1
+            : s.headlightMode === "fog"
+              ? 0.025
+              : 0);
       haze.copy(FOG_COOL).lerp(FOG_SMOG, smog).lerp(NIGHT_SKY, nightDarkeningFor(effVis, smog));
       move("pm2_5", t.pm2_5);
       move("pm10", t.pm10);

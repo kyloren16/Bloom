@@ -62,7 +62,7 @@ const fragmentShader = /* glsl */ `
     vec3 radiance = grain * (vec3(0.45 + uDayFill * 0.5) + uBeamColor * illumination * 2.8);
     float softDisc = exp(-2.5 * r2) * (1.0 - smoothstep(0.55, 1.0, r2));
     float pathT = exp(-uExtinction * distance(vPosition, cameraPosition));
-    float alpha = softDisc * pathT * vWeight * uParticulateIntensity * (0.06 + uDayFill * 0.05 + illumination * 0.8);
+    float alpha = softDisc * pathT * vWeight * uParticulateIntensity * (0.14 + uDayFill * 0.12 + illumination * 0.95);
     gl_FragColor = vec4(radiance, min(alpha, 0.86));
   }
 `;

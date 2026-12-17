@@ -63,7 +63,7 @@ export async function runPipeline(
       const hourly = weather.hourly.map((slots, i) => slots.map((slot, h) => ({
         ...slot,
         rawModelVisibilityM: slot.visibility,
-        visibility: effectiveVisibilityFor(slot.visibility, air.hourly[i][h].pm2_5, air.hourly[i][h].pm10),
+        visibility: effectiveVisibilityFor(slot.visibility, air.hourly[i][h].pm2_5, air.hourly[i][h].pm10, slot.humidity),
         visSource: "cams_visual_estimate",
       })));
       return { weather: { ...weather, current: hourly.map((slots) => slots[0]), hourly }, air };

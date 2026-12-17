@@ -195,7 +195,7 @@ export type ApiStatus = "idle" | "loading" | "ok" | "error" | "fallback";
 
 export type AppStage = "landing" | "workspace";
 export type WorkspaceTab = "map" | "cockpit" | "brief";
-export type HeadlightMode = "high" | "low" | "fog";
+export type HeadlightMode = "off" | "high" | "low" | "fog";
 export type VehicleClass = "hatchback" | "suv" | "two_wheeler" | "heavy_truck";
 export type HazardMode = "car" | "parked_truck";
 

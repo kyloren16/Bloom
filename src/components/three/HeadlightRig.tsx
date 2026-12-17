@@ -25,13 +25,14 @@ export function HeadlightRig() {
     beam.b = s.beamColor.b;
     const { ambient, sunCol } = lightState.c;
     const daylight = Math.max(ambient.x, ambient.y, ambient.z) + 0.5 * Math.max(sunCol.x, sunCol.y, sunCol.z);
-    beam.intensity = s.beamCandela / (1 + daylight * 1.5);
+    const isOff = s.headlightMode === "off" || s.beamPower <= 0.01;
+    beam.intensity = isOff ? 0 : s.beamCandela / (1 + daylight * 1.5);
 
     if (!lamp.current) return;
     lamp.current.color.copy(s.beamColor);
     lamp.current.position.set(beam.x, beam.y, beam.z);
     lamp.current.angle = Math.acos(s.beamOuterCos);
-    lamp.current.intensity = s.beamPower;
+    lamp.current.intensity = isOff ? 0 : s.beamPower;
     lamp.current.distance = s.beamRange;
     lamp.current.target.position.set(beam.x, beam.y + beam.dy * s.beamRange, beam.z + beam.dz * s.beamRange);
     lamp.current.target.updateMatrixWorld();

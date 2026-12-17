@@ -136,8 +136,16 @@ export function HazardVehicle() {
       if (isTruck) {
         truckGroup.current.position.z = -dist;
         truckGroup.current.position.x = sceneState.reaction.active ? -0.18 : -0.34;
-        const modeReach = sceneState.headlightMode === "fog" ? 42 : sceneState.headlightMode === "low" ? 34 : 28;
-        const returnGlow = clamp(Math.exp(-Math.max(0, dist - 8) / modeReach), 0.06, 1.0);
+        const modeReach =
+          sceneState.headlightMode === "off"
+            ? 6
+            : sceneState.headlightMode === "fog"
+              ? 42
+              : sceneState.headlightMode === "low"
+                ? 34
+                : 28;
+        const baseGlow = clamp(Math.exp(-Math.max(0, dist - 8) / modeReach), 0.06, 1.0);
+        const returnGlow = sceneState.headlightMode === "off" ? baseGlow * 0.25 : baseGlow;
         const glint = hardBrake ? clamp(returnGlow * 1.65 + 0.25, 0.35, 1.6) : returnGlow * 0.95;
         stripMat.color.setRGB(0.2 + glint * 1.15, 0.18 + glint * 0.85, 0.16 + glint * 0.62);
         sideReflMat.color.setRGB(0.18 + glint * 1.2, 0.05 + glint * 0.16, 0.04 + glint * 0.12);

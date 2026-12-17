@@ -238,7 +238,7 @@ export function computePhysics(
   blackspot: BlackspotHit | null,
   vehicleClass: VehicleClass = "hatchback",
 ): PhysicsResult {
-  const effectiveVis = effectiveVisibilityFor(weather.visibility, air.pm2_5, air.pm10);
+  const effectiveVis = effectiveVisibilityFor(weather.visibility, air.pm2_5, air.pm10, weather.humidity);
   const mu = frictionCoefficient(road, { ...weather, visibility: effectiveVis }, vehicleClass);
   const posted = vehicleClass === "heavy_truck" ? Math.min(road.maxspeed, 80) : road.maxspeed;
   const stop100 = stoppingDistanceM(100, mu);

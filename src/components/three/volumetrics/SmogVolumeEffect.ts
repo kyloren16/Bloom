@@ -72,8 +72,10 @@ const FRAG = /* glsl */ `
     float surfaceDist = length(viewPos.xyz);
     vec3 dirW = normalize((uCamWorld * vec4(viewPos.xyz, 0.0)).xyz);
 
-    float marchDist = min(surfaceDist, uMaxDist);
-    float restDist = max(0.0, surfaceDist - uMaxDist);
+    float totalBetaY = max(0.0005, (uBetaSmog.y + uBetaFog.y) * uDensityScale);
+    float activeRange = clamp(5.5 / totalBetaY, 75.0, uMaxDist);
+    float marchDist = min(surfaceDist, activeRange);
+    float restDist = max(0.0, surfaceDist - marchDist);
 
     float phaseSun = phaseFn(dot(dirW, uSunDir), uG);
     float jitter = bayer4(gl_FragCoord.xy);
@@ -279,7 +281,9 @@ export class SmogVolumeEffect extends Effect {
     (this.u.get("uNoiseAmp") as THREE.Uniform<number>).value = c.patchiness;
     const ambient = (this.u.get("uAmbient") as THREE.Uniform<THREE.Vector3>).value.copy(c.ambient);
     if (optics) {
-      const illumination = Math.max(ambient.x, ambient.y, ambient.z) * 3.2 + 0.09 * optics.smogRatio;
+      const denseFog = Math.min(1, Math.max(0, (optics.fogDensity - 0.003) / 0.035));
+      const illumination =
+        Math.max(ambient.x, ambient.y, ambient.z) * 3.2 + 0.11 * optics.smogRatio + 0.075 * denseFog;
       ambient.set(optics.fogColor.r, optics.fogColor.g, optics.fogColor.b).multiplyScalar(illumination);
     }
     (this.u.get("uSunDir") as THREE.Uniform<THREE.Vector3>).value.copy(c.sunDir);

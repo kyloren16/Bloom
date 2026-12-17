@@ -84,7 +84,7 @@ export function Highway() {
     u.uWet.value = s.wet;
     u.uBeamColor.value.copy(s.beamColor);
     const ambMax = Math.max(L.ambient.x, L.ambient.y, L.ambient.z);
-    const modeGain = s.headlightMode === "high" ? 0.45 : s.headlightMode === "fog" ? 0.8 : 1.0;
+    const modeGain = s.headlightMode === "off" ? 0 : s.headlightMode === "high" ? 0.45 : s.headlightMode === "fog" ? 0.8 : 1.0;
     u.uBeamGain.value = (0.34 * modeGain) / (1 + ambMax * 6);
     u.uBeamSpread.value = s.beamSpread;
     u.uBeamRange.value = s.beamRange;

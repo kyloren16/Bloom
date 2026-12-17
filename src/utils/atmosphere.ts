@@ -14,7 +14,7 @@
  */
 
 export const KOSCHMIEDER_K = 3.912; // ln(1 / 0.02)
-export const MEE_PM25_M2_PER_UG = 4.5e-6; // 4.5 m²/g; 1 g = 1,000,000 micrograms
+export const MEE_PM25_M2_PER_UG = 8.5e-6; // 8.5 m²/g urban winter smog (BC + OC + nitrate); 1 g = 1,000,000 µg
 export const HYGRO_GAMMA = 0.45;
 
 export type RGB = [number, number, number];
@@ -54,16 +54,25 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const mixRGB = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
-/** A visualization estimate, not a replacement for the meteorological observation. */
-export function effectiveVisibilityFor(visibilityM: number, pm2_5: number, pm10: number): number {
-  const aerosolLoad = pm2_5 + pm10 * 0.25;
-  if (aerosolLoad <= 35) return visibilityM;
-  const aerosolVisibilityM = clamp(180000 / Math.max(1, aerosolLoad - 10), 140, 6000);
+/** Hygroscopic + aerosol visibility cap from live PM2.5, PM10, and relative humidity. */
+export function effectiveVisibilityFor(
+  visibilityM: number,
+  pm2_5: number,
+  pm10: number,
+  humidityPct = 65,
+): number {
+  const pm25 = Math.max(0, pm2_5);
+  const coarse = Math.max(0, pm10 - pm25);
+  if (pm25 + coarse * 0.25 <= 25) return visibilityM;
+  const aw = clamp(humidityPct / 100, 0, 0.97);
+  const growth = clamp(Math.pow(1 - aw, -HYGRO_GAMMA), 1, 4.5);
+  const betaAerosol = MEE_PM25_M2_PER_UG * pm25 * growth + coarse * 1.6e-6;
+  const aerosolVisibilityM = clamp(KOSCHMIEDER_K / Math.max(1e-5, betaAerosol), 45, 10000);
   return Math.min(visibilityM, aerosolVisibilityM);
 }
 
 export const fogDensityFor = (rangeM: number) => KOSCHMIEDER_K / clamp(rangeM, 1, 100_000);
-export const smogRatioFor = (pm2_5: number) => clamp((pm2_5 - 45) / 205, 0, 1);
+export const smogRatioFor = (pm2_5: number) => clamp((pm2_5 - 35) / 185, 0, 1);
 
 export function particulateIntensityFor(pm2_5: number, pm10: number): number {
   const fine = clamp((pm2_5 - 35) / 185, 0, 1);
@@ -93,8 +102,8 @@ export function modelAtmosphere(inp: AtmosphereInput): AtmosphereModel {
   const betaSmogRGB: RGB = SMOG_RGB.map((w) => betaAerosol * w) as RGB;
   const betaFogRGB: RGB = FOG_RGB.map((w) => betaDroplet * w) as RGB;
 
-  // Radiation fog: the thicker the fog, the more it hugs the ground; thin mist spreads higher.
-  const fogHeightM = lerp(9, 40, clamp((mor - 80) / 1500, 0, 1));
+  // Radiation fog: dense fog blankets the corridor up to ~22 m+, thin mist spreads higher.
+  const fogHeightM = lerp(22, 48, clamp((mor - 80) / 1500, 0, 1));
   const smogHeightM = 420;
 
   const phaseG = lerp(0.62, 0.55, smogFraction);

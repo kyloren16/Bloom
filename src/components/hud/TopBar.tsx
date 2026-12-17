@@ -33,7 +33,7 @@ const SHORTCUTS: Array<{ keys: string; desc: string }> = [
   { keys: "1 / 2 / 3", desc: "Jump directly to Map, Cockpit, or Brief" },
   { keys: "W", desc: "Jump to worst danger segment" },
   { keys: "U", desc: "Toggle unsafe 100 km/h braking overlay" },
-  { keys: "H", desc: "Cycle headlights (Low / Yellow Fog / High)" },
+  { keys: "H", desc: "Cycle headlights (Off / Low / Yellow Fog / High)" },
   { keys: "C", desc: "Toggle clean HUD mode in 3D Cockpit" },
   { keys: "R", desc: "Open reaction-time reflex test in 3D" },
   { keys: "F", desc: "Toggle fullscreen simulation (Esc exits)" },
