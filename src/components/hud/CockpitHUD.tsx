@@ -1,11 +1,7 @@
 import {
-  AlertOctagon,
   Bike,
   Car,
   CarFront,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   CloudFog,
   Droplets,
   Eye,
@@ -22,18 +18,16 @@ import {
   Truck,
   Volume2,
   VolumeX,
-  Zap,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { HeadlightMode, VehicleClass } from "@/types";
 import { useActiveTelemetry } from "@/hooks/useActiveTelemetry";
 import { useDrishtiStore } from "@/store/useDrishtiStore";
 import { audioEngine } from "@/utils/audioEngine";
-import { describeAtmosphere, effectiveVisibilityFor, modelAtmosphere } from "@/utils/atmosphere";
 import { cn } from "@/utils/cn";
 import { formatIST, PHASE_LABEL, sunPosition } from "@/utils/solar";
-import { stoppingDistanceM, VEHICLE_SPECS } from "@/utils/physics";
+import { VEHICLE_SPECS } from "@/utils/physics";
 
 const VEHICLE_OPTIONS: Array<{ id: VehicleClass; label: string; icon: React.ReactNode }> = [
   { id: "hatchback", label: "Car", icon: <Car size={13} /> },
@@ -90,19 +84,17 @@ function sunIcon(elevation: number) {
  * Decluttered, elegant, high-efficiency automotive HUD.
  * Replaces 7 fragmented floating boxes with:
  *  - 1 unified Left Capsule: Vehicle class, Headlights, Hazard vehicle, Defogger.
- *  - 1 unified Right Capsule: Sun/Time bar, AR Braking sim, Reflex test, Audio & Co-pilot.
+ *  - 1 unified Right Capsule: Atmosphere, Reflex test, Audio & Co-pilot.
  *  - Clean / Minimal HUD mode toggle for an unobstructed windshield.
  */
 export function CockpitHUD() {
   const t = useActiveTelemetry(20);
-  const [timeExpanded, setTimeExpanded] = useState(false);
 
   const {
     activeTab,
     analysis,
     departureHourOffset,
     demoFogOverride,
-    unsafeSim,
     headlightMode,
     vehicleClass,
     hazardMode,
@@ -112,7 +104,6 @@ export function CockpitHUD() {
     reactionPhase,
     isFullscreen,
     hudVisible,
-    setUnsafeSim,
     setDemoFogOverride,
     setHeadlightMode,
     setVehicleClass,
@@ -128,7 +119,6 @@ export function CockpitHUD() {
       analysis: s.analysis,
       departureHourOffset: s.departureHourOffset,
       demoFogOverride: s.demoFogOverride,
-      unsafeSim: s.unsafeSim,
       headlightMode: s.headlightMode,
       vehicleClass: s.vehicleClass,
       hazardMode: s.hazardMode,
@@ -138,7 +128,6 @@ export function CockpitHUD() {
       reactionPhase: s.reactionTestState.phase,
       isFullscreen: s.isFullscreen,
       hudVisible: s.cockpitHudVisible,
-      setUnsafeSim: s.setUnsafeSim,
       setDemoFogOverride: s.setDemoFogOverride,
       setHeadlightMode: s.setHeadlightMode,
       setVehicleClass: s.setVehicleClass,
@@ -155,26 +144,11 @@ export function CockpitHUD() {
     if (!t || !analysis) return null;
     const timeMs = analysis.hourlyTimestamps[departureHourOffset] ?? Date.now();
     const sun = sunPosition(timeMs, { lat: t.lat, lng: t.lng }, t.heading);
-    const effVis = Math.min(
-      t.visibility,
-      effectiveVisibilityFor(t.rawModelVisibilityM ?? t.visibility, t.pm2_5, t.pm10, t.humidity),
-    );
-    const model = modelAtmosphere({
-      visibilityM: effVis,
-      weatherVisibilityM: t.rawModelVisibilityM ?? t.visibility,
-      pm2_5: t.pm2_5,
-      pm10: t.pm10,
-      humidityPct: t.humidity,
-      temperatureC: t.temperature,
-    });
-    return { timeMs, sun, model };
+    return { timeMs, sun };
   }, [t, analysis, departureHourOffset]);
 
   if (activeTab !== "cockpit") return null;
 
-  const stop100 = t ? stoppingDistanceM(100, t.mu) : 0;
-  const collision = !!t && unsafeSim && stop100 > t.visibility;
-  const overrun = t ? Math.max(0, stop100 - t.visibility) : 0;
   const highHumidity = !!t && t.humidity >= 88;
   const activeSpec = VEHICLE_SPECS[vehicleClass];
   const reflexBusy = reactionPhase === "waiting" || reactionPhase === "brake_now" || reactionPhase === "braking";
@@ -346,184 +320,62 @@ export function CockpitHUD() {
       {/* ---------------- RIGHT DOCK: Unified Safety, Telemetry & Co-Pilot Capsule ---------------- */}
       <div
         className={cn(
-          "pointer-events-auto absolute right-4 top-14 flex w-[258px] flex-col gap-2 rounded-md border border-line bg-surface p-2.5 shadow-none transition-all duration-300",
+          "pointer-events-auto absolute right-4 top-14 flex w-[276px] flex-col gap-3 rounded-md border border-line bg-surface p-3 shadow-none transition-all duration-300",
           (!hudVisible || reflexBusy) && "pointer-events-none translate-x-4 opacity-0",
         )}
       >
-        {/* Section 1: Compact Time & Solar Header */}
+        {/* Atmosphere: the time and two available data modes at a glance. */}
         {solarInfo && (
-          <div
-            className={cn(
-              "rounded-md border p-2 transition-colors",
-              demoFogOverride ? "border-[#75532B] bg-[#1A140D]" : "border-line bg-surface-2",
-            )}
-          >
-            <button
-              type="button"
-              onClick={() => setTimeExpanded((v) => !v)}
-              aria-expanded={timeExpanded}
-              className="flex w-full items-center justify-between text-left text-xs"
-            >
-              <div className="flex items-center gap-1.5">
+          <div>
+            <div className="flex items-center gap-2">
+              <div className="flex min-w-0 items-center gap-2">
                 {sunIcon(solarInfo.sun.elevationDeg)}
-                <span className="font-mono tnum font-semibold text-ink">
+                <span className="font-mono tnum text-xs font-semibold text-ink">
                   {formatIST(solarInfo.timeMs)}
                 </span>
-                <span className="text-[10px] text-ink-2">
-                  {PHASE_LABEL[solarInfo.sun.phase].split(" ")[0]}
+                <span className="truncate text-[11px] text-ink-2">
+                  {PHASE_LABEL[solarInfo.sun.phase]}
                 </span>
               </div>
-              <div className="flex items-center gap-1 text-[10px] text-ink-2">
-                {demoFogOverride && (
-                  <span className="rounded-sm border border-[#75532B] bg-[#261B0F] px-1 py-0.5 font-mono text-[9px] font-semibold uppercase text-[#E6A259]">
-                    Demo
-                  </span>
+            </div>
+            <div className="mt-2.5 grid grid-cols-2 gap-1 rounded-md border border-line bg-surface-2 p-1" role="group" aria-label="Atmosphere source">
+              <button
+                type="button"
+                onClick={() => setDemoFogOverride(false)}
+                aria-pressed={!demoFogOverride}
+                className={cn(
+                  "min-h-8 rounded-sm px-2 text-[11px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                  !demoFogOverride ? "bg-accent text-canvas" : "text-ink-2 hover:bg-surface-3 hover:text-ink",
                 )}
-                <span className="font-mono tnum">{Math.round(solarInfo.model.smogFraction * 100)}% smog</span>
-                {timeExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-              </div>
-            </button>
-
-            {timeExpanded && (
-              <div className="mt-2 space-y-2 border-t border-line/60 pt-2 text-[10px] leading-tight text-ink-2">
-                <div className="font-mono tnum">
-                  <div>{describeAtmosphere(solarInfo.model)}</div>
-                  <div className="mt-1">
-                    Sun elevation: {solarInfo.sun.elevationDeg.toFixed(0)}° ·{" "}
-                    {solarInfo.sun.streetlightsOn || solarInfo.model.morM < 180 ? "Streetlights on" : "Daylight"}
-                  </div>
-                </div>
-
-                {/* Live Demo Override preset for daylight judging */}
-                <div className="space-y-1 border-t border-line/60 pt-2">
-                  <div className="flex items-center justify-between text-[9px] font-semibold uppercase tracking-[0.06em] text-[#9E9380]">
-                    <span>Atmosphere source</span>
-                    <span className="font-mono text-[#E6A259]">{demoFogOverride ? "Demo override" : "Live data"}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setDemoFogOverride(false)}
-                    aria-pressed={!demoFogOverride}
-                    className={cn(
-                      "flex w-full items-center justify-between rounded-sm border px-2 py-1.5 text-left text-[11px] transition-colors",
-                      !demoFogOverride
-                        ? "border-safe/60 bg-[#12261A] font-semibold text-[#4CC38A]"
-                        : "border-line bg-surface text-ink-2 hover:bg-surface-3 hover:text-ink",
-                    )}
-                  >
-                    <span>Real Live Data (Default)</span>
-                    <span className="font-mono text-[9px]">{!demoFogOverride ? "Active" : "Use"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDemoFogOverride(true)}
-                    aria-pressed={demoFogOverride}
-                    className={cn(
-                      "flex w-full items-start gap-1.5 rounded-sm border px-2 py-1.5 text-left text-[11px] leading-snug transition-colors",
-                      demoFogOverride
-                        ? "border-[#E6A259]/80 bg-[#261B0F] font-semibold text-[#FDE68A]"
-                        : "border-line bg-surface text-ink-2 hover:bg-surface-3 hover:text-ink",
-                    )}
-                  >
-                    <CloudFog size={13} className="mt-0.5 shrink-0 text-[#E6A259]" />
-                    <span>Simulate Dense Winter Fog (60 m · 380 PM2.5)</span>
-                  </button>
-                </div>
-              </div>
+              >
+                Live conditions
+              </button>
+              <button
+                type="button"
+                onClick={() => setDemoFogOverride(true)}
+                aria-pressed={demoFogOverride}
+                title="Simulate dense winter fog: 60 m visibility and PM2.5 of 380"
+                className={cn(
+                  "flex min-h-8 items-center justify-center gap-1.5 rounded-sm px-2 text-[11px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                  demoFogOverride ? "bg-accent text-canvas" : "text-ink-2 hover:bg-surface-3 hover:text-ink",
+                )}
+              >
+                <CloudFog size={13} /> Dense fog demo
+              </button>
+            </div>
+            {demoFogOverride && (
+              <p className="mt-1.5 font-mono tnum text-[10px] text-ink-2">60 m visibility · PM2.5 380</p>
             )}
           </div>
         )}
 
-        {/* Section 2: AR Braking Distance Simulation */}
-        <div
-          className={cn(
-            "rounded-md border p-2 transition-colors",
-            collision
-              ? "border-danger bg-[#2B1416]"
-              : unsafeSim
-                ? "border-danger/60 bg-[#261416]"
-                : "border-line bg-surface-2",
-          )}
-        >
-          <div className="flex items-center justify-between gap-1.5">
-            <button
-              type="button"
-              disabled={!analysis}
-              onClick={() => setUnsafeSim(!unsafeSim)}
-              aria-pressed={unsafeSim}
-              className="flex items-center gap-1.5 text-left text-xs font-medium text-[#EA4335] transition-colors hover:text-[#F28B82] disabled:opacity-40"
-            >
-              <Zap size={13} className="shrink-0 text-[#EA4335]" />
-              <span className="flex items-center gap-1.5">
-                <span>
-                  Simulate <span className="font-mono tnum">100 km/h</span>
-                </span>
-                <span className="rounded border border-[#EA4335]/50 bg-[#3C1F1C] px-1 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#F28B82]">
-                  Unsafe
-                </span>
-              </span>
-            </button>
-            <button
-              type="button"
-              disabled={!analysis}
-              onClick={() => setUnsafeSim(!unsafeSim)}
-              aria-pressed={unsafeSim}
-              aria-label="Toggle unsafe 100 km/h simulation"
-              className={cn(
-                "relative h-4 w-7 shrink-0 rounded-full transition-colors",
-                unsafeSim ? "bg-[#EA4335]" : "bg-surface-3",
-              )}
-            >
-              <span
-                className={cn(
-                  "absolute top-0.5 h-3 w-3 rounded-full transition-all",
-                  unsafeSim ? "left-[14px] bg-white" : "left-0.5 bg-ink",
-                )}
-              />
-            </button>
-          </div>
-
-          {/* Metric pair */}
-          {t && (
-            <div className="mt-1.5 flex items-center justify-between border-t border-line/50 pt-1.5 font-mono tnum text-[11px]">
-              <div>
-                <span className="text-ink-2">Stop: </span>
-                <span className={cn("font-semibold", collision ? "text-blackspot" : "text-ink")}>
-                  {stop100.toFixed(0)}m
-                </span>
-              </div>
-              <div className="h-3 w-px bg-line" />
-              <div>
-                <span className="text-ink-2">Visible: </span>
-                <span className="font-semibold text-ink">
-                  {Math.min(t.visibility, 9999).toFixed(0)}m
-                </span>
-              </div>
-            </div>
-          )}
-
-          {/* Collision warning inline */}
-          {t && collision && (
-            <div className="mt-1.5 flex items-center gap-1.5 text-[10px] font-semibold text-blackspot">
-              <AlertOctagon size={12} className="shrink-0 text-danger" />
-              <span>Overrun: <span className="font-mono tnum">+{overrun.toFixed(0)}m</span> blind zone!</span>
-            </div>
-          )}
-          {t && !collision && unsafeSim && (
-            <div className="mt-1.5 flex items-center gap-1.5 text-[10px] font-semibold text-safe">
-              <CheckCircle2 size={12} className="shrink-0 text-safe" />
-              <span>Stops safely (<span className="font-mono tnum">{(t.visibility - stop100).toFixed(0)}m</span> margin)</span>
-            </div>
-          )}
-        </div>
-
-        {/* Section 3: Reflex Test & Audio/Voice Row */}
-        <div className="flex items-center gap-1.5">
+        {/* Reflex test and audio controls */}
+        <div className="flex items-center gap-1.5 border-t border-line pt-3">
           <button
             type="button"
             disabled={!analysis}
             onClick={() => openReactionTest()}
-            className="cad-hatch flex h-8 flex-1 items-center justify-center gap-1.5 rounded-sm border border-[#9E8F76] bg-[#191612] px-2.5 text-xs font-semibold text-ink shadow-none transition-colors hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-3 disabled:text-ink-3"
+            className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-sm border border-line bg-surface-2 px-2.5 text-xs font-medium text-ink shadow-none transition-colors hover:bg-surface-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:text-ink-3"
           >
             <Timer size={13} />
             <span>Test reflexes</span>
@@ -534,9 +386,10 @@ export function CockpitHUD() {
             type="button"
             onClick={() => setAudioEnabled(!audioEnabled)}
             aria-pressed={audioEnabled}
+            aria-label={audioEnabled ? "Mute road audio" : "Enable road audio"}
             title={audioEnabled ? "Mute engine & road hum" : "Enable procedural Web Audio road hum"}
             className={cn(
-              "flex h-8 w-8 items-center justify-center rounded-sm border text-xs transition-colors",
+              "flex h-8 w-8 items-center justify-center rounded-sm border text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
               audioEnabled
                 ? "border-accent bg-accent text-canvas hover:bg-accent-hover"
                 : "border-line bg-surface-2 text-ink-2 hover:text-ink",
@@ -556,9 +409,10 @@ export function CockpitHUD() {
               }
             }}
             aria-pressed={voiceEnabled}
+            aria-label={voiceEnabled ? "Mute voice advisories" : "Enable voice advisories"}
             title={voiceEnabled ? "Mute ADAS voice advisories" : "Enable Web Speech ADAS voice advisories"}
             className={cn(
-              "flex h-8 w-8 items-center justify-center rounded-sm border text-xs transition-colors",
+              "flex h-8 w-8 items-center justify-center rounded-sm border text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
               voiceEnabled
                 ? "border-accent bg-accent text-canvas hover:bg-accent-hover"
                 : "border-line bg-surface-2 text-ink-2 hover:text-ink",

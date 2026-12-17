@@ -1,4 +1,4 @@
-import { AlertOctagon, CheckCircle2, Hand, Play, RotateCcw, ShieldCheck, Timer, X } from "lucide-react";
+import { AlertOctagon, CheckCircle2, Hand, Play, RotateCcw, Timer, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { sceneState } from "@/components/three/sceneState";
@@ -16,7 +16,7 @@ const CAR_STOP_CLEARANCE = 5.4; // bumper-to-bumper contact clearance (m)
  * Interactive "Can You Stop in Time?" Reaction-Time Mini-Sim.
  * Measures exact Spacebar / click reaction latency (ms), applies live friction & vehicle-class
  * stopping equation d = v·t_r + v²/(2μg), animates 3D deceleration & nose-dive, and displays
- * safe margin or impact velocity with a 1-click "Retry at Safe Speed" button.
+ * safe margin or impact velocity, then returns to speed selection for another run.
  */
 export function ReactionTestOverlay() {
   const t = useActiveTelemetry(15);
@@ -28,6 +28,7 @@ export function ReactionTestOverlay() {
     setReactionSpeed,
     setReactionPhase,
     finishReactionTest,
+    openReactionTest,
     closeReactionTest,
   } = useDrishtiStore(
     useShallow((s) => ({
@@ -38,6 +39,7 @@ export function ReactionTestOverlay() {
       setReactionSpeed: s.setReactionSpeed,
       setReactionPhase: s.setReactionPhase,
       finishReactionTest: s.finishReactionTest,
+      openReactionTest: s.openReactionTest,
       closeReactionTest: s.closeReactionTest,
     })),
   );
@@ -551,25 +553,19 @@ export function ReactionTestOverlay() {
             <span className="font-mono tnum">μ = {reaction.result.mu.toFixed(2)}</span>
           </div>
 
-          <div className="mt-4 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => startRun(Math.max(20, Math.round(reaction.result!.safeSpeedKmh)))}
-              className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-sm bg-accent px-3 text-xs font-semibold text-canvas transition-colors hover:bg-accent-hover"
-            >
-              <ShieldCheck size={14} />
-              Retry at safe speed (<span className="font-mono tnum">{Math.max(20, Math.round(reaction.result.safeSpeedKmh))} km/h</span>)
-            </button>
-            <button
-              type="button"
-              onClick={() => startRun(reaction.result!.speedKmh)}
-              className="flex h-10 items-center justify-center gap-1.5 rounded-sm border border-line bg-surface-2 px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-3"
-              title="Run again at same speed"
-            >
-              <RotateCcw size={14} />
-              Retry
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              clearTimers();
+              resetSceneOverride();
+              setFalseStartMsg(false);
+              openReactionTest(reaction.result?.speedKmh);
+            }}
+            className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-sm bg-accent px-3 text-xs font-semibold text-canvas transition-colors hover:bg-accent-hover"
+          >
+            <RotateCcw size={14} />
+            Retry · choose speed
+          </button>
         </div>
       )}
     </div>

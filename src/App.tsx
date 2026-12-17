@@ -218,7 +218,6 @@ function useKeyboardShortcuts() {
       else if (e.key === "2") s.setActiveTab("cockpit");
       else if (e.key === "3") s.setActiveTab("brief");
       else if (e.key === "w" || e.key === "W") s.jumpToWorst();
-      else if (e.key === "u" || e.key === "U") s.setUnsafeSim(!s.unsafeSim);
       else if (e.key === "h" || e.key === "H") {
         s.setHeadlightMode(HEADLIGHT_ORDER[(HEADLIGHT_ORDER.indexOf(s.headlightMode) + 1) % HEADLIGHT_ORDER.length]);
       } else if (e.key === "r" || e.key === "R") {
