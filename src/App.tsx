@@ -11,10 +11,11 @@ import { TelemetrySidebar } from "@/components/hud/TelemetrySidebar";
 import { TopBar } from "@/components/hud/TopBar";
 import { ViewSwitcher } from "@/components/hud/ViewSwitcher";
 import { LandingView } from "@/components/landing/LandingView";
+import { LandingFogCanvas, type LandingMotionRef } from "@/components/landing/LandingFogCanvas";
 import { MapCanvas } from "@/components/map/MapCanvas";
 import { CockpitScene } from "@/components/three/CockpitScene";
 import { GOOGLE_MAPS_API_KEY, hasGoogleKey } from "@/services/routing";
-import { useDrishtiStore } from "@/store/useDrishtiStore";
+import { selectIsLoading, useDrishtiStore } from "@/store/useDrishtiStore";
 import { OPEN_LEFT, TOPBAR_H } from "@/utils/layout";
 
 gsap.registerPlugin(useGSAP);
@@ -23,6 +24,43 @@ const TAB_ORDER: WorkspaceTab[] = ["map", "cockpit", "brief"];
 const HEADLIGHT_ORDER: HeadlightMode[] = ["low", "fog", "high"];
 /** Height reserved at the bottom of the stage root for the route scrubber. */
 const SCRUBBER_ZONE = 100;
+
+/** Keep the map mounted under the search scene so route tiles are ready for the reveal. */
+function RouteSearchOverlay() {
+  const loading = useDrishtiStore(selectIsLoading);
+  const [mounted, setMounted] = useState(loading);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const motionRef = useRef<LandingMotionRef>({ pointerX: 0, pointerY: 0, dive: 0, routeProgress: 0 });
+
+  useEffect(() => {
+    const overlay = overlayRef.current;
+    if (loading) {
+      setMounted(true);
+      if (overlay) {
+        gsap.killTweensOf(overlay);
+        gsap.set(overlay, { opacity: 1 });
+      }
+    } else if (overlay) {
+      gsap.to(overlay, {
+        opacity: 0,
+        duration: 0.8,
+        ease: "power2.inOut",
+        onComplete: () => setMounted(false),
+      });
+    }
+    return () => {
+      if (overlay) gsap.killTweensOf(overlay);
+    };
+  }, [loading]);
+
+  if (!loading && !mounted) return null;
+  return (
+    <div ref={overlayRef} className="pointer-events-none absolute inset-0 z-20 overflow-hidden bg-canvas" aria-label="Searching for a route">
+      <LandingFogCanvas motionRef={motionRef} searching />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-canvas to-transparent" />
+    </div>
+  );
+}
 
 /** 3-Tab stage: 2D Route Map ⇄ 3D Cockpit Sim ⇄ Trip Brief with smooth GSAP crossfade transitions. */
 function ViewStage() {
@@ -81,6 +119,7 @@ function ViewStage() {
     <>
       <div ref={mapRef} className="absolute inset-x-0 top-0 will-change-[opacity,transform]" style={{ bottom: SCRUBBER_ZONE }}>
         <MapCanvas />
+        <RouteSearchOverlay />
       </div>
       <div ref={cockpitRef} className="absolute inset-x-0 top-0 will-change-[opacity,transform]" style={{ bottom: SCRUBBER_ZONE }}>
         <CockpitScene active={activeTab === "cockpit"} />

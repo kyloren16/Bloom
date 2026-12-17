@@ -163,15 +163,31 @@ const ROUTE_STOPS: Array<[number, number]> = [[3, -5], [9, -5], [9, -2], [12, -2
 const ROUTE_ORIGIN = cartesian(...ROUTE_STOPS[0]);
 const ROUTE_DESTINATION = cartesian(...ROUTE_STOPS[ROUTE_STOPS.length - 1]);
 
-function buildRouteGeometry() {
+function makeSearchStops(): Array<[number, number]> {
+  const stops: Array<[number, number]> = [[-7 + Math.random() * 13, -4 + Math.random() * 8]];
+  for (let index = 0; index < 9; index++) {
+    const [u, v] = stops[stops.length - 1];
+    const horizontal = Math.random() > 0.5;
+    const step = (1.2 + Math.random() * 2.2) * (Math.random() > 0.5 ? 1 : -1);
+    const next = horizontal
+      ? THREE.MathUtils.clamp(u + step, -8.5, 10)
+      : THREE.MathUtils.clamp(v + step, -5.5, 6);
+    const current = horizontal ? u : v;
+    const bounded = Math.abs(next - current) < 0.3 ? current - step : next;
+    stops.push(horizontal ? [bounded, v] : [u, bounded]);
+  }
+  return stops;
+}
+
+function buildRouteGeometry(stops: Array<[number, number]>) {
   const positions: number[] = [];
   const progress: number[] = [];
-  const lengths = ROUTE_STOPS.slice(1).map(([u, v], index) =>
-    Math.hypot(u - ROUTE_STOPS[index][0], v - ROUTE_STOPS[index][1]));
+  const lengths = stops.slice(1).map(([u, v], index) =>
+    Math.hypot(u - stops[index][0], v - stops[index][1]));
   const total = lengths.reduce((sum, length) => sum + length, 0);
   let distance = 0;
-  ROUTE_STOPS.slice(1).forEach((stop, index) => {
-    const start = cartesian(...ROUTE_STOPS[index]);
+  stops.slice(1).forEach((stop, index) => {
+    const start = cartesian(...stops[index]);
     const end = cartesian(...stop);
     const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
     const offsetX = -((end[1] - start[1]) / length) * 0.025;
@@ -230,12 +246,20 @@ void main() {
   gl_FragColor = vec4(0.898, 0.282, 0.302, draw * pulse);
 }`;
 
-function WireframeCity({ motionRef }: { motionRef: React.MutableRefObject<LandingMotionRef> }) {
+function WireframeCity({ motionRef, searching }: { motionRef: React.MutableRefObject<LandingMotionRef>; searching: boolean }) {
   const groupRef = useRef<THREE.Group>(null);
+  const routeLineRef = useRef<THREE.LineSegments>(null);
+  const originRef = useRef<THREE.Mesh>(null);
+  const destinationRef = useRef<THREE.Mesh>(null);
   const smooth = useRef({ x: 0, y: 0 });
+  const searchElapsed = useRef(0);
   const streetGeometry = useMemo(buildStreetGeometry, []);
   const contourGeometry = useMemo(buildContourGeometry, []);
-  const routeGeometry = useMemo(buildRouteGeometry, []);
+  const initialRoute = useMemo(() => {
+    const stops = searching ? makeSearchStops() : ROUTE_STOPS;
+    return { stops, geometry: buildRouteGeometry(stops) };
+  }, [searching]);
+  const activeRouteGeometry = useRef(initialRoute.geometry);
   const streetMaterial = useMemo(() => new THREE.ShaderMaterial({
     uniforms: { uRevealRadius: { value: 0 } },
     vertexShader: GRID_VERTEX,
@@ -258,17 +282,17 @@ function WireframeCity({ motionRef }: { motionRef: React.MutableRefObject<Landin
   const destinationMaterial = useMemo(() => new THREE.MeshBasicMaterial({ color: "#E5484D", transparent: true, opacity: 0, depthTest: false }), []);
 
   useEffect(() => {
-    const reveal = gsap.to(streetMaterial.uniforms.uRevealRadius, { value: 38, duration: 1.8, ease: "power3.out" });
-    const route = gsap.timeline({ delay: 1.6 });
-    route.to(routeMaterial.uniforms.uRouteProgress, { value: 1, duration: 1.7, ease: "power2.inOut" });
-    route.to(routeMaterial.uniforms.uRouteProgress, { value: 0.95, duration: 2.5, repeat: -1, yoyo: true, ease: "sine.inOut" });
+    const reveal = gsap.to(streetMaterial.uniforms.uRevealRadius, { value: 38, duration: searching ? 0.65 : 1.8, ease: "power3.out" });
+    const route = searching ? null : gsap.timeline({ delay: 1.6 });
+    route?.to(routeMaterial.uniforms.uRouteProgress, { value: 1, duration: 1.7, ease: "power2.inOut" });
+    route?.to(routeMaterial.uniforms.uRouteProgress, { value: 0.95, duration: 2.5, repeat: -1, yoyo: true, ease: "sine.inOut" });
     return () => {
       reveal.kill();
-      route.kill();
+      route?.kill();
       streetGeometry.dispose();
       contourGeometry.charcoal.dispose();
       contourGeometry.warm.dispose();
-      routeGeometry.dispose();
+      activeRouteGeometry.current.dispose();
       streetMaterial.dispose();
       routeMaterial.dispose();
       charcoalMaterial.dispose();
@@ -276,7 +300,7 @@ function WireframeCity({ motionRef }: { motionRef: React.MutableRefObject<Landin
       originMaterial.dispose();
       destinationMaterial.dispose();
     };
-  }, [streetGeometry, contourGeometry, routeGeometry, streetMaterial, routeMaterial, charcoalMaterial, warmMaterial, originMaterial, destinationMaterial]);
+  }, [searching, streetGeometry, contourGeometry, streetMaterial, routeMaterial, charcoalMaterial, warmMaterial, originMaterial, destinationMaterial]);
 
   useFrame((state, delta) => {
     const motion = motionRef.current;
@@ -288,9 +312,25 @@ function WireframeCity({ motionRef }: { motionRef: React.MutableRefObject<Landin
       groupRef.current.rotation.y = smooth.current.x * 0.026;
       groupRef.current.scale.setScalar(1 + motion.dive * 0.17);
     }
-    state.camera.position.set(smooth.current.x * 0.25, -1.35 + smooth.current.y * 0.2 + motion.dive * 1.35, 22 - motion.dive * 11);
+    state.camera.position.set(smooth.current.x * 0.25, searching ? 0 : -1.35 + smooth.current.y * 0.2 + motion.dive * 1.35, searching ? 17 : 22 - motion.dive * 11);
     state.camera.lookAt(0, 0, 0);
-    routeMaterial.uniforms.uSurge.value = motion.routeProgress;
+    if (searching) {
+      searchElapsed.current += delta;
+      if (searchElapsed.current >= 1.85) {
+        searchElapsed.current = 0;
+        const stops = makeSearchStops();
+        const nextGeometry = buildRouteGeometry(stops);
+        if (routeLineRef.current) routeLineRef.current.geometry = nextGeometry;
+        activeRouteGeometry.current.dispose();
+        activeRouteGeometry.current = nextGeometry;
+        const origin = cartesian(...stops[0]);
+        const destination = cartesian(...stops[stops.length - 1]);
+        originRef.current?.position.set(origin[0], origin[1], 0.18);
+        destinationRef.current?.position.set(destination[0], destination[1], 0.18);
+      }
+      routeMaterial.uniforms.uRouteProgress.value = Math.min(1, searchElapsed.current / 1.5);
+    }
+    routeMaterial.uniforms.uSurge.value = searching ? 0 : motion.routeProgress;
     routeMaterial.uniforms.uTime.value = state.clock.elapsedTime;
     originMaterial.opacity = Math.min(1, Math.max(routeMaterial.uniforms.uRouteProgress.value, motion.routeProgress) * 5);
     destinationMaterial.opacity = THREE.MathUtils.clamp((Math.max(routeMaterial.uniforms.uRouteProgress.value, motion.routeProgress) - 0.94) * 16, 0, 1);
@@ -301,11 +341,11 @@ function WireframeCity({ motionRef }: { motionRef: React.MutableRefObject<Landin
       <lineSegments geometry={contourGeometry.charcoal} material={charcoalMaterial} frustumCulled={false} />
       <lineSegments geometry={contourGeometry.warm} material={warmMaterial} frustumCulled={false} />
       <lineSegments geometry={streetGeometry} material={streetMaterial} frustumCulled={false} />
-      <lineSegments geometry={routeGeometry} material={routeMaterial} frustumCulled={false} />
-      <mesh position={[ROUTE_ORIGIN[0], ROUTE_ORIGIN[1], 0.18]} material={originMaterial}>
+      <lineSegments ref={routeLineRef} geometry={initialRoute.geometry} material={routeMaterial} frustumCulled={false} />
+      <mesh ref={originRef} position={searching ? [...cartesian(...initialRoute.stops[0]), 0.18] : [ROUTE_ORIGIN[0], ROUTE_ORIGIN[1], 0.18]} material={originMaterial}>
         <planeGeometry args={[0.27, 0.35]} />
       </mesh>
-      <mesh position={[ROUTE_DESTINATION[0], ROUTE_DESTINATION[1], 0.18]} material={destinationMaterial}>
+      <mesh ref={destinationRef} position={searching ? [...cartesian(...initialRoute.stops[initialRoute.stops.length - 1]), 0.18] : [ROUTE_DESTINATION[0], ROUTE_DESTINATION[1], 0.18]} material={destinationMaterial}>
         <circleGeometry args={[0.075, 20]} />
       </mesh>
     </group>
@@ -314,10 +354,11 @@ function WireframeCity({ motionRef }: { motionRef: React.MutableRefObject<Landin
 
 interface LandingFogCanvasProps {
   motionRef: React.MutableRefObject<LandingMotionRef>;
+  searching?: boolean;
 }
 
 /** Full-bleed procedural cartography; only uniforms and the camera change each frame. */
-export function LandingFogCanvas({ motionRef }: LandingFogCanvasProps) {
+export function LandingFogCanvas({ motionRef, searching = false }: LandingFogCanvasProps) {
   return (
     <div className="absolute inset-0 bg-canvas">
       <Canvas
@@ -326,9 +367,9 @@ export function LandingFogCanvas({ motionRef }: LandingFogCanvasProps) {
         camera={{ fov: 45, near: 0.1, far: 100, position: [0, -1.35, 22] }}
       >
         <color attach="background" args={["#0C0C0D"]} />
-        <WireframeCity motionRef={motionRef} />
+        <WireframeCity motionRef={motionRef} searching={searching} />
       </Canvas>
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_78%_88%_at_28%_69%,rgba(12,12,13,0.94)_0%,rgba(12,12,13,0.68)_45%,rgba(12,12,13,0)_85%)]" />
+      {!searching && <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_78%_88%_at_28%_69%,rgba(12,12,13,0.94)_0%,rgba(12,12,13,0.68)_45%,rgba(12,12,13,0)_85%)]" />}
       <div className="landing-grain pointer-events-none absolute inset-0" />
     </div>
   );
