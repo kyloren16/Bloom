@@ -2,7 +2,7 @@ import { CalendarClock, CheckCircle2, Clock, Sparkles } from "lucide-react";
 import { useMemo } from "react";
 import type { DepartureAnalysis } from "@/utils/forecastOptimizer";
 import { cn } from "@/utils/cn";
-import { COLOR_SAFE, dangerColor } from "@/utils/physics";
+import { dangerColor } from "@/utils/physics";
 import { formatDuration } from "@/utils/telemetry";
 
 interface Props {
@@ -49,7 +49,7 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
       <div
         className={cn(
           "mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3",
-          isNowOptimal ? "border-safe/40 bg-[#1B2E20]" : "border-accent/40 bg-[#1C2736]",
+          isNowOptimal ? "border-safe/40 bg-[#12261A]" : "border-accent/40 bg-[#222222]",
         )}
       >
         <div className="flex items-start gap-2.5">
@@ -68,10 +68,11 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
               </div>
             ) : (
               <div className="text-ink-2">
-                Leaving at <strong className="text-ink">{curve.optimal.clockLabel}</strong> (+{curve.optimal.offset}h)
+                Leaving at <strong className="font-mono tnum text-ink">{curve.optimal.clockLabel}</strong>{" "}
+                <span className="font-mono tnum">(+{curve.optimal.offset}h)</span>
                 reduces peak route Danger Score from{" "}
                 <strong className="font-mono tnum text-ink">{curve.now.worstDanger}</strong> to{" "}
-                <strong className="font-mono tnum" style={{ color: COLOR_SAFE }}>
+                <strong className="font-mono tnum" style={{ color: dangerColor(curve.optimal.worstDanger) }}>
                   {curve.optimal.worstDanger}
                 </strong>
                 {curve.timeSavedMin > 0 ? (
@@ -95,7 +96,7 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
           <button
             type="button"
             onClick={() => onSelectOffset(curve.optimal.offset)}
-            className="shrink-0 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-surface transition-colors hover:bg-[#AECBFA]"
+            className="shrink-0 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas transition-colors hover:bg-accent-hover"
           >
             Apply optimal time
           </button>
@@ -115,7 +116,7 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
       <div className="mt-5 rounded-lg border border-line bg-surface-2 p-3.5">
         <div className="mb-2 flex items-center justify-between text-[11px] text-ink-2">
           <span>Hourly peak segment danger score (0–100)</span>
-          <span className="flex items-center gap-3 text-[10px]">
+          <span className="flex items-center gap-3 font-mono tnum text-[10px]">
             <span className="inline-flex items-center gap-1">
               <i className="h-2 w-2 rounded-full bg-safe" /> Optimal (+{curve.optimal.offset}h)
             </span>
@@ -176,7 +177,7 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
               <span
                 key={off}
                 className={cn(
-                  "absolute font-mono tnum text-[10px] text-ink-3",
+                  "absolute font-mono tnum text-[10px] text-ink-2",
                   off === 0 ? "translate-x-0" : off === maxOffset ? "-translate-x-full" : "-translate-x-1/2",
                 )}
                 style={{ left: `${pct}%` }}
@@ -228,7 +229,7 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
           label="Fog-safe ETA"
           value={formatDuration(active.safeDurationSec)}
           sub={`+${active.bufferMin}m vs ${formatDuration(baselineDurationSec)}`}
-          color={active.bufferMin > 15 ? "#FBBC04" : undefined}
+          color={active.bufferMin > 15 ? "#F5A623" : undefined}
         />
       </div>
     </section>
@@ -249,10 +250,10 @@ function StatCell({
   return (
     <div className="rounded-lg border border-line bg-surface-2 p-3">
       <div className="text-[11px] text-ink-2">{label}</div>
-      <div className="mt-1 font-mono tnum text-sm font-semibold" style={{ color: color ?? "#E8EAED" }}>
+      <div className="mt-1 font-mono tnum text-sm font-semibold" style={{ color: color ?? "#EEEEEE" }}>
         {value}
       </div>
-      <div className="mt-0.5 truncate text-[10px] text-ink-3">{sub}</div>
+      <div className="mt-0.5 truncate font-mono tnum text-[10px] text-ink-2">{sub}</div>
     </div>
   );
 }

@@ -22,7 +22,7 @@ function checklistIcon(level: ChecklistItem["level"]) {
     case "safe":
       return <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-safe" />;
     default:
-      return <Info size={16} className="mt-0.5 shrink-0 text-accent" />;
+      return <Info size={16} className="mt-0.5 shrink-0 text-ink-2" />;
   }
 }
 
@@ -90,7 +90,7 @@ export function TripBriefView() {
   if (!analysis || !curve || !snapshot) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-canvas px-6 pt-16 text-center">
-        <ClipboardCheck size={28} className="text-ink-3" />
+        <ClipboardCheck size={28} className="text-ink-2" />
         <div className="text-sm font-medium text-ink">No trip brief yet</div>
         <p className="max-w-sm text-xs leading-relaxed text-ink-2">
           Analyze a North India corridor to generate a 24-hour Open-Meteo departure optimizer, top 3 danger zones, and
@@ -111,7 +111,7 @@ export function TripBriefView() {
           <div>
             <div className="overline">Pre-drive safety brief</div>
             <h1 className="mt-1 text-lg font-semibold text-ink">
-              {analysis.originLabel} <span className="text-ink-3">→</span> {analysis.destinationLabel}
+              {analysis.originLabel} <span className="text-ink-2">→</span> {analysis.destinationLabel}
             </h1>
           </div>
           <div className="flex items-center gap-2 text-xs text-ink-2">

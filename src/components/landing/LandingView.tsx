@@ -110,12 +110,17 @@ export function LandingView() {
     launchWithTransition(true);
   };
 
-  const tickerDot =
-    landingAnchor.status === "ok"
-      ? COLOR_SAFE
-      : landingAnchor.status === "partial" || landingAnchor.status === "loading"
-        ? COLOR_MODERATE
-        : COLOR_SEVERE;
+  const anchorColors = [
+    landingAnchor.visibility !== null ? visColor(landingAnchor.visibility) : null,
+    landingAnchor.pm2_5 !== null ? pmColor(landingAnchor.pm2_5) : null,
+  ];
+  const tickerDot = anchorColors.includes(COLOR_SEVERE)
+    ? COLOR_SEVERE
+    : anchorColors.includes(COLOR_MODERATE)
+      ? COLOR_MODERATE
+      : anchorColors.includes(COLOR_SAFE)
+        ? COLOR_SAFE
+        : "#9E9E9E";
 
   return (
     <div
@@ -133,7 +138,7 @@ export function LandingView() {
         <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-line bg-surface px-3.5 py-1.5">
           <Eye size={15} className="text-accent" />
           <span className="text-sm font-semibold text-ink">Drishti</span>
-          <span className="text-xs text-ink-3">·</span>
+          <span className="text-xs text-ink-2">·</span>
           <span className="text-xs text-ink-2">North India Highway Network</span>
         </div>
 
@@ -154,14 +159,14 @@ export function LandingView() {
       <main className="relative z-20 flex h-full w-full items-center justify-center px-4">
         <div
           ref={cardRef}
-          className="w-full max-w-[680px] rounded-2xl border border-line bg-surface p-7 shadow-2xl"
+          className="w-full max-w-[680px] rounded-2xl border border-line bg-surface p-7 shadow-none"
         >
           {/* Live Corridor Ticker */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-2 px-3 py-1 text-xs">
               <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: tickerDot }} />
               <span className="font-medium text-ink">Live Yamuna Expy</span>
-              <span className="text-ink-3">·</span>
+              <span className="text-ink-2">·</span>
               {landingAnchor.status === "loading" ? (
                 <span className="inline-flex items-center gap-1.5 text-ink-2">
                   <Loader2 size={11} className="animate-spin" />
@@ -183,10 +188,10 @@ export function LandingView() {
                           : `${Math.round(landingAnchor.visibility)} m`}
                       </strong>
                     ) : (
-                      <span className="text-ink-3">Unavailable</span>
+                      <span className="text-ink-2">Unavailable</span>
                     )}
                   </span>
-                  <span className="text-ink-3">·</span>
+                  <span className="text-ink-2">·</span>
                   <span>
                     PM2.5:{" "}
                     {landingAnchor.pm2_5 !== null ? (
@@ -197,7 +202,7 @@ export function LandingView() {
                         {landingAnchor.pm2_5.toFixed(0)} µg/m³
                       </strong>
                     ) : (
-                      <span className="text-ink-3">Unavailable</span>
+                      <span className="text-ink-2">Unavailable</span>
                     )}
                   </span>
                 </span>
@@ -223,7 +228,7 @@ export function LandingView() {
               <Eye size={22} className="text-accent" />
             </div>
             <div>
-              <h1 className="text-2xl font-semibold tracking-tight text-ink">Drishti</h1>
+              <h1 className="text-2xl font-semibold text-ink">Drishti</h1>
               <p className="mt-1 text-sm leading-relaxed text-ink-2">
                 Real-time smog visibility, braking physics, and highway risk telemetry for North India.
               </p>
@@ -263,7 +268,7 @@ export function LandingView() {
             <button
               type="submit"
               disabled={!origin || !destination || departing}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent px-5 text-sm font-semibold text-surface transition-colors hover:bg-[#AECBFA] disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent px-5 text-sm font-semibold text-canvas transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
             >
               {departing ? (
                 <>
@@ -300,7 +305,7 @@ export function LandingView() {
           </div>
 
           {/* Grounded live source note */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-3">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-2">
             <span className="inline-flex items-center gap-1.5">
               <Wind size={12} />
               Live Open-Meteo Weather &amp; CAMS Air Quality · OpenStreetMap · MoRTH blackspots

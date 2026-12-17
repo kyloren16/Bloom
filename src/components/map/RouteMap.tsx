@@ -11,14 +11,14 @@ import { COLOR_BLACKSPOT, COLOR_BLACKSPOT_BG, COLOR_SEVERE, dangerColor } from "
 import { buildDangerSegments, buildFogClouds, routeBlackspots, routeTollPlazas } from "@/utils/segments";
 import { telemetryAt } from "@/utils/telemetry";
 
-/** Solid navigation puck: dark disc, danger-coloured ring, Google-blue arrow. */
+/** Solid navigation puck: dark disc, danger-coloured ring, white arrow. */
 function markerElement(): HTMLDivElement {
   const el = document.createElement("div");
   el.style.cssText = "position:relative;width:36px;height:36px;transform:translateY(18px);";
   el.innerHTML = `
-    <div style="position:absolute;inset:3px;border-radius:50%;background:#202124;border:2px solid var(--color,#34A853)"></div>
+    <div style="position:absolute;inset:3px;border-radius:50%;background:#191919;border:2px solid var(--color,#34A853)"></div>
     <div style="position:absolute;inset:0;transform:rotate(var(--heading,0deg));transition:transform .15s linear">
-      <svg viewBox="0 0 36 36" width="36" height="36"><path d="M18 7 L25.5 27 L18 22.5 L10.5 27 Z" fill="#8AB4F8"/></svg>
+      <svg viewBox="0 0 36 36" width="36" height="36"><path d="M18 7 L25.5 27 L18 22.5 L10.5 27 Z" fill="#EEEEEE"/></svg>
     </div>`;
   return el;
 }
@@ -35,7 +35,7 @@ function blackspotElement(spot: Blackspot, onHover: (s: Blackspot | null) => voi
 function tollElement(name: string): HTMLDivElement {
   const el = document.createElement("div");
   el.style.cssText =
-    "background:#202124;border:1px solid #3C4043;color:#9AA0A6;font:500 10px Inter,sans-serif;padding:2px 6px;border-radius:4px;white-space:nowrap;pointer-events:none;";
+    "background:#191919;border:1px solid #2E2E2E;color:#9E9E9E;font:500 10px 'IBM Plex Sans',sans-serif;padding:2px 6px;border-radius:4px;white-space:nowrap;pointer-events:none;";
   el.textContent = name;
   return el;
 }
@@ -205,7 +205,7 @@ export function RouteMap() {
       </GoogleMap>
 
       {hovered && (
-        <div className="pointer-events-none absolute right-4 top-20 z-30 w-[240px] rounded-lg border border-line bg-surface p-2.5 shadow-xl">
+        <div className="pointer-events-none absolute right-4 top-20 z-30 w-[240px] rounded-lg border border-line bg-surface p-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
           <div className="flex items-center justify-between gap-2">
             <span className="rounded bg-blackspot-bg px-1.5 py-0.5 text-[10px] font-medium text-blackspot">
               MoRTH blackspot
@@ -216,7 +216,7 @@ export function RouteMap() {
           <div className="text-[11px] text-ink-2">
             {hovered.nh} · {hovered.state}
           </div>
-          <div className="mt-1 text-[11px] leading-snug text-ink-3">{hovered.note}</div>
+          <div className="mt-1 text-[11px] leading-snug text-ink-2">{hovered.note}</div>
         </div>
       )}
     </div>

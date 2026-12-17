@@ -262,10 +262,10 @@ export function computePhysics(
 
 /** Google navigation traffic tokens. */
 export const COLOR_SAFE = "#34A853";
-export const COLOR_MODERATE = "#FBBC04";
-export const COLOR_SEVERE = "#EA4335";
+export const COLOR_MODERATE = "#F5A623";
+export const COLOR_SEVERE = "#E5484D";
 export const COLOR_BLACKSPOT = "#F28B82";
-export const COLOR_BLACKSPOT_BG = "#412321";
+export const COLOR_BLACKSPOT_BG = "#2B1416";
 
 export const SEVERITY_COLOR: Record<Severity, string> = {
   LOW: COLOR_SAFE,
@@ -292,15 +292,15 @@ export function dangerColor(score: number): string {
 }
 
 /** Solid badge colours (text on background) for a severity level. */
-export function severityBadge(severity: Severity): { fg: string; bg: string; label: string } {
+export function severityBadge(severity: Severity): { fg: string; bg: string; border: string; label: string } {
   switch (severity) {
     case "LOW":
-      return { fg: COLOR_SAFE, bg: "#1B2E20", label: SEVERITY_LABEL.LOW };
+      return { fg: "#4CC38A", bg: "#12261A", border: "#24583A", label: SEVERITY_LABEL.LOW };
     case "MODERATE":
-      return { fg: COLOR_MODERATE, bg: "#3A2F10", label: SEVERITY_LABEL.MODERATE };
+      return { fg: COLOR_MODERATE, bg: "#2A2112", border: "#5A421E", label: SEVERITY_LABEL.MODERATE };
     case "SEVERE":
-      return { fg: COLOR_SEVERE, bg: "#3C1F1C", label: SEVERITY_LABEL.SEVERE };
+      return { fg: COLOR_BLACKSPOT, bg: COLOR_BLACKSPOT_BG, border: "#5A2327", label: SEVERITY_LABEL.SEVERE };
     default:
-      return { fg: COLOR_BLACKSPOT, bg: COLOR_BLACKSPOT_BG, label: SEVERITY_LABEL["CRITICAL BLACKSPOT"] };
+      return { fg: COLOR_BLACKSPOT, bg: COLOR_BLACKSPOT_BG, border: "#5A2327", label: SEVERITY_LABEL["CRITICAL BLACKSPOT"] };
   }
 }

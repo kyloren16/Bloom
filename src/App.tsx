@@ -137,7 +137,7 @@ function StageRoot() {
         onClick={() => void toggle()}
         title={isFullscreen ? "Exit fullscreen (Esc / F)" : "Fullscreen simulation (F)"}
         aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-        className="absolute right-4 top-4 z-30 flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink-2 shadow-md transition-colors hover:bg-surface-3 hover:text-ink"
+        className="absolute right-4 top-4 z-30 flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink-2 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-colors hover:bg-surface-3 hover:text-ink"
       >
         {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
       </button>

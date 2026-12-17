@@ -36,7 +36,7 @@ const showWall = () => showAR() && sceneState.unsafe && !sceneState.collision &&
  * Automatically clears during the reaction-time mini-sim so drivers rely on true fog cues.
  */
 export function ARBrakingOverlay() {
-  const headwayMat = useMemo(() => ribbonMaterial("#8AB4F8"), []);
+  const headwayMat = useMemo(() => ribbonMaterial("#EEEEEE"), []);
   const collisionMat = useMemo(() => ribbonMaterial("#EA4335"), []);
   const zoneMat = useMemo(
     () =>
@@ -156,8 +156,8 @@ export function ARBrakingOverlay() {
         position={() => [0, sceneState.hazardMode === "parked_truck" ? 3.8 : 2.3, -sceneState.leadDistance]}
         visible={() => showAR() && sceneState.collision}
       >
-        <div className="alert-pulse whitespace-nowrap rounded-md border border-danger bg-[#3C1F1C] px-3 py-1.5 text-center">
-          <div className="text-xs font-semibold text-danger">Impact at 100 km/h</div>
+        <div className="alert-pulse whitespace-nowrap rounded-md border border-danger bg-[#2B1416] px-3 py-1.5 text-center">
+          <div className="text-xs font-semibold text-blackspot">Impact at 100 km/h</div>
           <div className="font-mono tnum text-xs text-ink">
             <span ref={zoneText}>—</span>
           </div>

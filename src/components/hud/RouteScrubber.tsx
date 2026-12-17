@@ -178,7 +178,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
           type="button"
           onClick={togglePlaying}
           disabled={!analysis}
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-surface transition-colors hover:bg-[#AECBFA] disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
+          className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-canvas transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
           title={playing ? "Pause" : "Play"}
           aria-label={playing ? "Pause" : "Play"}
         >
@@ -231,29 +231,29 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
           <svg width={width} height={CHART_H} className="absolute inset-0 overflow-visible">
             {chart ? (
               <>
-                <line x1={0} x2={width} y1={CHART_H - 0.5} y2={CHART_H - 0.5} stroke="#3C4043" strokeWidth={1} />
+                <line x1={0} x2={width} y1={CHART_H - 0.5} y2={CHART_H - 0.5} stroke="#3E3E3E" strokeWidth={1} />
                 {chart.bars.map((b, i) => (
                   <rect key={i} x={b.x + 1} y={CHART_H - 1 - b.h} width={b.w} height={b.h} rx={1.5} fill={b.color} />
                 ))}
-                {/* Crisp #EA4335 vertical pin stem aligned to the highest-danger waypoint */}
+                {/* Crisp #E5484D vertical pin stem aligned to the highest-danger waypoint */}
                 <line
                   x1={chart.worstX}
                   x2={chart.worstX}
                   y1={-6}
                   y2={CHART_H}
-                  stroke="#EA4335"
+                  stroke="#E5484D"
                   strokeWidth={1.5}
                 />
-                <circle cx={chart.worstX} cy={-2} r={2.5} fill="#EA4335" />
+                <circle cx={chart.worstX} cy={-2} r={2.5} fill="#E5484D" />
               </>
             ) : (
-              <text x={width / 2} y={CHART_H / 2 + 4} textAnchor="middle" fill="#5F6368" fontSize={12}>
+              <text x={width / 2} y={CHART_H / 2 + 4} textAnchor="middle" fill="#B4B4B4" fontSize={12} fontFamily="IBM Plex Sans, sans-serif">
                 Analyze a route to see the hazard chart
               </text>
             )}
           </svg>
 
-          {/* Crisp #EA4335 Worst-Segment Flag directly above the highest-danger bar */}
+          {/* Crisp #E5484D Worst-Segment Flag directly above the highest-danger bar */}
           {chart && analysis && (
             <button
               ref={worstFlagRef}
@@ -261,7 +261,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
               data-worst-flag
               onClick={jumpToWorst}
               title={`Jump to worst segment · km ${chart.worstKm.toFixed(0)} · Danger ${chart.worstScore}/100`}
-              className="absolute bottom-full z-10 mb-1.5 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded border border-danger bg-[#3C1F1C] px-1.5 py-0.5 text-[10px] font-semibold text-blackspot transition-opacity duration-150 hover:bg-danger hover:text-white"
+              className="absolute bottom-full z-10 mb-1.5 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded border border-danger bg-[#2B1416] px-1.5 py-0.5 text-[10px] font-semibold text-blackspot transition-colors duration-150 hover:bg-[#5A2327]"
               style={{
                 left: `${Math.min(94, Math.max(6, chart.worstProgress * 100))}%`,
               }}
@@ -281,7 +281,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
           <div
             ref={tipRef}
             className={cn(
-              "pointer-events-none absolute bottom-full z-20 mb-2 w-[168px] rounded-md border border-line bg-surface-2 px-2 py-1.5 text-center shadow-md transition-opacity duration-150",
+              "pointer-events-none absolute bottom-full z-20 mb-2 w-[168px] rounded-md border border-line bg-surface-2 px-2 py-1.5 text-center shadow-none transition-opacity duration-150",
               !analysis && "hidden",
               activeTab === "brief" && "opacity-0 group-hover/track:opacity-100",
             )}
@@ -306,7 +306,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
             chart.ticks.map((k) => (
               <span
                 key={k}
-                className="absolute -translate-x-1/2 font-mono text-[10px] text-ink-3"
+                className="absolute -translate-x-1/2 font-mono text-[10px] text-ink-2"
                 style={{ left: `${(k / analysis.distanceKm) * 100}%` }}
               >
                 {k}
@@ -319,7 +319,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
       <div className="w-[150px] shrink-0 border-l border-line pl-3 text-right">
         <div className="overline">Position</div>
         <div className="mt-1 whitespace-nowrap font-mono tnum text-sm text-ink">
-          <span ref={kmRef}>0.0</span> km <span className="text-ink-3">/</span>{" "}
+          <span ref={kmRef}>0.0</span> km <span className="text-ink-2">/</span>{" "}
           <span className="text-ink-2">{analysis ? analysis.distanceKm.toFixed(1) : "—"} km</span>
         </div>
       </div>

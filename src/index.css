@@ -1,28 +1,42 @@
 @import "tailwindcss";
 @import "maplibre-gl/dist/maplibre-gl.css";
 
-/* ------------------------------------------------------------------ */
-/* Google Maps Dark Mode (Material 3) design tokens — solid, no glows  */
-/* ------------------------------------------------------------------ */
-@theme {
-  --color-canvas: #17191c; /* deep charcoal asphalt */
-  --color-surface: #202124; /* elevated surfaces: top bar, sidebar, scrubber */
-  --color-surface-2: #292a2d; /* nested containers / inputs */
-  --color-surface-3: #35363a; /* hover / active chip */
-  --color-line: #3c4043; /* hairline borders */
-  --color-accent: #8ab4f8; /* Google Maps dark-mode blue */
-  --color-accent-strong: #1a73e8;
-  --color-ink: #e8eaed; /* primary text */
-  --color-ink-2: #9aa0a6; /* secondary / label text */
-  --color-ink-3: #5f6368; /* muted / disabled */
-  --color-safe: #34a853; /* clear / safe */
-  --color-warn: #fbbc04; /* moderate smog / slowdown */
-  --color-danger: #ea4335; /* severe fog / high risk */
-  --color-blackspot: #f28b82;
-  --color-blackspot-bg: #412321;
+/* Neutral Radix Dark Gray surfaces. Saturated color denotes route hazard data. */
+:root {
+  --bg-canvas: #111111;
+  --bg-surface: #191919;
+  --bg-subtle: #222222;
+  --bg-hover: #2a2a2a;
+  --border-subtle: #2e2e2e;
+  --border-strong: #3e3e3e;
+  --text-primary: #eeeeee;
+  --text-secondary: #b4b4b4;
+  --text-muted: #6e6e6e;
+  --accent-primary: #eeeeee;
+  --accent-hover: #ffffff;
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+}
 
-  --font-sans: "Inter", "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "Roboto Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-2: var(--bg-subtle);
+  --color-surface-3: var(--bg-hover);
+  --color-line: var(--border-subtle);
+  --color-line-strong: var(--border-strong);
+  --color-accent: var(--accent-primary);
+  --color-accent-hover: var(--accent-hover);
+  --color-ink: var(--text-primary);
+  --color-ink-2: var(--text-secondary);
+  --color-ink-3: var(--text-muted);
+  --color-safe: #34a853;
+  --color-warn: #f5a623;
+  --color-danger: #e5484d;
+  --color-blackspot: #f28b82;
+  --color-blackspot-bg: #2b1416;
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 html,
@@ -32,9 +46,10 @@ body,
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: #17191c;
-  color: #e8eaed;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
   font-family: var(--font-sans);
+  font-variant-numeric: lining-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -43,17 +58,30 @@ body,
   box-sizing: border-box;
 }
 
+h1, h2, h3, .brand-title {
+  letter-spacing: -0.015em;
+}
+
+button, [role="tab"] {
+  text-transform: none;
+}
+
+input::placeholder {
+  color: var(--text-muted);
+}
+
 /* Telemetry numerals */
 .tnum,
 .font-mono {
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 /* Keyboard focus: solid accent outline instead of browser default ring */
 button:focus-visible,
 input:focus-visible,
 [role="slider"]:focus-visible {
-  outline: 1px solid #8ab4f8;
+  outline: 2px solid var(--accent-primary);
   outline-offset: 1px;
 }
 
@@ -65,29 +93,29 @@ input:focus-visible,
   letter-spacing: 0.06em;
   text-transform: uppercase;
   text-decoration-line: none !important;
-  color: #9aa0a6;
+  color: #9e9e9e;
 }
 
 /* Thin neutral scrollbars */
 .hud-scroll {
   scrollbar-width: thin;
-  scrollbar-color: #3c4043 transparent;
+  scrollbar-color: var(--border-strong) transparent;
 }
 .hud-scroll::-webkit-scrollbar {
   width: 6px;
 }
 .hud-scroll::-webkit-scrollbar-thumb {
-  background: #3c4043;
+  background: var(--border-strong);
   border-radius: 999px;
 }
 
-/* Material 3 solid range slider for 24-hour Departure Optimizer */
+/* Solid range slider for the departure optimizer */
 .drishti-range {
   -webkit-appearance: none;
   appearance: none;
   height: 4px;
   border-radius: 999px;
-  background: #3c4043;
+  background: var(--border-strong);
   cursor: pointer;
 }
 .drishti-range::-webkit-slider-thumb {
@@ -96,16 +124,16 @@ input:focus-visible,
   width: 16px;
   height: 16px;
   border-radius: 999px;
-  background: #8ab4f8;
-  border: 2px solid #202124;
+  background: var(--accent-primary);
+  border: 2px solid var(--bg-surface);
   cursor: pointer;
 }
 .drishti-range::-moz-range-thumb {
   width: 16px;
   height: 16px;
   border-radius: 999px;
-  background: #8ab4f8;
-  border: 2px solid #202124;
+  background: var(--accent-primary);
+  border: 2px solid var(--bg-surface);
   cursor: pointer;
 }
 
@@ -113,7 +141,7 @@ input:focus-visible,
 .skeleton {
   position: relative;
   overflow: hidden;
-  background: #292a2d;
+  background: var(--bg-subtle);
   border-radius: 6px;
 }
 .skeleton::after {
@@ -121,7 +149,7 @@ input:focus-visible,
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(232, 234, 237, 0.06), transparent);
+  background: linear-gradient(90deg, transparent, rgba(238, 238, 238, 0.06), transparent);
   animation: shimmer 1.5s infinite;
 }
 @keyframes shimmer {
@@ -134,10 +162,10 @@ input:focus-visible,
 @keyframes alert-pulse {
   0%,
   100% {
-    border-color: #ea4335;
+    border-color: #e5484d;
   }
   50% {
-    border-color: #412321;
+    border-color: #5a2327;
   }
 }
 .alert-pulse {
@@ -170,16 +198,16 @@ input:focus-visible,
 /* Map engines: match the canvas so tiles never flash white */
 .gm-style,
 .maplibregl-map {
-  background: #17191c;
+  background: var(--bg-canvas);
 }
 .maplibregl-ctrl-attrib {
-  background: #202124 !important;
-  color: #9aa0a6 !important;
+  background: var(--bg-surface) !important;
+  color: #9e9e9e !important;
   font-size: 10px !important;
   border-radius: 6px 0 0 0;
 }
 .maplibregl-ctrl-attrib a {
-  color: #9aa0a6 !important;
+  color: #9e9e9e !important;
 }
 .maplibregl-ctrl-attrib-button {
   filter: invert(0.8);

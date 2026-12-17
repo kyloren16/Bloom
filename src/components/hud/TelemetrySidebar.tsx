@@ -54,8 +54,8 @@ function DangerBadge({ score, severity }: { score: number; severity: Severity })
   const b = severityBadge(severity);
   return (
     <span
-      className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium"
-      style={{ color: b.fg, background: b.bg }}
+      className="shrink-0 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium"
+      style={{ color: b.fg, background: b.bg, borderColor: b.border }}
     >
       <span className="font-mono tnum">{Math.round(score)}</span> / 100 · {b.label}
     </span>
@@ -65,7 +65,7 @@ function DangerBadge({ score, severity }: { score: number; severity: Severity })
 function SourceTag({ source }: { source: RoadSource }) {
   if (source === "osm") {
     return (
-      <span className="whitespace-nowrap rounded border border-safe/40 px-1.5 py-0.5 text-[10px] font-medium text-safe">
+      <span className="whitespace-nowrap rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-2">
         OSM live
       </span>
     );
@@ -101,15 +101,15 @@ function PipelineSkeleton({ stage, message }: { stage: PipelineStage; message: s
             return (
               <li key={s.id} className="flex items-center gap-2 text-xs">
                 {state === "done" ? (
-                  <Check size={13} className="text-safe" />
+                  <Check size={13} className="text-ink-2" />
                 ) : state === "active" ? (
-                  <Loader2 size={13} className="animate-spin text-warn" />
+                  <Loader2 size={13} className="animate-spin text-ink-2" />
                 ) : (
                   <span className="h-3 w-3 rounded-full border border-line" />
                 )}
                 <span
                   className={cn(
-                    state === "pending" ? "text-ink-3" : state === "active" ? "text-ink" : "text-ink-2",
+                    state === "pending" ? "text-ink-2" : state === "active" ? "text-ink" : "text-ink-2",
                   )}
                 >
                   {s.label}
@@ -118,18 +118,18 @@ function PipelineSkeleton({ stage, message }: { stage: PipelineStage; message: s
             );
           })}
         </ul>
-        <div className="mt-2.5 truncate text-[11px] text-ink-3">{message}</div>
+        <div className="mt-2.5 truncate text-[11px] text-ink-2">{message}</div>
         <div className="mt-2.5 flex flex-wrap gap-2 border-t border-line pt-2.5">
           {(Object.keys(API_LABEL) as ApiName[]).map((k) => {
             const st = health[k].status;
             const color =
               st === "ok"
-                ? "#34A853"
+                ? "#B4B4B4"
                 : st === "loading" || st === "fallback"
-                  ? "#FBBC04"
+                  ? "#9E9E9E"
                   : st === "error"
-                    ? "#EA4335"
-                    : "#5F6368";
+                    ? "#EEEEEE"
+                    : "#6E6E6E";
             return (
               <span key={k} className="flex items-center gap-1 text-[10px] text-ink-2">
                 <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />
@@ -229,7 +229,7 @@ export function TelemetrySidebar() {
   return (
     <aside
       ref={scope}
-      className="pointer-events-auto absolute bottom-4 left-4 z-20 flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-lg"
+      className="pointer-events-auto absolute bottom-4 left-4 z-20 flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-none"
       style={{ width: SIDEBAR_W, top: TOPBAR_H + GAP }}
     >
       {/* Route summary header */}
@@ -237,7 +237,7 @@ export function TelemetrySidebar() {
         <div className="flex items-center justify-between gap-2">
           <div className="overline">Active waypoint telemetry</div>
           {analysis && departureHourOffset > 0 && forecastTs && (
-            <span className="inline-flex items-center gap-1 rounded bg-[#1C2736] px-1.5 py-0.5 font-mono tnum text-[10px] font-medium text-accent">
+            <span className="inline-flex items-center gap-1 rounded bg-[#222222] px-1.5 py-0.5 font-mono tnum text-[10px] font-medium text-accent">
               <Clock size={10} />+{departureHourOffset}h · {formatHourClock(forecastTs)}
             </span>
           )}
@@ -245,7 +245,7 @@ export function TelemetrySidebar() {
         {analysis ? (
           <>
             <div className="mt-1.5 line-clamp-2 text-sm font-medium leading-snug text-ink">
-              {analysis.originLabel} <span className="text-ink-3">→</span> {analysis.destinationLabel}
+              {analysis.originLabel} <span className="text-ink-2">→</span> {analysis.destinationLabel}
             </div>
             <div className="mt-2 flex items-center justify-between gap-2">
               <div className="min-w-0 truncate text-xs text-ink-2">
@@ -262,13 +262,13 @@ export function TelemetrySidebar() {
 
       <div className="hud-scroll flex-1 space-y-3 overflow-y-auto p-3.5">
         {error && (
-          <div className="rounded-lg border border-danger/60 bg-[#3C1F1C] p-3 text-xs text-ink">
+          <div className="rounded-lg border border-line-strong bg-surface-2 p-3 text-xs text-ink">
             <div className="flex items-start gap-2">
-              <TriangleAlert size={15} className="mt-0.5 shrink-0 text-danger" />
+              <TriangleAlert size={15} className="mt-0.5 shrink-0 text-ink-2" />
               <div className="min-w-0 flex-1">
-                <div className="font-semibold text-danger">Pipeline error</div>
+                <div className="font-semibold text-ink">Pipeline error</div>
                 <div className="mt-0.5 break-words text-ink-2">{error}</div>
-                <div className="mt-1 text-[11px] text-ink-3">
+                <div className="mt-1 text-[11px] text-ink-2">
                   No mock telemetry is substituted. Retry, pick a preset corridor, or check network / API quotas.
                 </div>
                 <PresetList align="start" />
@@ -284,7 +284,7 @@ export function TelemetrySidebar() {
 
         {!loading && !analysis && !error && (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-            <Route size={24} className="text-ink-3" />
+            <Route size={24} className="text-ink-2" />
             <div className="text-sm font-medium text-ink">Awaiting route</div>
             <p className="text-xs leading-relaxed text-ink-2">
               Enter an origin and destination, or pick a preset corridor. Every value is fetched live from Google
@@ -307,7 +307,7 @@ export function TelemetrySidebar() {
                   <CountUp value={t.safeSpeed} className="text-[28px] font-semibold leading-none text-ink" />
                   <span className="text-xs text-ink-2">km/h</span>
                 </div>
-                <div className="mt-2 text-[11px] text-ink-3">
+                <div className="mt-2 text-[11px] text-ink-2">
                   Posted <span className="font-mono tnum">{t.postedSpeed.toFixed(0)}</span> · μ{" "}
                   <span className="font-mono tnum">{t.mu.toFixed(2)}</span>
                   {vehicleClass !== "hatchback" && ` · ${VEHICLE_SPECS[vehicleClass].shortLabel}`}
@@ -322,7 +322,7 @@ export function TelemetrySidebar() {
                   <CountUp value={t.safeHeadway} className="text-[28px] font-semibold leading-none text-ink" />
                   <span className="text-xs text-ink-2">m</span>
                 </div>
-                <div className="mt-2 text-[11px] text-ink-3">
+                <div className="mt-2 text-[11px] text-ink-2">
                   3 s rule · stops in <span className="font-mono tnum">{t.stop100.toFixed(0)}</span> m at 100
                 </div>
               </Card>
@@ -337,14 +337,14 @@ export function TelemetrySidebar() {
                     {formatDuration(analysis.baselineDurationSec)}
                   </div>
                 </div>
-                <ArrowRight size={14} className="text-ink-3" />
+                <ArrowRight size={14} className="text-ink-2" />
                 <div>
                   <div className="text-xs text-ink-2">Fog-safe ETA</div>
                   <div className="mt-0.5 flex items-center gap-2">
                     <span className="font-mono tnum text-base text-ink">{formatDuration(safeDurationSec)}</span>
                     <span
                       className="rounded px-1.5 py-0.5 font-mono tnum text-[11px] font-medium"
-                      style={{ color: "#FBBC04", background: "#3A2F10" }}
+                      style={{ color: "#F5A623", background: "#2A2112" }}
                     >
                       +{bufferMin}m
                     </span>
@@ -414,12 +414,12 @@ export function TelemetrySidebar() {
                       ? `${t.blackspot.spot.name} · ${t.blackspot.spot.nh} · ${t.blackspot.spot.fatalities} fatalities`
                       : "No indexed blackspot within 10 km"
                   }
-                  accent={t.blackspot ? (t.blackspot.distanceKm <= 2 ? "#EA4335" : "#FBBC04") : undefined}
+                  accent={t.blackspot ? (t.blackspot.distanceKm <= 2 ? "#E5484D" : "#F5A623") : undefined}
                   trailing={
                     t.blackspot && t.blackspot.distanceKm <= 2 ? (
                       <span
                         className="whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-medium"
-                        style={{ color: "#F28B82", background: "#412321" }}
+                        style={{ color: "#F28B82", background: "#2B1416" }}
                       >
                         Blackspot
                       </span>
@@ -439,7 +439,7 @@ export function TelemetrySidebar() {
                     <div key={r.key}>
                       <div className="flex justify-between text-[11px]">
                         <span className="text-ink-2">{r.label}</span>
-                        <span className="font-mono tnum text-ink-3">{r.weight}</span>
+                        <span className="font-mono tnum text-ink-2">{r.weight}</span>
                       </div>
                       <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-surface-3">
                         <div
@@ -490,7 +490,7 @@ function ConditionRow({
 }) {
   return (
     <li className="flex items-start gap-3 px-3.5 py-2.5">
-      <span className="mt-0.5 shrink-0" style={{ color: accent ?? "#9AA0A6" }}>
+      <span className="mt-0.5 shrink-0" style={{ color: accent ?? "#B4B4B4" }}>
         {icon}
       </span>
       <div className="min-w-0 flex-1">
@@ -501,7 +501,7 @@ function ConditionRow({
             {trailing}
           </span>
         </div>
-        <div className="mt-0.5 truncate text-[11px] text-ink-3" title={sub}>
+        <div className="mt-0.5 truncate font-mono tnum text-[11px] text-ink-2" title={sub}>
           {sub}
         </div>
       </div>

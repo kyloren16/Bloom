@@ -42,15 +42,15 @@ const VEHICLE_OPTIONS: Array<{ id: VehicleClass; label: string; icon: React.Reac
 ];
 
 const HEADLIGHT_OPTIONS: Array<{ id: HeadlightMode; label: string; swatch: string }> = [
-  { id: "low", label: "Low", swatch: "#FFF1D2" },
-  { id: "high", label: "High", swatch: "#DCEBFF" },
-  { id: "fog", label: "Yellow Fog", swatch: "#FFBF47" },
+  { id: "low", label: "Low", swatch: "#9E9E9E" },
+  { id: "high", label: "High", swatch: "#EEEEEE" },
+  { id: "fog", label: "Yellow Fog", swatch: "#B4B4B4" },
 ];
 
 function sunIcon(elevation: number) {
-  if (elevation > 8) return <Sun size={13} className="text-warn" />;
-  if (elevation > 0) return <Sunrise size={13} className="text-warn" />;
-  if (elevation > -6) return <Sunset size={13} className="text-[#E8956A]" />;
+  if (elevation > 8) return <Sun size={13} className="text-ink-2" />;
+  if (elevation > 0) return <Sunrise size={13} className="text-ink-2" />;
+  if (elevation > -6) return <Sunset size={13} className="text-ink-2" />;
   return <Moon size={13} className="text-accent" />;
 }
 
@@ -148,10 +148,10 @@ export function CockpitHUD() {
           onClick={toggleCockpitHud}
           title={hudVisible ? "Hide cockpit HUD for clean driving view (C)" : "Show cockpit controls (C)"}
           className={cn(
-            "flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-all shadow-md",
+            "flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-all shadow-none",
             hudVisible
-              ? "border-line bg-surface/90 text-ink-2 hover:bg-surface hover:text-ink"
-              : "border-accent bg-accent text-surface shadow-[0_0_12px_rgba(138,180,248,0.35)]",
+              ? "border-line bg-surface text-ink-2 hover:bg-surface hover:text-ink"
+              : "border-accent bg-accent text-canvas hover:bg-accent-hover",
           )}
         >
           {hudVisible ? <EyeOff size={13} /> : <Eye size={13} />}
@@ -162,13 +162,13 @@ export function CockpitHUD() {
       {/* ---------------- LEFT DOCK: Unified Vehicle & Environment Capsule ---------------- */}
       <div
         className={cn(
-          "pointer-events-auto absolute left-4 top-14 flex w-[214px] flex-col gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-xl transition-all duration-300",
+          "pointer-events-auto absolute left-4 top-14 flex w-[214px] flex-col gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-none transition-all duration-300",
           (!hudVisible || reflexBusy) && "pointer-events-none -translate-x-4 opacity-0",
         )}
       >
         {/* Row 1: Vehicle Class Segmented Bar */}
         <div>
-          <div className="mb-1 flex items-center justify-between px-0.5 text-[10px] text-ink-3">
+          <div className="mb-1 flex items-center justify-between px-0.5 text-[10px] text-ink-2">
             <span>Vehicle class</span>
             <span className="font-mono text-ink-2">{activeSpec.shortLabel}</span>
           </div>
@@ -180,11 +180,12 @@ export function CockpitHUD() {
                   key={vc.id}
                   type="button"
                   onClick={() => setVehicleClass(vc.id)}
+                  aria-pressed={active}
                   title={`${vc.label} · Eye ${VEHICLE_SPECS[vc.id].eyeHeightM.toFixed(1)}m`}
                   className={cn(
                     "flex h-7 items-center justify-center rounded-md text-xs transition-colors",
                     active
-                      ? "bg-accent font-semibold text-surface"
+                      ? "bg-accent font-semibold text-canvas hover:bg-accent-hover"
                       : "text-ink-2 hover:bg-surface-3 hover:text-ink",
                   )}
                 >
@@ -197,7 +198,7 @@ export function CockpitHUD() {
 
         {/* Row 2: 3-Way Headlights Segmented Bar */}
         <div>
-          <div className="mb-1 flex items-center justify-between px-0.5 text-[10px] text-ink-3">
+          <div className="mb-1 flex items-center justify-between px-0.5 text-[10px] text-ink-2">
             <span>Headlights</span>
             <span className="font-mono text-[10px] text-ink-2">
               {headlightMode === "high" ? "6000K" : headlightMode === "fog" ? "3000K" : "Std"}
@@ -211,14 +212,15 @@ export function CockpitHUD() {
                   key={m.id}
                   type="button"
                   onClick={() => setHeadlightMode(m.id)}
+                  aria-pressed={active}
                   className={cn(
                     "flex h-7 items-center justify-center gap-1 rounded-md text-[11px] font-medium transition-colors",
                     active
-                      ? "bg-surface-3 text-ink font-semibold shadow-sm"
+                      ? "bg-accent text-canvas font-semibold hover:bg-accent-hover"
                       : "text-ink-2 hover:bg-surface-3 hover:text-ink",
                   )}
                 >
-                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: m.swatch }} />
+                  <span className={cn("h-1.5 w-1.5 rounded-full", active && "ring-1 ring-canvas/60")} style={{ background: m.swatch }} />
                   {m.label}
                 </button>
               );
@@ -228,15 +230,16 @@ export function CockpitHUD() {
 
         {/* Row 3: Hazard Vehicle Toggle Pill */}
         <div>
-          <div className="mb-1 px-0.5 text-[10px] text-ink-3">Lead hazard</div>
+          <div className="mb-1 px-0.5 text-[10px] text-ink-2">Lead hazard</div>
           <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-line bg-surface-2 p-0.5">
             <button
               type="button"
               onClick={() => setHazardMode("car")}
+              aria-pressed={hazardMode === "car"}
               className={cn(
                 "flex h-7 items-center justify-center gap-1 rounded-md text-[11px] font-medium transition-colors",
                 hazardMode === "car"
-                  ? "bg-surface-3 text-ink font-semibold"
+                  ? "bg-accent text-canvas font-semibold hover:bg-accent-hover"
                   : "text-ink-2 hover:bg-surface-3 hover:text-ink",
               )}
             >
@@ -245,10 +248,11 @@ export function CockpitHUD() {
             <button
               type="button"
               onClick={() => setHazardMode("parked_truck")}
+              aria-pressed={hazardMode === "parked_truck"}
               className={cn(
                 "flex h-7 items-center justify-center gap-1 rounded-md text-[11px] font-medium transition-colors",
                 hazardMode === "parked_truck"
-                  ? "bg-[#3A2F10] text-warn font-semibold"
+                  ? "bg-accent text-canvas font-semibold hover:bg-accent-hover"
                   : "text-ink-2 hover:bg-surface-3 hover:text-ink",
               )}
             >
@@ -261,28 +265,29 @@ export function CockpitHUD() {
         <button
           type="button"
           onClick={() => setDefoggerOn(!defoggerOn)}
+          aria-pressed={defoggerOn}
           disabled={vehicleClass === "two_wheeler"}
           className={cn(
             "flex h-8 items-center justify-between rounded-lg border px-2 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-40",
             defoggerOn
-              ? "border-accent/60 bg-surface-2 text-ink font-medium"
+              ? "border-accent bg-accent text-canvas font-medium hover:bg-accent-hover"
               : highHumidity
-                ? "border-warn/60 bg-[#3A2F10] text-warn"
+                ? "border-warn/60 bg-[#2A2112] text-warn"
                 : "border-line bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink",
           )}
         >
           <span className="inline-flex items-center gap-1.5 text-[11px]">
-            <Droplets size={13} className={defoggerOn ? "text-accent" : highHumidity ? "text-warn" : "text-ink-3"} />
+            <Droplets size={13} className={defoggerOn ? "text-canvas" : highHumidity ? "text-warn" : "text-ink-2"} />
             <span>Defogger</span>
-            {t && <span className="text-[10px] text-ink-3 font-mono">{t.humidity.toFixed(0)}% RH</span>}
+            {t && <span className={cn("text-[10px] font-mono", defoggerOn ? "text-canvas" : "text-ink-2")}>{t.humidity.toFixed(0)}% RH</span>}
           </span>
           <span
             className={cn(
               "rounded px-1.5 py-0.2 text-[10px] font-semibold",
-              defoggerOn ? "bg-accent text-surface" : "bg-surface-3 text-ink-3",
+              defoggerOn ? "bg-canvas text-accent" : "bg-surface-3 text-ink-2",
             )}
           >
-            {defoggerOn ? "ON" : "OFF"}
+            {defoggerOn ? "On" : "Off"}
           </span>
         </button>
       </div>
@@ -290,7 +295,7 @@ export function CockpitHUD() {
       {/* ---------------- RIGHT DOCK: Unified Safety, Telemetry & Co-Pilot Capsule ---------------- */}
       <div
         className={cn(
-          "pointer-events-auto absolute right-4 top-14 flex w-[246px] flex-col gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-xl transition-all duration-300",
+          "pointer-events-auto absolute right-4 top-14 flex w-[246px] flex-col gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-none transition-all duration-300",
           (!hudVisible || reflexBusy) && "pointer-events-none translate-x-4 opacity-0",
         )}
       >
@@ -307,18 +312,18 @@ export function CockpitHUD() {
                 <span className="font-mono tnum font-semibold text-ink">
                   {formatIST(solarInfo.timeMs)}
                 </span>
-                <span className="text-[10px] text-ink-3">
+                <span className="text-[10px] text-ink-2">
                   {PHASE_LABEL[solarInfo.sun.phase].split(" ")[0]}
                 </span>
               </div>
               <div className="flex items-center gap-1 text-[10px] text-ink-2">
-                <span>{Math.round(solarInfo.model.smogFraction * 100)}% smog</span>
+                <span className="font-mono tnum">{Math.round(solarInfo.model.smogFraction * 100)}% smog</span>
                 {timeExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
               </div>
             </button>
 
             {timeExpanded && (
-              <div className="mt-2 border-t border-line/60 pt-1.5 font-mono tnum text-[10px] leading-tight text-ink-3">
+              <div className="mt-2 border-t border-line/60 pt-1.5 font-mono tnum text-[10px] leading-tight text-ink-2">
                 <div className="text-ink-2">{describeAtmosphere(solarInfo.model)}</div>
                 <div className="mt-1">
                   Sun elevation: {solarInfo.sun.elevationDeg.toFixed(0)}° ·{" "}
@@ -334,9 +339,9 @@ export function CockpitHUD() {
           className={cn(
             "rounded-xl border p-2 transition-colors",
             collision
-              ? "border-danger bg-[#3C1F1C]"
+              ? "border-danger bg-[#2B1416]"
               : unsafeSim
-                ? "border-safe/60 bg-[#1B2E20]"
+                ? "border-safe/60 bg-[#12261A]"
                 : "border-line bg-surface-2",
           )}
         >
@@ -345,25 +350,27 @@ export function CockpitHUD() {
               type="button"
               disabled={!analysis}
               onClick={() => setUnsafeSim(!unsafeSim)}
+              aria-pressed={unsafeSim}
               className="flex items-center gap-1.5 text-left text-xs font-medium text-ink hover:text-accent disabled:opacity-40"
             >
-              <Zap size={13} className={unsafeSim ? (collision ? "text-danger" : "text-safe") : "text-ink-3"} />
-              <span>Simulate 100 km/h</span>
+              <Zap size={13} className={unsafeSim ? (collision ? "text-danger" : "text-safe") : "text-ink-2"} />
+              <span>Simulate <span className="font-mono tnum">100 km/h</span></span>
             </button>
             <button
               type="button"
               disabled={!analysis}
               onClick={() => setUnsafeSim(!unsafeSim)}
+              aria-pressed={unsafeSim}
               aria-label="Toggle 100 km/h simulation"
               className={cn(
                 "relative h-4 w-7 rounded-full transition-colors",
-                unsafeSim ? (collision ? "bg-danger" : "bg-safe") : "bg-surface-3",
+                unsafeSim ? "bg-accent" : "bg-surface-3",
               )}
             >
               <span
                 className={cn(
-                  "absolute top-0.5 h-3 w-3 rounded-full bg-ink transition-all",
-                  unsafeSim ? "left-[14px]" : "left-0.5",
+                  "absolute top-0.5 h-3 w-3 rounded-full transition-all",
+                  unsafeSim ? "left-[14px] bg-canvas" : "left-0.5 bg-ink",
                 )}
               />
             </button>
@@ -373,14 +380,14 @@ export function CockpitHUD() {
           {t && (
             <div className="mt-1.5 flex items-center justify-between border-t border-line/50 pt-1.5 font-mono tnum text-[11px]">
               <div>
-                <span className="text-ink-3">Stop: </span>
-                <span className={cn("font-semibold", collision ? "text-danger" : "text-ink")}>
+                <span className="text-ink-2">Stop: </span>
+                <span className={cn("font-semibold", collision ? "text-blackspot" : "text-ink")}>
                   {stop100.toFixed(0)}m
                 </span>
               </div>
               <div className="h-3 w-px bg-line" />
               <div>
-                <span className="text-ink-3">Visible: </span>
+                <span className="text-ink-2">Visible: </span>
                 <span className="font-semibold text-ink">
                   {Math.min(t.visibility, 9999).toFixed(0)}m
                 </span>
@@ -392,13 +399,13 @@ export function CockpitHUD() {
           {t && collision && (
             <div className="mt-1.5 flex items-center gap-1.5 text-[10px] font-semibold text-blackspot">
               <AlertOctagon size={12} className="shrink-0 text-danger" />
-              <span>Overrun: +{overrun.toFixed(0)}m blind zone!</span>
+              <span>Overrun: <span className="font-mono tnum">+{overrun.toFixed(0)}m</span> blind zone!</span>
             </div>
           )}
           {t && !collision && unsafeSim && (
             <div className="mt-1.5 flex items-center gap-1.5 text-[10px] font-semibold text-safe">
               <CheckCircle2 size={12} className="shrink-0 text-safe" />
-              <span>Stops safely ({(t.visibility - stop100).toFixed(0)}m margin)</span>
+              <span>Stops safely (<span className="font-mono tnum">{(t.visibility - stop100).toFixed(0)}m</span> margin)</span>
             </div>
           )}
         </div>
@@ -409,7 +416,7 @@ export function CockpitHUD() {
             type="button"
             disabled={!analysis}
             onClick={() => openReactionTest()}
-            className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-2.5 text-xs font-semibold text-surface shadow-md transition-colors hover:bg-[#AECBFA] disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
+            className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-2.5 text-xs font-semibold text-canvas shadow-none transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
           >
             <Timer size={13} />
             <span>Test reflexes</span>
@@ -419,12 +426,13 @@ export function CockpitHUD() {
           <button
             type="button"
             onClick={() => setAudioEnabled(!audioEnabled)}
+            aria-pressed={audioEnabled}
             title={audioEnabled ? "Mute engine & road hum" : "Enable procedural Web Audio road hum"}
             className={cn(
               "flex h-8 w-8 items-center justify-center rounded-lg border text-xs transition-colors",
               audioEnabled
-                ? "border-accent/60 bg-surface-2 text-accent"
-                : "border-line bg-surface-2 text-ink-3 hover:text-ink",
+                ? "border-accent bg-accent text-canvas hover:bg-accent-hover"
+                : "border-line bg-surface-2 text-ink-2 hover:text-ink",
             )}
           >
             {audioEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
@@ -440,12 +448,13 @@ export function CockpitHUD() {
                 audioEngine.maybeSpeakAdvisory(t.distanceKm, t.visibility, t.safeSpeed, t.dangerScore, true);
               }
             }}
+            aria-pressed={voiceEnabled}
             title={voiceEnabled ? "Mute ADAS voice advisories" : "Enable Web Speech ADAS voice advisories"}
             className={cn(
               "flex h-8 w-8 items-center justify-center rounded-lg border text-xs transition-colors",
               voiceEnabled
-                ? "border-accent/60 bg-surface-2 text-accent"
-                : "border-line bg-surface-2 text-ink-3 hover:text-ink",
+                ? "border-accent bg-accent text-canvas hover:bg-accent-hover"
+                : "border-line bg-surface-2 text-ink-2 hover:text-ink",
             )}
           >
             {voiceEnabled ? <Megaphone size={13} /> : <MegaphoneOff size={13} />}
@@ -455,7 +464,7 @@ export function CockpitHUD() {
 
       {/* Fullscreen Mode Telemetry Strip */}
       {isFullscreen && (
-        <div className="pointer-events-none absolute left-4 top-4 z-30 flex items-center gap-3 rounded-full border border-line bg-surface/90 px-3.5 py-1.5 text-xs shadow-lg backdrop-blur-md">
+        <div className="pointer-events-none absolute left-4 top-4 z-30 flex items-center gap-3 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs shadow-none">
           {t && (
             <>
               <span className="flex items-center gap-1 font-mono tnum text-ink">

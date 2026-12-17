@@ -43,14 +43,14 @@ const SHORTCUTS: Array<{ keys: string; desc: string }> = [
 function healthDot(status: string) {
   switch (status) {
     case "ok":
-      return "#34A853";
+      return "#B4B4B4";
     case "loading":
     case "fallback":
-      return "#FBBC04";
+      return "#9E9E9E";
     case "error":
-      return "#EA4335";
+      return "#EEEEEE";
     default:
-      return "#5F6368";
+      return "#6E6E6E";
   }
 }
 
@@ -112,14 +112,14 @@ export function TopBar() {
 
   const hasError = Object.values(health).some((h) => h.status === "error");
   const statusColor = loading
-    ? "#FBBC04"
+    ? "#9E9E9E"
     : stage === "error"
-      ? "#EA4335"
+      ? "#EEEEEE"
       : stage === "done"
         ? hasError
-          ? "#FBBC04"
-          : "#34A853"
-        : "#5F6368";
+          ? "#9E9E9E"
+          : "#B4B4B4"
+        : "#6E6E6E";
 
   const statusLabel = loading
     ? "Loading…"
@@ -149,7 +149,7 @@ export function TopBar() {
             />
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-base font-semibold tracking-tight text-ink">Drishti</span>
+            <span className="brand-title text-base font-semibold text-ink">Drishti</span>
             <span
               className="h-2 w-2 rounded-full transition-transform group-hover:scale-125"
               style={{ background: statusColor }}
@@ -160,7 +160,7 @@ export function TopBar() {
       </div>
 
       {/* Unified Google Maps Navigation Capsule (Clean, single container) */}
-      <div className="flex min-w-0 max-w-[620px] flex-1 items-center rounded-xl border border-line bg-surface-2 p-1 shadow-sm transition-colors focus-within:border-accent/70">
+      <div className="flex min-w-0 max-w-[620px] flex-1 items-center rounded-xl border border-line bg-surface-2 p-1 shadow-none transition-colors focus-within:border-line-strong">
         <div className="flex min-w-0 flex-1 items-center">
           <PlaceInput
             inputId="topbar-origin"
@@ -178,7 +178,7 @@ export function TopBar() {
           onClick={swapEndpoints}
           disabled={!origin && !destination}
           title="Swap origin and destination"
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
         >
           <ArrowLeftRight size={13} />
         </button>
@@ -186,7 +186,7 @@ export function TopBar() {
         <div className="flex min-w-0 flex-1 items-center">
           <PlaceInput
             inputId="topbar-destination"
-            icon={<MapPin size={13} className="text-warn" />}
+            icon={<MapPin size={13} className="text-ink-2" />}
             placeholder="Destination"
             value={destination}
             onSelect={setDestination}
@@ -199,7 +199,7 @@ export function TopBar() {
           type="button"
           onClick={() => void analyze()}
           disabled={loading || !origin || !destination}
-          className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-surface transition-all hover:bg-[#AECBFA] disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
+          className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-canvas transition-all hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
         >
           {loading ? <Loader2 size={13} className="animate-spin" /> : null}
           {loading ? "Analyzing…" : "Analyze"}
@@ -217,7 +217,7 @@ export function TopBar() {
             className={cn(
               "flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-medium transition-colors",
               activePreset
-                ? "border-accent/50 bg-surface-2 text-ink"
+                ? "border-line-strong bg-surface-2 text-ink"
                 : "border-line bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink",
             )}
           >
@@ -230,9 +230,9 @@ export function TopBar() {
           </button>
 
           {corridorsOpen && (
-            <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[270px] rounded-xl border border-line bg-surface p-1.5 shadow-2xl">
-              <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-3">
-                Quick Highway Presets
+            <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[270px] rounded-xl border border-line bg-surface p-1.5 shadow-none">
+              <div className="overline px-2.5 py-1.5">
+                Quick highway presets
               </div>
               <div className="space-y-0.5">
                 {ROUTE_PRESETS.map((p) => {
@@ -256,10 +256,10 @@ export function TopBar() {
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 truncate">
-                          <Route size={12} className="shrink-0 text-ink-3" />
+                          <Route size={12} className="shrink-0 text-ink-2" />
                           <span>{p.label}</span>
                         </div>
-                        <div className="ml-4 truncate text-[10px] text-ink-3">{p.highway}</div>
+                        <div className="ml-4 truncate text-[10px] text-ink-2">{p.highway}</div>
                       </div>
                       {isSelected && <Check size={14} className="shrink-0 text-accent" />}
                     </button>
@@ -287,9 +287,9 @@ export function TopBar() {
           </button>
 
           {helpOpen && (
-            <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[350px] rounded-xl border border-line bg-surface p-4 shadow-2xl">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
-                Keyboard Shortcuts
+            <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[350px] rounded-xl border border-line bg-surface p-4 shadow-none">
+              <div className="overline">
+                Keyboard shortcuts
               </div>
               <ul className="mt-2.5 space-y-1.5">
                 {SHORTCUTS.map((sc) => (
@@ -304,8 +304,8 @@ export function TopBar() {
 
               <div className="mt-4 border-t border-line pt-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
-                    Live Data Pipelines
+                  <span className="overline">
+                    Live data pipelines
                   </span>
                   <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-2">
                     <span className="h-1.5 w-1.5 rounded-full" style={{ background: statusColor }} />
@@ -324,7 +324,7 @@ export function TopBar() {
                           />
                           {API_LABEL[k]}
                         </span>
-                        <span className="truncate text-right text-ink-3" title={h.detail}>
+                        <span className="truncate text-right text-ink-2" title={h.detail}>
                           {h.detail ?? h.status}
                         </span>
                       </li>

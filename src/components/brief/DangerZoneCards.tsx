@@ -17,7 +17,7 @@ export function DangerZoneCards({ zones, onPreview3D }: Props) {
           <div className="overline">Top 3 danger zones along route</div>
           <h2 className="mt-1 text-base font-semibold text-ink">Highest-risk non-adjacent highway pockets</h2>
         </div>
-        <span className="text-xs text-ink-3">≥ 15 km spacing</span>
+        <span className="text-xs text-ink-2">≥ 15 km spacing</span>
       </div>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
@@ -41,8 +41,8 @@ export function DangerZoneCards({ zones, onPreview3D }: Props) {
                     km {z.distanceKm.toFixed(1)}
                   </span>
                   <span
-                    className="rounded-md px-2 py-0.5 text-[11px] font-medium"
-                    style={{ color: badge.fg, background: badge.bg }}
+                    className="rounded-md border px-2 py-0.5 text-[11px] font-medium"
+                    style={{ color: badge.fg, background: badge.bg, borderColor: badge.border }}
                   >
                     <span className="font-mono tnum">{z.dangerScore}</span> · {badge.label}
                   </span>
@@ -51,7 +51,7 @@ export function DangerZoneCards({ zones, onPreview3D }: Props) {
                 <div className="mt-2.5 truncate text-sm font-medium text-ink" title={roadTitle}>
                   {roadTitle}
                 </div>
-                <div className="font-mono tnum text-[11px] text-ink-3">
+                <div className="font-mono tnum text-[11px] text-ink-2">
                   {z.lat.toFixed(3)}°N, {z.lng.toFixed(3)}°E · Safe {Math.round(z.safeSpeed)} km/h
                 </div>
 
@@ -85,7 +85,7 @@ export function DangerZoneCards({ zones, onPreview3D }: Props) {
                     <dd className="truncate text-right text-ink-2">
                       {z.blackspot ? (
                         <span className="text-blackspot">
-                          {z.blackspot.distanceKm.toFixed(1)} km · {z.blackspot.spot.name}
+                          <span className="font-mono tnum">{z.blackspot.distanceKm.toFixed(1)} km</span> · {z.blackspot.spot.name}
                         </span>
                       ) : (
                         "None ≤ 10 km"

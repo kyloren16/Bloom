@@ -62,11 +62,11 @@ export function PiPMinimap() {
       ctx.scale(dpr, dpr);
 
       // Night basemap charcoal background
-      ctx.fillStyle = "#1D2024";
+      ctx.fillStyle = "#191919";
       ctx.fillRect(0, 0, W, H);
 
       // Subtle rotated 2 km tactical grid
-      ctx.strokeStyle = "#262A30";
+      ctx.strokeStyle = "#2A2A2A";
       ctx.lineWidth = 1;
       const gridStep = 2 * pxPerKm;
       ctx.save();
@@ -113,8 +113,8 @@ export function PiPMinimap() {
       for (const tp of tolls) {
         const [x, y] = project(tp.lat, tp.lng);
         if (x < -10 || x > W + 10 || y < -10 || y > H + 10) continue;
-        ctx.fillStyle = "#292A2D";
-        ctx.strokeStyle = "#9AA0A6";
+        ctx.fillStyle = "#222222";
+        ctx.strokeStyle = "#9E9E9E";
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.arc(x, y, 3, 0, Math.PI * 2);
@@ -129,8 +129,8 @@ export function PiPMinimap() {
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(Math.PI / 4);
-        ctx.fillStyle = "#412321";
-        ctx.strokeStyle = "#EA4335";
+        ctx.fillStyle = "#2B1416";
+        ctx.strokeStyle = "#E5484D";
         ctx.lineWidth = 1.6;
         ctx.fillRect(-3.5, -3.5, 7, 7);
         ctx.strokeRect(-3.5, -3.5, 7, 7);
@@ -140,8 +140,8 @@ export function PiPMinimap() {
       // North compass ring indicator (top-left inside canvas)
       const nx = 18;
       const ny = 18;
-      ctx.fillStyle = "#202124";
-      ctx.strokeStyle = "#3C4043";
+      ctx.fillStyle = "#191919";
+      ctx.strokeStyle = "#2E2E2E";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(nx, ny, 10, 0, Math.PI * 2);
@@ -149,19 +149,19 @@ export function PiPMinimap() {
       ctx.stroke();
       const tipX = nx - Math.sin(hdgRad) * 6.5;
       const tipY = ny - Math.cos(hdgRad) * 6.5;
-      ctx.fillStyle = "#EA4335";
+      ctx.fillStyle = "#E5484D";
       ctx.beginPath();
       ctx.arc(tipX, tipY, 2, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#E8EAED";
-      ctx.font = "600 8px Inter, sans-serif";
+      ctx.fillStyle = "#EEEEEE";
+      ctx.font = "600 8px 'IBM Plex Sans', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("N", nx, ny + 0.5);
 
       // Subtle 1 km scale bar (bottom-left inside canvas)
       const barLen = pxPerKm;
-      ctx.strokeStyle = "#9AA0A6";
+      ctx.strokeStyle = "#9E9E9E";
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(10, H - 10);
@@ -171,13 +171,13 @@ export function PiPMinimap() {
       ctx.moveTo(10 + barLen, H - 13);
       ctx.lineTo(10 + barLen, H - 10);
       ctx.stroke();
-      ctx.fillStyle = "#9AA0A6";
-      ctx.font = "500 8px 'Roboto Mono', monospace";
+      ctx.fillStyle = "#9E9E9E";
+      ctx.font = "500 8px 'IBM Plex Mono', monospace";
       ctx.textAlign = "left";
       ctx.fillText("1 km", 10, H - 18);
 
       // Centered heading-up Google-blue vehicle puck
-      ctx.fillStyle = "#202124";
+      ctx.fillStyle = "#191919";
       ctx.strokeStyle = dangerColor(t.dangerScore);
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -185,7 +185,7 @@ export function PiPMinimap() {
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#8AB4F8";
+      ctx.fillStyle = "#EEEEEE";
       ctx.beginPath();
       ctx.moveTo(cx, cy - 6);
       ctx.lineTo(cx + 5, cy + 5);
@@ -209,7 +209,7 @@ export function PiPMinimap() {
       type="button"
       onClick={() => setActiveTab("map")}
       title="Heading-up minimap — click to return to 2D Route Map"
-      className="group pointer-events-auto absolute bottom-5 right-4 z-20 overflow-hidden rounded-xl border border-line bg-surface p-1 text-left shadow-lg transition-colors hover:border-accent"
+      className="group pointer-events-auto absolute bottom-5 right-4 z-20 overflow-hidden rounded-xl border border-line bg-surface p-1 text-left shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-colors hover:border-accent"
     >
       <div className="relative h-[140px] w-[180px] overflow-hidden rounded-lg border border-line bg-canvas">
         <canvas ref={canvasRef} className="block h-full w-full" />

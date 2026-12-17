@@ -42,7 +42,7 @@ export function PiP3DPreview() {
     <button
       type="button"
       onClick={() => setActiveTab("cockpit")}
-      className="group pointer-events-auto absolute bottom-14 left-4 z-10 overflow-hidden rounded-xl border border-line bg-surface p-1.5 text-left shadow-lg transition-colors hover:border-accent"
+      className="group pointer-events-auto absolute bottom-14 left-4 z-10 overflow-hidden rounded-xl border border-line bg-surface p-1.5 text-left shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-colors hover:border-accent"
       title="Open interactive 3D Cockpit Simulator"
     >
       <div className="relative h-[112px] w-[200px] overflow-hidden rounded-lg border border-line bg-canvas">

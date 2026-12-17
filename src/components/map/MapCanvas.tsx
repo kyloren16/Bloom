@@ -35,7 +35,7 @@ export function MapCanvas() {
 
       {/* Active forecast-offset reminder pill (when previewing a future departure hour from Trip Brief) */}
       {analysis && departureHourOffset > 0 && forecastTs && (
-        <div className="pointer-events-auto absolute left-4 top-4 z-10 flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs text-ink shadow-md">
+        <div className="pointer-events-auto absolute left-4 top-4 z-10 flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs text-ink shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
           <Clock size={12} className="text-accent" />
           <span>
             Forecast <strong className="font-mono tnum">+{departureHourOffset}h</strong> · {formatHourClock(forecastTs)}
@@ -69,7 +69,7 @@ export function MapCanvas() {
             Severe
           </span>
           <span className="flex items-center gap-1.5">
-            <i className="h-2.5 w-2.5 rounded-full bg-[#9AA5B4]/45" />
+            <i className="h-2.5 w-2.5 rounded-full bg-[#9E9E9E]/45" />
             Fog &gt;60
           </span>
           <span className="flex items-center gap-1.5">

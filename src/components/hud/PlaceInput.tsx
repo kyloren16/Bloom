@@ -92,7 +92,7 @@ export function PlaceInput({
           borderless
             ? "h-9 rounded-lg bg-transparent px-2.5 focus-within:bg-surface-3/40"
             : cn(
-                "rounded-lg border border-line bg-surface-2 px-3 focus-within:border-accent",
+                "rounded-lg border border-line bg-surface-2 px-3 focus-within:border-line-strong",
                 size === "md" ? "h-11" : "h-10",
               ),
         )}
@@ -130,12 +130,12 @@ export function PlaceInput({
             <X size={14} />
           </button>
         ) : (
-          <Search size={14} className="shrink-0 text-ink-3" />
+          <Search size={14} className="shrink-0 text-ink-2" />
         )}
       </div>
 
       {open && results.length > 0 && (
-        <ul className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 max-h-60 overflow-auto rounded-lg border border-line bg-surface-2 py-1 shadow-xl hud-scroll">
+        <ul className="hud-scroll absolute left-0 right-0 top-[calc(100%+4px)] z-50 max-h-60 overflow-auto rounded-lg border border-line bg-surface-2 py-1 shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
           {results.map((r, i) => (
             <li key={`${r.lat}-${r.lng}-${i}`}>
               <button
