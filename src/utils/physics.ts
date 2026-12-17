@@ -8,12 +8,20 @@ import type {
   VehicleClass,
   WeatherSample,
 } from "@/types";
+import { effectiveVisibilityFor } from "@/utils/atmosphere";
 
 export const G = 9.81; // m/s²
 export const REACTION_TIME = 1.8; // s
 export const MU_DRY = 0.7;
 export const MU_WET = 0.45;
 export const MU_POOR = 0.3;
+
+/** Practical obstacle-recognition fraction of Koschmieder MOR (2% contrast sky limit). */
+export const SIGHT_CONTRAST_RATIO = 0.35;
+/** Minimum stopping clearance buffer (m) ahead of a detected hazard. */
+export const SIGHT_CLEARANCE_M = 10;
+/** Cruising braking utilization on peak μ so safe speed avoids emergency ABS lockup. */
+export const CRUISE_BRAKE_UTILIZATION = 0.75;
 
 export interface VehicleSpec {
   id: VehicleClass;
@@ -109,9 +117,14 @@ export function frictionCoefficient(
   return base * VEHICLE_SPECS[vehicleClass].brakeFactor;
 }
 
+/** Practical hazard-recognition distance (m) derived from meteorological visibility. */
+export function sightDistanceM(visibilityM: number): number {
+  return Math.max(8, visibilityM * SIGHT_CONTRAST_RATIO - SIGHT_CLEARANCE_M);
+}
+
 /**
- * v_safe = min(v_posted, 3.6 · (−μ g t_r + sqrt((μ g t_r)² + 2 μ g D_vis)))
- * The speed at which total stopping distance equals the visible distance.
+ * v_safe = min(v_posted, 3.6 · (−μ_c g t_r + sqrt((μ_c g t_r)² + 2 μ_c g D_sight)))
+ * Uses practical hazard-recognition distance (with bumper clearance) and cruising braking reserve.
  */
 export function safeSpeedKmh(
   mu: number,
@@ -119,9 +132,10 @@ export function safeSpeedKmh(
   postedKmh: number,
   reactionSec = REACTION_TIME,
 ): number {
-  const a = mu * G * reactionSec;
-  const dVis = Math.max(5, visibilityM);
-  const vMs = -a + Math.sqrt(a * a + 2 * mu * G * dVis);
+  const cruiseMu = mu * CRUISE_BRAKE_UTILIZATION;
+  const a = cruiseMu * G * reactionSec;
+  const dSight = sightDistanceM(visibilityM);
+  const vMs = -a + Math.sqrt(a * a + 2 * cruiseMu * G * dSight);
   return Math.max(10, Math.min(postedKmh, 3.6 * vMs));
 }
 
@@ -224,15 +238,15 @@ export function computePhysics(
   blackspot: BlackspotHit | null,
   vehicleClass: VehicleClass = "hatchback",
 ): PhysicsResult {
-  const mu = frictionCoefficient(road, weather, vehicleClass);
+  const effectiveVis = effectiveVisibilityFor(weather.visibility, air.pm2_5, air.pm10);
+  const mu = frictionCoefficient(road, { ...weather, visibility: effectiveVis }, vehicleClass);
   const posted = vehicleClass === "heavy_truck" ? Math.min(road.maxspeed, 80) : road.maxspeed;
-  const safeSpeed = safeSpeedKmh(mu, weather.visibility, posted);
-  const safeHeadway = safeHeadwayM(safeSpeed);
   const stop100 = stoppingDistanceM(100, mu);
 
+  const visRisk = visibilityRisk(effectiveVis);
+  const particulateRisk = pmRisk(air.pm2_5, air.pm10);
   const atmosphere = clamp01(
-    Math.max(visibilityRisk(weather.visibility), pmRisk(air.pm2_5, air.pm10) * 0.85) * 0.75 +
-      (visibilityRisk(weather.visibility) + pmRisk(air.pm2_5, air.pm10)) * 0.125,
+    Math.max(visRisk, particulateRisk * 0.85) * 0.75 + (visRisk + particulateRisk) * 0.125,
   );
   const breakdown: DangerBreakdown = {
     atmosphere,
@@ -240,6 +254,18 @@ export function computePhysics(
     surface: surfaceRisk(road),
     blackspot: blackspotRisk(blackspot),
   };
+
+  // Scale posted limit by road geometry, surface degradation, blackspot proximity, and haze risk
+  const surfPenalty = Math.max(0, breakdown.surface - 0.05);
+  const riskScale = Math.max(
+    0.4,
+    1 - (0.18 * breakdown.geometry + 0.18 * surfPenalty + 0.15 * breakdown.blackspot + 0.15 * breakdown.atmosphere),
+  );
+  const advisoryPosted = Math.min(posted, Math.max(15, posted * riskScale));
+  const visSafe = safeSpeedKmh(mu, effectiveVis, advisoryPosted);
+  const safeSpeed = Math.max(10, visSafe * (1 - 0.12 * breakdown.blackspot));
+  const safeHeadway = safeHeadwayM(safeSpeed);
+
   const dangerScore = Math.round(
     100 *
       (0.4 * breakdown.atmosphere +
