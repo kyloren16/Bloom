@@ -70,17 +70,17 @@ export function TripBriefView() {
 
   if (loading) {
     return (
-      <div className="hud-scroll h-full w-full overflow-y-auto bg-canvas px-6 pb-8 pt-[76px]">
+      <div className="architectural-grid hud-scroll relative h-full w-full overflow-y-auto bg-canvas px-6 pb-8 pt-[76px]">
         <div className="mx-auto max-w-[1040px] space-y-5">
-          <div className="skeleton h-[290px] !rounded-xl" />
+          <div className="skeleton h-[290px] !rounded-md" />
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-            <div className="skeleton h-[230px] !rounded-xl" />
-            <div className="skeleton h-[230px] !rounded-xl" />
-            <div className="skeleton h-[230px] !rounded-xl" />
+            <div className="skeleton h-[230px] !rounded-md" />
+            <div className="skeleton h-[230px] !rounded-md" />
+            <div className="skeleton h-[230px] !rounded-md" />
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <div className="skeleton h-[108px] !rounded-xl" />
-            <div className="skeleton h-[108px] !rounded-xl" />
+            <div className="skeleton h-[108px] !rounded-md" />
+            <div className="skeleton h-[108px] !rounded-md" />
           </div>
         </div>
       </div>
@@ -89,7 +89,7 @@ export function TripBriefView() {
 
   if (!analysis || !curve || !snapshot) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-canvas px-6 pt-16 text-center">
+      <div className="architectural-grid relative flex h-full w-full flex-col items-center justify-center gap-2 bg-canvas px-6 pt-16 text-center">
         <ClipboardCheck size={28} className="text-ink-2" />
         <div className="text-sm font-medium text-ink">No trip brief yet</div>
         <p className="max-w-sm text-xs leading-relaxed text-ink-2">
@@ -101,7 +101,7 @@ export function TripBriefView() {
   }
 
   return (
-    <div className="relative h-full w-full bg-canvas">
+    <div className="architectural-grid relative h-full w-full bg-canvas">
       {/* Solid top band so scrolled cards tuck cleanly behind the floating ViewSwitcher pill */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[68px] border-b border-line/60 bg-canvas" />
       <div className="hud-scroll h-full w-full overflow-y-auto px-6 pb-16 pt-[82px]">
@@ -152,7 +152,7 @@ export function TripBriefView() {
             {checklist.map((item) => (
               <div
                 key={item.id}
-                className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4"
+                className="flex flex-col justify-between rounded-md border border-line bg-surface p-4"
               >
                 <div className="flex items-start gap-3">
                   {checklistIcon(item.level)}
@@ -172,7 +172,7 @@ export function TripBriefView() {
                         previewWaypointIn3D(snapshot.worstIndex);
                         setActiveTab("cockpit");
                       }}
-                      className="rounded-lg border border-line bg-surface-2 px-3 py-1.5 text-xs font-medium text-accent transition-colors hover:bg-surface-3"
+                      className="rounded-sm border border-line bg-surface-2 px-3 py-1.5 text-xs font-medium text-accent transition-colors hover:bg-surface-3"
                     >
                       {item.actionLabel}
                     </button>

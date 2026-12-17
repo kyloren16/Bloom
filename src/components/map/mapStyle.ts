@@ -2,14 +2,14 @@ import type { StyleSpecification } from "maplibre-gl";
 
 /** Night-mode palette shared by both map engines. */
 export const NIGHT = {
-  land: "#191919",
-  highway: "#383838",
-  arterial: "#2E2E2E",
-  water: "#141414",
-  label: "#9E9E9E",
-  labelMuted: "#8F8F8F",
-  border: "#3E3E3E",
-  canvas: "#111111",
+  land: "#0F0F11",
+  highway: "#27272B",
+  arterial: "#222225",
+  water: "#0A0A0C",
+  label: "#8B8B93",
+  labelMuted: "#77777F",
+  border: "#34343A",
+  canvas: "#0C0C0D",
 } as const;
 
 /**
@@ -24,19 +24,19 @@ export const GOOGLE_NIGHT_STYLE: google.maps.MapTypeStyle[] = [
   { featureType: "transit", elementType: "labels", stylers: [{ visibility: "off" }] },
   { featureType: "administrative", elementType: "geometry.stroke", stylers: [{ color: NIGHT.border }] },
   { featureType: "administrative.land_parcel", stylers: [{ visibility: "off" }] },
-  { featureType: "administrative.locality", elementType: "labels.text.fill", stylers: [{ color: "#B4B4B4" }] },
+  { featureType: "administrative.locality", elementType: "labels.text.fill", stylers: [{ color: "#9E9EA6" }] },
   { featureType: "administrative.province", elementType: "labels.text.fill", stylers: [{ color: NIGHT.labelMuted }] },
-  { featureType: "landscape.natural", elementType: "geometry", stylers: [{ color: "#1B1B1B" }] },
-  { featureType: "road", elementType: "geometry", stylers: [{ color: "#292929" }] },
+  { featureType: "landscape.natural", elementType: "geometry", stylers: [{ color: "#101012" }] },
+  { featureType: "road", elementType: "geometry", stylers: [{ color: "#1A1A1D" }] },
   { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: NIGHT.land }] },
   { featureType: "road", elementType: "labels.text.fill", stylers: [{ color: NIGHT.label }] },
   { featureType: "road", elementType: "labels.text.stroke", stylers: [{ color: NIGHT.land }] },
   { featureType: "road.highway", elementType: "geometry", stylers: [{ color: NIGHT.highway }] },
   { featureType: "road.highway", elementType: "geometry.stroke", stylers: [{ color: NIGHT.canvas }] },
   { featureType: "road.highway", elementType: "labels.icon", stylers: [{ visibility: "on" }, { saturation: -65 }, { lightness: -25 }] },
-  { featureType: "road.highway", elementType: "labels.text.fill", stylers: [{ color: "#B4B4B4" }] },
+  { featureType: "road.highway", elementType: "labels.text.fill", stylers: [{ color: "#9E9EA6" }] },
   { featureType: "road.arterial", elementType: "geometry", stylers: [{ color: NIGHT.arterial }] },
-  { featureType: "road.local", elementType: "geometry", stylers: [{ color: "#252525" }] },
+  { featureType: "road.local", elementType: "geometry", stylers: [{ color: "#1A1A1D" }] },
   { featureType: "transit", elementType: "geometry", stylers: [{ color: NIGHT.highway }] },
   { featureType: "water", elementType: "geometry", stylers: [{ color: NIGHT.water }] },
   { featureType: "water", elementType: "labels.text.fill", stylers: [{ color: NIGHT.labelMuted }] },
@@ -63,7 +63,7 @@ export const NIGHT_VECTOR_STYLE: StyleSpecification = {
       source: "openmaptiles",
       "source-layer": "landcover",
       filter: ["==", "class", "wood"],
-      paint: { "fill-color": "#1D1D1D" },
+      paint: { "fill-color": "#151518" },
     },
     {
       id: "landcover-grass",
@@ -71,7 +71,7 @@ export const NIGHT_VECTOR_STYLE: StyleSpecification = {
       source: "openmaptiles",
       "source-layer": "landcover",
       filter: ["==", "class", "grass"],
-      paint: { "fill-color": "#1E1E1E" },
+      paint: { "fill-color": "#161619" },
     },
     {
       id: "landuse-residential",
@@ -79,14 +79,14 @@ export const NIGHT_VECTOR_STYLE: StyleSpecification = {
       source: "openmaptiles",
       "source-layer": "landuse",
       filter: ["in", "class", "residential", "suburb", "quarter", "neighbourhood"],
-      paint: { "fill-color": "#222222" },
+      paint: { "fill-color": "#18181B" },
     },
     {
       id: "park",
       type: "fill",
       source: "openmaptiles",
       "source-layer": "park",
-      paint: { "fill-color": "#202020" },
+      paint: { "fill-color": "#151518" },
     },
     {
       id: "building",
@@ -94,7 +94,7 @@ export const NIGHT_VECTOR_STYLE: StyleSpecification = {
       source: "openmaptiles",
       "source-layer": "building",
       minzoom: 13,
-      paint: { "fill-color": "#252525", "fill-outline-color": "#2E2E2E" },
+      paint: { "fill-color": "#1A1A1D", "fill-outline-color": "#222225" },
     },
 
     // water
@@ -126,7 +126,7 @@ export const NIGHT_VECTOR_STYLE: StyleSpecification = {
       minzoom: 13,
       filter: ["in", "class", "path", "track", "service"],
       paint: {
-        "line-color": "#252525",
+        "line-color": "#1A1A1D",
         "line-width": ["interpolate", ["exponential", 1.4], ["zoom"], 13, 0.6, 18, 3, 20, 6],
       },
     },
@@ -138,7 +138,7 @@ export const NIGHT_VECTOR_STYLE: StyleSpecification = {
       minzoom: 11,
       filter: ["in", "class", "minor", "tertiary"],
       paint: {
-        "line-color": "#2A2A2A",
+        "line-color": "#1E1E21",
         "line-width": ["interpolate", ["exponential", 1.4], ["zoom"], 11, 0.8, 15, 2.6, 20, 12],
       },
     },
@@ -198,7 +198,7 @@ export const NIGHT_VECTOR_STYLE: StyleSpecification = {
       minzoom: 5.5,
       filter: ["==", "class", "motorway"],
       paint: {
-        "line-color": "#404040",
+        "line-color": "#2D2D31",
         "line-width": ["interpolate", ["exponential", 1.4], ["zoom"], 5.5, 1.3, 12, 3.9, 20, 19],
       },
     },
@@ -209,7 +209,7 @@ export const NIGHT_VECTOR_STYLE: StyleSpecification = {
       "source-layer": "transportation",
       minzoom: 9,
       filter: ["==", "class", "rail"],
-      paint: { "line-color": "#353535", "line-width": 1, "line-dasharray": [3, 3] },
+      paint: { "line-color": "#29292D", "line-width": 1, "line-dasharray": [3, 3] },
     },
 
     // boundaries
@@ -219,7 +219,7 @@ export const NIGHT_VECTOR_STYLE: StyleSpecification = {
       source: "openmaptiles",
       "source-layer": "boundary",
       filter: ["==", "admin_level", 4],
-      paint: { "line-color": "#3E3E3E", "line-width": 1, "line-dasharray": [4, 3] },
+      paint: { "line-color": "#34343A", "line-width": 1, "line-dasharray": [4, 3] },
     },
     {
       id: "boundary-country",
@@ -227,7 +227,7 @@ export const NIGHT_VECTOR_STYLE: StyleSpecification = {
       source: "openmaptiles",
       "source-layer": "boundary",
       filter: ["==", "admin_level", 2],
-      paint: { "line-color": "#505050", "line-width": 1.5 },
+      paint: { "line-color": "#3A3A3F", "line-width": 1.5 },
     },
 
     // Highway route shield / ref labels (NH-44, NH-48, NE-2, etc.)
@@ -248,8 +248,8 @@ export const NIGHT_VECTOR_STYLE: StyleSpecification = {
         "text-padding": 10,
       },
       paint: {
-        "text-color": "#B4B4B4",
-        "text-halo-color": "#191919",
+        "text-color": "#9E9EA6",
+        "text-halo-color": "#0F0F11",
         "text-halo-width": 2.4,
       },
     },
@@ -270,7 +270,7 @@ export const NIGHT_VECTOR_STYLE: StyleSpecification = {
         "text-padding": 6,
       },
       paint: {
-        "text-color": "#9E9E9E",
+        "text-color": "#8B8B93",
         "text-halo-color": NIGHT.land,
         "text-halo-width": 1.6,
       },
@@ -301,7 +301,7 @@ export const NIGHT_VECTOR_STYLE: StyleSpecification = {
         "text-font": ["Noto Sans Italic"],
         "text-size": 10.5,
       },
-      paint: { "text-color": "#8F8F8F", "text-halo-color": NIGHT.land, "text-halo-width": 1.2 },
+      paint: { "text-color": "#77777F", "text-halo-color": NIGHT.land, "text-halo-width": 1.2 },
     },
     {
       id: "label-place",
@@ -341,9 +341,9 @@ export const NIGHT_VECTOR_STYLE: StyleSpecification = {
           "match",
           ["get", "class"],
           "city",
-          "#B4B4B4",
+          "#9E9EA6",
           "state",
-          "#8F8F8F",
+          "#77777F",
           NIGHT.label,
         ],
         "text-halo-color": NIGHT.land,

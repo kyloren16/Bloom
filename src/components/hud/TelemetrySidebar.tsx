@@ -44,7 +44,7 @@ const API_LABEL: Record<ApiName, string> = {
 
 function Card({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("hud-card rounded-lg border border-line bg-surface-2 p-3.5", className)}>
+    <div className={cn("hud-card rounded-sm border border-line bg-surface-2 p-3.5", className)}>
       {children}
     </div>
   );
@@ -229,7 +229,8 @@ export function TelemetrySidebar() {
   return (
     <aside
       ref={scope}
-      className="pointer-events-auto absolute bottom-4 left-4 z-20 flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-none"
+      data-workspace-sidebar
+      className="pointer-events-auto absolute bottom-4 left-4 z-20 flex flex-col overflow-hidden rounded-md border border-line bg-surface shadow-none"
       style={{ width: SIDEBAR_W, top: TOPBAR_H + GAP }}
     >
       {/* Route summary header */}
@@ -262,7 +263,7 @@ export function TelemetrySidebar() {
 
       <div className="hud-scroll flex-1 space-y-3 overflow-y-auto p-3.5">
         {error && (
-          <div className="rounded-lg border border-line-strong bg-surface-2 p-3 text-xs text-ink">
+          <div className="rounded-sm border border-line-strong bg-surface-2 p-3 text-xs text-ink">
             <div className="flex items-start gap-2">
               <TriangleAlert size={15} className="mt-0.5 shrink-0 text-ink-2" />
               <div className="min-w-0 flex-1">
@@ -461,7 +462,7 @@ export function TelemetrySidebar() {
           <button
             type="button"
             onClick={jumpToWorst}
-            className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-line bg-surface-2 text-sm font-medium text-accent transition-colors hover:bg-surface-3"
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-line bg-surface-2 text-sm font-medium text-accent transition-colors hover:bg-surface-3"
           >
             <AlertTriangle size={15} />
             Jump to worst segment

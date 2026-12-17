@@ -30,13 +30,13 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
   }, [maxOffset]);
 
   return (
-    <section className="rounded-xl border border-line bg-surface p-5">
+    <section className="rounded-md border border-line bg-surface p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="overline">24-hour departure optimizer · Open-Meteo hourly</div>
           <h2 className="mt-1 text-base font-semibold text-ink">Find the clearest window to drive</h2>
         </div>
-        <div className="flex items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 py-1.5 text-xs">
+        <div className="flex items-center gap-2 rounded-sm border border-line bg-surface-2 px-3 py-1.5 text-xs">
           <Clock size={13} className="text-accent" />
           <span className="text-ink-2">Selected:</span>
           <span className="font-mono tnum font-medium text-ink">
@@ -48,7 +48,7 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
       {/* Optimal Departure Window banner */}
       <div
         className={cn(
-          "mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3",
+          "mt-4 flex flex-wrap items-center justify-between gap-3 rounded-sm border px-4 py-3",
           isNowOptimal ? "border-safe/40 bg-[#12261A]" : "border-accent/40 bg-[#222222]",
         )}
       >
@@ -96,7 +96,7 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
           <button
             type="button"
             onClick={() => onSelectOffset(curve.optimal.offset)}
-            className="shrink-0 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas transition-colors hover:bg-accent-hover"
+            className="shrink-0 rounded-sm bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas transition-colors hover:bg-accent-hover"
           >
             Apply optimal time
           </button>
@@ -105,7 +105,7 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
           <button
             type="button"
             onClick={() => onSelectOffset(0)}
-            className="shrink-0 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-surface-3"
+            className="shrink-0 rounded-sm border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-surface-3"
           >
             Compare with now
           </button>
@@ -113,7 +113,7 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
       </div>
 
       {/* Clickable 24-hour risk bar chart */}
-      <div className="mt-5 rounded-lg border border-line bg-surface-2 p-3.5">
+      <div className="mt-5 rounded-sm border border-line bg-surface-2 p-3.5">
         <div className="mb-2 flex items-center justify-between text-[11px] text-ink-2">
           <span>Hourly peak segment danger score (0–100)</span>
           <span className="flex items-center gap-3 font-mono tnum text-[10px]">
@@ -248,7 +248,7 @@ function StatCell({
   color?: string;
 }) {
   return (
-    <div className="rounded-lg border border-line bg-surface-2 p-3">
+    <div className="rounded-sm border border-line bg-surface-2 p-3">
       <div className="text-[11px] text-ink-2">{label}</div>
       <div className="mt-1 font-mono tnum text-sm font-semibold" style={{ color: color ?? "#EEEEEE" }}>
         {value}

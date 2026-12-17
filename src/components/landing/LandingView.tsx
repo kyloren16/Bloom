@@ -1,5 +1,5 @@
 import gsap from "gsap";
-import { ArrowLeftRight, ArrowRight, Eye, Loader2, MapPin, Navigation, RefreshCw, Route, Wind } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Eye, Loader2, MapPin, Navigation, Route } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { RoutePreset } from "@/types";
@@ -7,19 +7,6 @@ import { PlaceInput } from "@/components/hud/PlaceInput";
 import { LandingFogCanvas, type LandingMotionRef } from "@/components/landing/LandingFogCanvas";
 import { ROUTE_PRESETS } from "@/services/geocode";
 import { useDrishtiStore } from "@/store/useDrishtiStore";
-import { COLOR_MODERATE, COLOR_SAFE, COLOR_SEVERE } from "@/utils/physics";
-
-function visColor(v: number) {
-  if (v < 250) return COLOR_SEVERE;
-  if (v < 1200) return COLOR_MODERATE;
-  return COLOR_SAFE;
-}
-
-function pmColor(pm: number) {
-  if (pm >= 250) return COLOR_SEVERE;
-  if (pm >= 100) return COLOR_MODERATE;
-  return COLOR_SAFE;
-}
 
 export function LandingView() {
   const {
@@ -30,9 +17,9 @@ export function LandingView() {
     setOrigin,
     setDestination,
     setRoute,
-    swapEndpoints,
     analyze,
     setAppStage,
+    setActiveTab,
     loadLandingAnchor,
   } = useDrishtiStore(
     useShallow((s) => ({
@@ -43,287 +30,186 @@ export function LandingView() {
       setOrigin: s.setOrigin,
       setDestination: s.setDestination,
       setRoute: s.setRoute,
-      swapEndpoints: s.swapEndpoints,
       analyze: s.analyze,
       setAppStage: s.setAppStage,
+      setActiveTab: s.setActiveTab,
       loadLandingAnchor: s.loadLandingAnchor,
     })),
   );
 
   const [departing, setDeparting] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
-  const footerRef = useRef<HTMLDivElement>(null);
-  const motionRef = useRef<LandingMotionRef>({
-    pointerX: 0,
-    pointerY: 0,
-    depart: 0,
-    speedMult: 1,
-  });
+  const badgeRef = useRef<HTMLDivElement>(null);
+  const headlineRef = useRef<HTMLHeadingElement>(null);
+  const subtitleRef = useRef<HTMLParagraphElement>(null);
+  const commandRef = useRef<HTMLFormElement>(null);
+  const presetsRef = useRef<HTMLDivElement>(null);
+  const timelineRef = useRef<gsap.core.Timeline | null>(null);
+  const presetTimerRef = useRef<number | null>(null);
+  const motionRef = useRef<LandingMotionRef>({ pointerX: 0, pointerY: 0, dive: 0, routeProgress: 0 });
 
-  // Calibrate fog density & tint from live Open-Meteo telemetry on mount
   useEffect(() => {
     void loadLandingAnchor();
   }, [loadLandingAnchor]);
 
-  // Crisp entrance animation for the command card
-  useEffect(() => {
-    if (!cardRef.current) return;
-    gsap.fromTo(
-      cardRef.current,
-      { y: 18, opacity: 0 },
-      { y: 0, opacity: 1, duration: 0.65, ease: "power3.out" },
-    );
+  useEffect(() => () => {
+    timelineRef.current?.kill();
+    if (presetTimerRef.current !== null) window.clearTimeout(presetTimerRef.current);
   }, []);
 
-  // GSAP Fog-Parting transition: accelerate 3D camera forward, lift/fade overlay, reveal workspace
   const launchWithTransition = (startAnalysis: boolean) => {
     if (departing) return;
     setDeparting(true);
-    if (startAnalysis) {
-      void analyze();
-    }
-    const tl = gsap.timeline({
-      onComplete: () => {
-        setAppStage("workspace");
-      },
-    });
-    tl.to(motionRef.current, { speedMult: 5.5, depart: 1, duration: 0.85, ease: "power3.in" }, 0)
-      .to(
-        [cardRef.current, footerRef.current],
-        { y: -20, opacity: 0, duration: 0.42, ease: "power2.in" },
-        0,
-      )
-      .to(rootRef.current, { opacity: 0, duration: 0.34, ease: "power2.inOut" }, 0.52);
+    setActiveTab("map");
+    if (startAnalysis) void analyze();
+
+    const exitNodes = [badgeRef.current, headlineRef.current, subtitleRef.current, commandRef.current, presetsRef.current].filter(Boolean);
+    timelineRef.current = gsap.timeline({ defaults: { ease: "power3.inOut" } })
+      .to(exitNodes, { y: -24, opacity: 0, duration: 0.35, stagger: 0.035 }, 0)
+      .to(motionRef.current, { routeProgress: 1.2, dive: 1, duration: 0.7 }, 0.15)
+      .call(() => setAppStage("workspace"), [], 0.65)
+      .to(rootRef.current, { opacity: 0, duration: 0.45 }, 0.65);
   };
 
-  const handlePreset = (p: RoutePreset) => {
+  const handlePreset = (preset: RoutePreset) => {
     if (departing) return;
-    setRoute(p.origin, p.destination, p.via);
-    // Brief micro-tick so inputs visibly reflect the populated corridor before parting the fog
-    window.setTimeout(() => launchWithTransition(true), 60);
+    setRoute(preset.origin, preset.destination, preset.via);
+    // Let PlaceInput show the selected cities before the hero exits.
+    presetTimerRef.current = window.setTimeout(() => launchWithTransition(true), 60);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
     if (!origin || !destination || departing) return;
     launchWithTransition(true);
   };
 
-  const anchorColors = [
-    landingAnchor.visibility !== null ? visColor(landingAnchor.visibility) : null,
-    landingAnchor.pm2_5 !== null ? pmColor(landingAnchor.pm2_5) : null,
-  ];
-  const tickerDot = anchorColors.includes(COLOR_SEVERE)
-    ? COLOR_SEVERE
-    : anchorColors.includes(COLOR_MODERATE)
-      ? COLOR_MODERATE
-      : anchorColors.includes(COLOR_SAFE)
-        ? COLOR_SAFE
-        : "#9E9E9E";
+  const live = landingAnchor.status === "ok" || landingAnchor.status === "partial";
+  const visibility = landingAnchor.visibility === null
+    ? null
+    : landingAnchor.visibility >= 1000
+      ? `${(landingAnchor.visibility / 1000).toFixed(1)} km`
+      : `${Math.round(landingAnchor.visibility)} m`;
 
   return (
     <div
       ref={rootRef}
-      onPointerMove={(e) => {
-        motionRef.current.pointerX = (e.clientX / window.innerWidth) * 2 - 1;
-        motionRef.current.pointerY = (e.clientY / window.innerHeight) * 2 - 1;
+      onPointerMove={(event) => {
+        motionRef.current.pointerX = (event.clientX / window.innerWidth) * 2 - 1;
+        motionRef.current.pointerY = (event.clientY / window.innerHeight) * 2 - 1;
       }}
-      className="relative h-screen w-screen overflow-hidden bg-canvas font-sans text-ink select-none"
+      className="architectural-grid absolute inset-0 h-screen w-screen overflow-hidden bg-canvas font-sans text-ink select-none"
     >
-      <LandingFogCanvas anchor={landingAnchor} motionRef={motionRef} />
+      <LandingFogCanvas motionRef={motionRef} />
 
-      {/* Top minimal utility bar */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex h-16 items-center justify-between px-6">
-        <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-line bg-surface px-3.5 py-1.5">
-          <Eye size={15} className="text-accent" />
-          <span className="text-sm font-semibold text-ink">Drishti</span>
-          <span className="text-xs text-ink-2">·</span>
-          <span className="text-xs text-ink-2">North India Highway Network</span>
-        </div>
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-30 h-16 border-b border-[#1E1E22] bg-[#0C0C0D]">
+        <div className="mx-auto flex h-full w-full max-w-[1180px] items-center justify-between px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <Eye size={22} strokeWidth={1.5} className="shrink-0 text-ink" aria-hidden="true" />
+            <span className="brand-title shrink-0 text-lg font-medium text-ink">Drishti</span>
+            <div className="ml-2 flex min-w-0 items-center gap-2 rounded-sm border border-line bg-surface-2 px-2.5 py-1 text-[11px] text-ink-2">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: live ? "#34A853" : "#5E5E66" }} />
+              <span className="whitespace-nowrap">{live ? "Live telemetry" : landingAnchor.status === "loading" ? "Connecting telemetry" : "Telemetry unavailable"}</span>
+              {live && visibility && landingAnchor.pm2_5 !== null && (
+                <span className="hidden whitespace-nowrap border-l border-line pl-2 font-mono tnum text-ink lg:inline">
+                  {visibility} vis · {landingAnchor.pm2_5.toFixed(0)} PM2.5
+                </span>
+              )}
+            </div>
+          </div>
 
-        {analysis && (
           <button
             type="button"
             disabled={departing}
             onClick={() => launchWithTransition(false)}
-            className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-surface-3"
+            className="pointer-events-auto flex h-9 shrink-0 items-center gap-2 rounded-sm border border-[#2A2A2E] bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50"
+            title={analysis ? "Open active route map" : "Open route map"}
           >
-            Return to active route
-            <ArrowRight size={13} className="text-accent" />
+            Open map <ArrowUpRight size={14} aria-hidden="true" />
           </button>
-        )}
-      </div>
+        </div>
+      </header>
 
-      {/* Centered Solid Material Dark Command Card */}
-      <main className="relative z-20 flex h-full w-full items-center justify-center px-4">
-        <div
-          ref={cardRef}
-          className="w-full max-w-[680px] rounded-2xl border border-line bg-surface p-7 shadow-none"
-        >
-          {/* Live Corridor Ticker */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-2 px-3 py-1 text-xs">
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: tickerDot }} />
-              <span className="font-medium text-ink">Live Yamuna Expy</span>
-              <span className="text-ink-2">·</span>
-              {landingAnchor.status === "loading" ? (
-                <span className="inline-flex items-center gap-1.5 text-ink-2">
-                  <Loader2 size={11} className="animate-spin" />
-                  Calibrating Open-Meteo…
-                </span>
-              ) : landingAnchor.status === "error" ? (
-                <span className="text-ink-2">Live anchor unreachable</span>
-              ) : (
-                <span className="flex flex-wrap items-center gap-2 text-ink-2">
-                  <span>
-                    Visibility:{" "}
-                    {landingAnchor.visibility !== null ? (
-                      <strong
-                        className="font-mono tnum font-medium"
-                        style={{ color: visColor(landingAnchor.visibility) }}
-                      >
-                        {landingAnchor.visibility >= 1000
-                          ? `${(landingAnchor.visibility / 1000).toFixed(1)} km`
-                          : `${Math.round(landingAnchor.visibility)} m`}
-                      </strong>
-                    ) : (
-                      <span className="text-ink-2">Unavailable</span>
-                    )}
-                  </span>
-                  <span className="text-ink-2">·</span>
-                  <span>
-                    PM2.5:{" "}
-                    {landingAnchor.pm2_5 !== null ? (
-                      <strong
-                        className="font-mono tnum font-medium"
-                        style={{ color: pmColor(landingAnchor.pm2_5) }}
-                      >
-                        {landingAnchor.pm2_5.toFixed(0)} µg/m³
-                      </strong>
-                    ) : (
-                      <span className="text-ink-2">Unavailable</span>
-                    )}
-                  </span>
-                </span>
-              )}
-            </div>
-
-            {landingAnchor.status !== "loading" && (
-              <button
-                type="button"
-                onClick={() => void loadLandingAnchor()}
-                title="Refresh live Yamuna Expressway calibration (28.4595, 77.5020)"
-                className="flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[11px] text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink"
-              >
-                <RefreshCw size={11} />
-                Refresh
-              </button>
-            )}
+      <main className="relative z-10 flex h-full items-end px-6 pb-8 pt-24 sm:px-8 md:pb-[7vh]">
+        <div className="mx-auto w-full max-w-[1180px]">
+          <div
+            ref={badgeRef}
+            className="mb-6 inline-flex max-w-full items-center gap-2 rounded-sm border border-[#463018] bg-[#21180F] px-3 py-1.5 font-mono tnum text-[11px] font-medium uppercase tracking-[0.08em] text-[#E6A259]"
+          >
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E6A259]" />
+            <span>Real-time highway telemetry · live from North India</span>
           </div>
 
-          {/* Brand header */}
-          <div className="mt-5 flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-surface-2">
-              <Eye size={22} className="text-accent" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-semibold text-ink">Drishti</h1>
-              <p className="mt-1 text-sm leading-relaxed text-ink-2">
-                Real-time smog visibility, braking physics, and highway risk telemetry for North India.
-              </p>
-            </div>
-          </div>
+          <h1
+            ref={headlineRef}
+            className="font-display max-w-[850px] text-[clamp(3.5rem,6.7vw,7rem)] leading-[1.02] tracking-[-0.035em] text-[#F2F2F2]"
+          >
+            <span className="block">Leave no route</span>{" "}
+            <span className="block">to chance.</span>
+          </h1>
+          <p ref={subtitleRef} className="mt-5 max-w-[710px] text-base leading-relaxed text-[#A8A8B0] md:text-lg">
+            Drishti is an autonomous visibility &amp; collision-risk engine: it maps your entire highway route,
+            evaluates ground-level smog &amp; hazard parameters, and drafts the safest path forward.
+          </p>
 
-          {/* Google-style Route Search Box */}
-          <form onSubmit={handleSubmit} className="mt-6 space-y-3">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <form
+            ref={commandRef}
+            onSubmit={handleSubmit}
+            className="mt-8 grid grid-cols-1 items-end gap-2 rounded-md border border-line bg-surface p-2.5 md:grid-cols-[minmax(0,1fr)_32px_minmax(0,1fr)_auto]"
+          >
+            <div className="min-w-0">
+              <label htmlFor="landing-origin" className="mb-1.5 block px-1 text-[11px] text-ink-2">Origin / Source</label>
               <PlaceInput
                 inputId="landing-origin"
                 icon={<Navigation size={15} />}
-                placeholder="Choose starting point"
+                placeholder="New Delhi"
                 value={origin}
                 onSelect={setOrigin}
                 size="md"
+                className="!min-w-0"
               />
-              <button
-                type="button"
-                onClick={swapEndpoints}
-                disabled={!origin && !destination}
-                title="Swap origin and destination"
-                className="flex h-11 w-11 shrink-0 items-center justify-center self-center rounded-lg border border-line bg-surface-2 text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:text-ink-3"
-              >
-                <ArrowLeftRight size={15} />
-              </button>
+            </div>
+            <ArrowRight size={20} className="mx-auto mb-3 hidden text-ink-2 md:block" aria-hidden="true" />
+            <div className="min-w-0">
+              <label htmlFor="landing-destination" className="mb-1.5 block px-1 text-[11px] text-ink-2">Destination</label>
               <PlaceInput
                 inputId="landing-destination"
                 icon={<MapPin size={15} />}
-                placeholder="Choose destination"
+                placeholder="Agra or Amritsar"
                 value={destination}
                 onSelect={setDestination}
                 size="md"
+                className="!min-w-0"
               />
             </div>
-
             <button
               type="submit"
               disabled={!origin || !destination || departing}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent px-5 text-sm font-semibold text-canvas transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
+              className="flex min-h-[48px] items-center justify-center gap-2 rounded-sm bg-accent px-6 text-sm font-medium whitespace-nowrap text-canvas transition-colors hover:bg-accent-hover disabled:cursor-not-allowed md:mb-0"
             >
-              {departing ? (
-                <>
-                  <Loader2 size={16} className="animate-spin" />
-                  Entering corridor…
-                </>
-              ) : (
-                <>
-                  Analyze route
-                  <ArrowRight size={16} />
-                </>
-              )}
+              {departing ? <Loader2 size={16} className="animate-spin" /> : null}
+              {departing ? "Analyzing route" : "Analyze route"}
+              {!departing && <ArrowUpRight size={17} aria-hidden="true" />}
             </button>
           </form>
 
-          {/* Quick Corridor Chips */}
-          <div className="mt-5 border-t border-line pt-4">
-            <div className="overline mb-2.5">Quick highway corridors</div>
-            <div className="flex flex-wrap gap-2">
-              {ROUTE_PRESETS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  disabled={departing}
-                  onClick={() => handlePreset(p)}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface-2 px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:text-ink-3"
-                >
-                  <Route size={12} className="text-accent" />
-                  <span>{p.shortLabel ?? p.label}</span>
-                  {!p.shortLabel && <span className="text-ink-2">({p.highway})</span>}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Grounded live source note */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-2">
-            <span className="inline-flex items-center gap-1.5">
-              <Wind size={12} />
-              Live Open-Meteo Weather &amp; CAMS Air Quality · OpenStreetMap · MoRTH blackspots
-            </span>
-            <span className="font-mono tnum">28.4595°N, 77.5020°E</span>
+          <div ref={presetsRef} className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="mr-1 font-mono text-[10px] text-ink-2">Quick corridors</span>
+            {ROUTE_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                disabled={departing}
+                onClick={() => handlePreset(preset)}
+                className="inline-flex items-center gap-1.5 rounded-sm border border-line bg-surface px-2.5 py-1.5 text-[11px] text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Route size={11} aria-hidden="true" />
+                {preset.label}
+              </button>
+            ))}
           </div>
         </div>
       </main>
-
-      {/* Subtle bottom cue */}
-      <div
-        ref={footerRef}
-        className="pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-4"
-      >
-        <div className="rounded-full border border-line bg-surface px-3.5 py-1 text-xs text-ink-2">
-          Move your cursor to part the smog — headlights cut through where you point
-        </div>
-      </div>
     </div>
   );
 }

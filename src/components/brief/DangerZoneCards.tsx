@@ -30,7 +30,7 @@ export function DangerZoneCards({ zones, onPreview3D }: Props) {
           return (
             <article
               key={z.waypointIndex}
-              className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4"
+              className="flex flex-col justify-between rounded-md border border-line bg-surface p-4"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
@@ -55,7 +55,7 @@ export function DangerZoneCards({ zones, onPreview3D }: Props) {
                   {z.lat.toFixed(3)}°N, {z.lng.toFixed(3)}°E · Safe {Math.round(z.safeSpeed)} km/h
                 </div>
 
-                <dl className="mt-3 space-y-2 rounded-lg border border-line bg-surface-2 p-3 text-xs">
+                <dl className="mt-3 space-y-2 rounded-sm border border-line bg-surface-2 p-3 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <dt className="inline-flex items-center gap-1.5 text-ink-2">
                       <Eye size={13} /> Visibility
@@ -98,7 +98,7 @@ export function DangerZoneCards({ zones, onPreview3D }: Props) {
               <button
                 type="button"
                 onClick={() => onPreview3D(z.waypointIndex)}
-                className="mt-3.5 flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-surface-2 text-xs font-medium text-accent transition-colors hover:bg-surface-3"
+                className="mt-3.5 flex h-9 w-full items-center justify-center gap-1.5 rounded-sm border border-line bg-surface-2 text-xs font-medium text-accent transition-colors hover:bg-surface-3"
               >
                 <Box size={13} />
                 Preview in 3D

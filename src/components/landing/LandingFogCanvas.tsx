@@ -1,443 +1,335 @@
-import { Bloom, EffectComposer, ToneMapping } from "@react-three/postprocessing";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { ToneMappingMode } from "postprocessing";
+import gsap from "gsap";
+import { Canvas, useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import type * as THREEType from "three";
-import type { LandingAnchorTelemetry } from "@/types";
-import { AtmosphereRig } from "@/components/three/volumetrics/AtmosphereRig";
-import {
-  addPointLight,
-  LAMP_ROAD_GAIN,
-  lightState,
-  lightingConfig,
-  setAtmosphereTarget,
-} from "@/components/three/volumetrics/lightingState";
-import { SmogVolumeEffect } from "@/components/three/volumetrics/SmogVolumeEffect";
-import { StreetLights } from "@/components/three/volumetrics/StreetLights";
-import { ROAD_FRAG, ROAD_VERT } from "@/components/three/shaders";
-import { modelAtmosphere } from "@/utils/atmosphere";
-import { clamp } from "@/utils/geo";
-import { sunPosition } from "@/utils/solar";
 
 export interface LandingMotionRef {
   pointerX: number;
   pointerY: number;
-  depart: number;
-  speedMult: number;
+  dive: number;
+  routeProgress: number;
 }
 
-interface DistantCarSpec {
-  x: number;
-  baseZ: number;
-  speedDiff: number;
-  hazard: boolean;
-  oncoming?: boolean;
+const ANGLE = (35 * Math.PI) / 180;
+const COS = Math.cos(ANGLE);
+const SIN = Math.sin(ANGLE);
+
+function cartesian(u: number, v: number): [number, number] {
+  return [u * COS - v * SIN, u * SIN + v * COS];
 }
 
-const DISTANT_CARS: DistantCarSpec[] = [
-  { x: -9.8, baseZ: -28, speedDiff: 1.4, hazard: true },
-  { x: -7.2, baseZ: -44, speedDiff: -1.2, hazard: false },
-  { x: -11.0, baseZ: -68, speedDiff: 0.9, hazard: true },
-  { x: 6.4, baseZ: -32, speedDiff: -1.1, hazard: true },
-  { x: 9.8, baseZ: -52, speedDiff: 1.2, hazard: false },
-  { x: 4.2, baseZ: -86, speedDiff: 18, hazard: false, oncoming: true },
-];
+function seededRandom() {
+  let seed = 42719;
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
 
-const POST_COUNT = 28;
-const POST_GAP = 14;
-const LOOP_Z = POST_COUNT * POST_GAP;
-const ROAD_CENTER_X = -1.2;
-const ROAD_HALF = 12.2;
-const ROAD_MEDIAN = 0.65;
-const LAMP_LAYOUT = { poleX: ROAD_CENTER_X, headX: ROAD_CENTER_X - 2.6, side: -1 as const };
+function buildStreetGeometry() {
+  const random = seededRandom();
+  const positions: number[] = [];
+  const tones: number[] = [];
+  const uLines = [-22];
+  const vLines = [-17];
+  while (uLines[uLines.length - 1] < 22) uLines.push(uLines[uLines.length - 1] + 0.72 + random() * 0.5);
+  while (vLines[vLines.length - 1] < 17) vLines.push(vLines[vLines.length - 1] + 0.64 + random() * 0.6);
 
-function LandingExpressway({
-  anchor,
-  motionRef,
-}: {
-  anchor: LandingAnchorTelemetry;
-  motionRef: React.MutableRefObject<LandingMotionRef>;
-}) {
-  const { camera } = useThree();
-  const scrollRef = useRef(0);
-  const smoothPointer = useRef({ x: 0, y: 0 });
-  const beamGroupRef = useRef<THREE.Group>(null);
-  const postsRef = useRef<THREE.InstancedMesh>(null);
-  const catEyesRef = useRef<THREE.InstancedMesh>(null);
-  const carRefs = useRef<Array<THREE.Group | null>>([]);
-  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const inCity = (u: number, v: number) =>
+    (Math.abs((u - 1.5) / 11.5) ** 4 + Math.abs((v - 0.5) / 7.5) ** 4) < 1;
+  const rawSegment = (u1: number, v1: number, u2: number, v2: number, tone: number) => {
+    const [x1, y1] = cartesian(u1, v1);
+    const [x2, y2] = cartesian(u2, v2);
+    positions.push(x1, y1, 0, x2, y2, 0);
+    tones.push(tone, tone);
+  };
+  const segment = (u1: number, v1: number, u2: number, v2: number, tone: number) => {
+    if (!inCity((u1 + u2) / 2, (v1 + v2) / 2)) return;
+    rawSegment(u1, v1, u2, v2, tone);
+  };
 
-  const roadMat = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        uniforms: {
-          uScroll: { value: 0 },
-          uRoadWidth: { value: ROAD_HALF * 2 },
-          uLaneWidth: { value: 3.6 },
-          uDivided: { value: 1 },
-          uMedian: { value: ROAD_MEDIAN },
-          uCenterX: { value: ROAD_CENTER_X },
-          uWet: { value: 1 },
-          uBeamColor: { value: new THREE.Color("#fff1d2") },
-          uBeamGain: { value: 1.5 },
-          uBeamSpread: { value: 0.34 },
-          uBeamRange: { value: 52 },
-          uEdgeBoost: { value: 0.25 },
-          uSunDir: { value: new THREE.Vector3(0, 1, 0) },
-          uSunCol: { value: new THREE.Vector3() },
-          uAmbient: { value: new THREE.Vector3() },
-          uLampOn: { value: 0 },
-          uLampCol: { value: new THREE.Vector3() },
-          uLampSpacing: { value: 36 },
-          uLampX: { value: LAMP_LAYOUT.headX },
-          uLampH: { value: 9.15 },
-          uViewerXZ: { value: new THREE.Vector2() },
-          uPointPos: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) },
-          uPointCol: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) },
-          uPointCount: { value: 0 },
-        },
-        vertexShader: ROAD_VERT,
-        fragmentShader: ROAD_FRAG,
-      }),
-    [],
-  );
+  for (let i = 0; i < uLines.length; i++) {
+    for (let j = 0; j < vLines.length - 1; j++) {
+      const u = uLines[i];
+      const v = (vLines[j] + vLines[j + 1]) / 2;
+      const density = Math.exp(-((u - 2) ** 2 / 340 + (v - 1) ** 2 / 210));
+      if (random() < 0.23 * density + 0.04) continue;
+      segment(u, vLines[j], u, vLines[j + 1], 0.38 + random() * 0.36);
+    }
+  }
+  for (let j = 0; j < vLines.length; j++) {
+    for (let i = 0; i < uLines.length - 1; i++) {
+      const u = (uLines[i] + uLines[i + 1]) / 2;
+      const v = vLines[j];
+      const density = Math.exp(-((u - 2) ** 2 / 340 + (v - 1) ** 2 / 210));
+      if (random() < 0.21 * density + 0.04) continue;
+      segment(uLines[i], v, uLines[i + 1], v, 0.38 + random() * 0.36);
+    }
+  }
 
-  const tailMat = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(4.8, 0.32, 0.28), toneMapped: false }), []);
-  const hazardMat = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 2.8, 0.3), toneMapped: false }), []);
-  const headOnMat = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.8, 2.0), toneMapped: false }), []);
-  const bodyMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#15171b", roughness: 0.45, metalness: 0.6 }), []);
-  const postMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#5f6368", roughness: 0.7 }), []);
-  const eyeMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#e0b040", roughness: 0.4 }), []);
-  const barrierMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#3c4043", roughness: 0.95 }), []);
+  // Slightly irregular block footprints make the network read as a mapped city.
+  for (let i = 0; i < uLines.length - 1; i++) {
+    for (let j = 0; j < vLines.length - 1; j++) {
+      const u = (uLines[i] + uLines[i + 1]) / 2;
+      const v = (vLines[j] + vLines[j + 1]) / 2;
+      const density = Math.exp(-((u - 3) ** 2 / 190 + (v - 1) ** 2 / 130));
+      if (random() > 0.76 * density) continue;
+      const marginU = 0.12 + random() * 0.1;
+      const marginV = 0.12 + random() * 0.1;
+      const left = uLines[i] + marginU;
+      const right = uLines[i + 1] - marginU;
+      const bottom = vLines[j] + marginV;
+      const top = vLines[j + 1] - marginV;
+      if (right <= left || top <= bottom) continue;
+      const tone = 0.25 + random() * 0.2;
+      segment(left, bottom, right, bottom, tone);
+      segment(right, bottom, right, top, tone);
+      segment(right, top, left, top, tone);
+      segment(left, top, left, bottom, tone);
+      if (random() < 0.18) segment((left + right) / 2, bottom, (left + right) / 2, top, tone * 0.7);
+    }
+  }
 
-  useEffect(
-    () => () => {
-      roadMat.dispose();
-      tailMat.dispose();
-      hazardMat.dispose();
-      headOnMat.dispose();
-      bodyMat.dispose();
-      postMat.dispose();
-      eyeMat.dispose();
-      barrierMat.dispose();
-    },
-    [roadMat, tailMat, hazardMat, headOnMat, bodyMat, postMat, eyeMat, barrierMat],
-  );
+  // Parallel arterials supply the long diagonal strokes visible in the opening.
+  for (const v of [-8.4, -3.1, 3.2, 9.1]) {
+    for (let u = -22; u < 22; u += 0.8) {
+      segment(u, v - 0.055, u + 0.8, v - 0.055, 0.86);
+      segment(u, v + 0.055, u + 0.8, v + 0.055, 0.86);
+    }
+  }
+  for (const u of [-11.1, 0.6, 10.8]) {
+    for (let v = -17; v < 17; v += 0.8) {
+      segment(u - 0.055, v, u - 0.055, v + 0.8, 0.78);
+      segment(u + 0.055, v, u + 0.055, v + 0.8, 0.78);
+    }
+  }
 
-  // Urban skyglow so the smog reads as a luminous haze at night rather than a black void
+  // An irregular cartographic edge keeps the clipped street ends intentional.
+  const perimeter = (index: number): [number, number] => {
+    const angle = (index / 256) * Math.PI * 2;
+    const radial = 0.96 + 0.016 * Math.sin(angle * 7) + 0.012 * Math.sin(angle * 13 + 1.4);
+    return [
+      1.5 + 11.5 * Math.sign(Math.cos(angle)) * Math.sqrt(Math.abs(Math.cos(angle))) * radial,
+      0.5 + 7.5 * Math.sign(Math.sin(angle)) * Math.sqrt(Math.abs(Math.sin(angle))) * radial,
+    ];
+  };
+  for (let index = 0; index < 256; index++) {
+    const [u1, v1] = perimeter(index);
+    const [u2, v2] = perimeter(index + 1);
+    rawSegment(u1, v1, u2, v2, 0.36);
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("aTone", new THREE.Float32BufferAttribute(tones, 1));
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+function buildContourGeometry() {
+  const charcoal: number[] = [];
+  const warm: number[] = [];
+  const clusters = [
+    { x: 21, y: 2, aspect: 1.05, phase: 0.2 },
+    { x: -22, y: -3, aspect: 1.28, phase: 1.7 },
+    { x: 14, y: -17, aspect: 1.56, phase: 2.8 },
+    { x: -6, y: 18, aspect: 1.32, phase: 4.1 },
+  ];
+  for (const cluster of clusters) {
+    for (let ring = 0; ring < 36; ring++) {
+      const radius = 0.8 + ring * 0.38;
+      const target = ring % 8 === 0 ? warm : charcoal;
+      for (let step = 0; step < 144; step++) {
+        const point = (index: number) => {
+          const angle = (index / 144) * Math.PI * 2;
+          const ripple = 1 + 0.085 * Math.sin(angle * 3 + cluster.phase) + 0.038 * Math.sin(angle * 7 - cluster.phase);
+          const r = radius * ripple;
+          return [cluster.x + Math.cos(angle) * r * cluster.aspect, cluster.y + Math.sin(angle) * r * 0.79, -0.18];
+        };
+        target.push(...point(step), ...point(step + 1));
+      }
+    }
+  }
+  const make = (positions: number[]) => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.computeBoundingSphere();
+    return geometry;
+  };
+  return { charcoal: make(charcoal), warm: make(warm) };
+}
+
+const ROUTE_STOPS: Array<[number, number]> = [[3, -5], [9, -5], [9, -2], [12, -2]];
+const ROUTE_ORIGIN = cartesian(...ROUTE_STOPS[0]);
+const ROUTE_DESTINATION = cartesian(...ROUTE_STOPS[ROUTE_STOPS.length - 1]);
+
+function buildRouteGeometry() {
+  const positions: number[] = [];
+  const progress: number[] = [];
+  const lengths = ROUTE_STOPS.slice(1).map(([u, v], index) =>
+    Math.hypot(u - ROUTE_STOPS[index][0], v - ROUTE_STOPS[index][1]));
+  const total = lengths.reduce((sum, length) => sum + length, 0);
+  let distance = 0;
+  ROUTE_STOPS.slice(1).forEach((stop, index) => {
+    const start = cartesian(...ROUTE_STOPS[index]);
+    const end = cartesian(...stop);
+    const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
+    const offsetX = -((end[1] - start[1]) / length) * 0.025;
+    const offsetY = ((end[0] - start[0]) / length) * 0.025;
+    for (const side of [-1, 1]) {
+      positions.push(
+        start[0] + offsetX * side, start[1] + offsetY * side, 0.14,
+        end[0] + offsetX * side, end[1] + offsetY * side, 0.14,
+      );
+      progress.push(distance / total, (distance + lengths[index]) / total);
+    }
+    distance += lengths[index];
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("aRouteT", new THREE.Float32BufferAttribute(progress, 1));
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+const GRID_VERTEX = `
+attribute float aTone;
+varying float vTone;
+varying float vRadius;
+void main() {
+  vTone = aTone;
+  vRadius = length(position.xy);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const GRID_FRAGMENT = `
+uniform float uRevealRadius;
+varying float vTone;
+varying float vRadius;
+void main() {
+  float reveal = 1.0 - smoothstep(uRevealRadius - 1.1, uRevealRadius + 0.25, vRadius);
+  vec3 ivory = vec3(0.784, 0.761, 0.722);
+  gl_FragColor = vec4(ivory, reveal * vTone * 0.72);
+}`;
+const ROUTE_VERTEX = `
+attribute float aRouteT;
+varying float vRouteT;
+void main() {
+  vRouteT = aRouteT;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const ROUTE_FRAGMENT = `
+uniform float uRouteProgress;
+uniform float uSurge;
+uniform float uTime;
+varying float vRouteT;
+void main() {
+  float progress = max(uRouteProgress, uSurge);
+  float draw = 1.0 - smoothstep(progress - 0.018, progress + 0.008, vRouteT);
+  float sweep = exp(-abs(vRouteT - uSurge) * 20.0) * step(0.01, uSurge) * 0.18;
+  float pulse = 0.86 + 0.06 * sin(uTime * 1.7 - vRouteT * 10.0) + sweep;
+  gl_FragColor = vec4(0.898, 0.282, 0.302, draw * pulse);
+}`;
+
+function WireframeCity({ motionRef }: { motionRef: React.MutableRefObject<LandingMotionRef> }) {
+  const groupRef = useRef<THREE.Group>(null);
+  const smooth = useRef({ x: 0, y: 0 });
+  const streetGeometry = useMemo(buildStreetGeometry, []);
+  const contourGeometry = useMemo(buildContourGeometry, []);
+  const routeGeometry = useMemo(buildRouteGeometry, []);
+  const streetMaterial = useMemo(() => new THREE.ShaderMaterial({
+    uniforms: { uRevealRadius: { value: 0 } },
+    vertexShader: GRID_VERTEX,
+    fragmentShader: GRID_FRAGMENT,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  }), []);
+  const routeMaterial = useMemo(() => new THREE.ShaderMaterial({
+    uniforms: { uRouteProgress: { value: 0 }, uSurge: { value: 0 }, uTime: { value: 0 } },
+    vertexShader: ROUTE_VERTEX,
+    fragmentShader: ROUTE_FRAGMENT,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  }), []);
+  const charcoalMaterial = useMemo(() => new THREE.LineBasicMaterial({ color: "#222226", transparent: true, opacity: 0.62, depthTest: false }), []);
+  const warmMaterial = useMemo(() => new THREE.LineBasicMaterial({ color: "#54514B", transparent: true, opacity: 0.74, depthTest: false }), []);
+  const originMaterial = useMemo(() => new THREE.MeshBasicMaterial({ color: "#E5484D", transparent: true, opacity: 0, depthTest: false }), []);
+  const destinationMaterial = useMemo(() => new THREE.MeshBasicMaterial({ color: "#E5484D", transparent: true, opacity: 0, depthTest: false }), []);
+
   useEffect(() => {
-    lightingConfig.skyglowFloor = 0.11;
+    const reveal = gsap.to(streetMaterial.uniforms.uRevealRadius, { value: 38, duration: 1.8, ease: "power3.out" });
+    const route = gsap.timeline({ delay: 1.6 });
+    route.to(routeMaterial.uniforms.uRouteProgress, { value: 1, duration: 1.7, ease: "power2.inOut" });
+    route.to(routeMaterial.uniforms.uRouteProgress, { value: 0.95, duration: 2.5, repeat: -1, yoyo: true, ease: "sine.inOut" });
     return () => {
-      lightingConfig.skyglowFloor = 0;
+      reveal.kill();
+      route.kill();
+      streetGeometry.dispose();
+      contourGeometry.charcoal.dispose();
+      contourGeometry.warm.dispose();
+      routeGeometry.dispose();
+      streetMaterial.dispose();
+      routeMaterial.dispose();
+      charcoalMaterial.dispose();
+      warmMaterial.dispose();
+      originMaterial.dispose();
+      destinationMaterial.dispose();
     };
-  }, []);
-
-  // Live calibration: current time + live visibility / PM2.5 / humidity at the Yamuna Expy anchor
-  const sun = useMemo(() => sunPosition(Date.now(), { lat: 28.4595, lng: 77.502 }, 0), [anchor.observedAt]);
-  useEffect(() => {
-    const model = modelAtmosphere({
-      visibilityM: anchor.visibility ?? 320,
-      weatherVisibilityM: anchor.rawModelVisibilityM ?? undefined,
-      pm2_5: anchor.pm2_5 ?? 140,
-      humidityPct: anchor.humidity ?? 85,
-      temperatureC: anchor.temperature ?? 14,
-    });
-    setAtmosphereTarget(model, sunPosition(Date.now(), { lat: 28.4595, lng: 77.502 }, 0));
-  }, [anchor.visibility, anchor.pm2_5, anchor.humidity, anchor.temperature, anchor.observedAt, sun]);
+  }, [streetGeometry, contourGeometry, routeGeometry, streetMaterial, routeMaterial, charcoalMaterial, warmMaterial, originMaterial, destinationMaterial]);
 
   useFrame((state, delta) => {
-    const dt = Math.min(delta, 0.1);
-    const t = state.clock.elapsedTime;
-    const m = motionRef.current;
-    const L = lightState.c;
-
-    smoothPointer.current.x += (m.pointerX - smoothPointer.current.x) * Math.min(1, dt * 4.5);
-    smoothPointer.current.y += (m.pointerY - smoothPointer.current.y) * Math.min(1, dt * 4.5);
-
-    scrollRef.current += 12 * m.speedMult * dt;
-    const scroll = scrollRef.current;
-
-    const u = roadMat.uniforms;
-    u.uScroll.value = scroll;
-    (u.uSunDir.value as THREE.Vector3).copy(L.sunDir);
-    (u.uSunCol.value as THREE.Vector3).copy(L.sunCol).multiplyScalar(0.9);
-    (u.uAmbient.value as THREE.Vector3).copy(L.ambient).multiplyScalar(0.85);
-    u.uLampOn.value = L.lampOn;
-    (u.uLampCol.value as THREE.Vector3).set(
-      lightState.lampColor.x * lightState.lampIntensity * LAMP_ROAD_GAIN,
-      lightState.lampColor.y * lightState.lampIntensity * LAMP_ROAD_GAIN,
-      lightState.lampColor.z * lightState.lampIntensity * LAMP_ROAD_GAIN,
-    );
-    (u.uViewerXZ.value as THREE.Vector2).set(camera.position.x, camera.position.z);
-    u.uBeamGain.value = 0.34 / (1 + Math.max(L.ambient.x, L.ambient.y, L.ambient.z) * 6);
-    const n = lightState.pointCount;
-    u.uPointCount.value = n;
-    for (let i = 0; i < n; i++) {
-      const e = lightState.pointLights[i];
-      (u.uPointPos.value as THREE.Vector4[])[i].set(e.x, e.y, e.z, e.radius);
-      (u.uPointCol.value as THREE.Vector4[])[i].set(e.r, e.g, e.b, e.intensity * LAMP_ROAD_GAIN);
+    const motion = motionRef.current;
+    const blend = Math.min(1, delta * 5);
+    smooth.current.x += (THREE.MathUtils.clamp(motion.pointerX, -1, 1) - smooth.current.x) * blend;
+    smooth.current.y += (THREE.MathUtils.clamp(motion.pointerY, -1, 1) - smooth.current.y) * blend;
+    if (groupRef.current) {
+      groupRef.current.rotation.x = smooth.current.y * 0.026;
+      groupRef.current.rotation.y = smooth.current.x * 0.026;
+      groupRef.current.scale.setScalar(1 + motion.dive * 0.17);
     }
-
-    // Cinematic low-angle camera with pointer parallax + forward push on departure
-    camera.position.x = -1.2 + smoothPointer.current.x * 0.65;
-    camera.position.y = 1.05 - smoothPointer.current.y * 0.12 + m.depart * 0.35;
-    camera.position.z = 4.0 - m.depart * 18.0;
-    camera.lookAt(-1.2 + smoothPointer.current.x * 3.8, 0.96 - smoothPointer.current.y * 1.0, -48 - m.depart * 20);
-
-    // Mouse-steered headlamps registered as the volumetric spot (low beam with cut-line)
-    if (beamGroupRef.current) {
-      beamGroupRef.current.position.set(-1.2, 0.68, 2.2 - m.depart * 18.0);
-      beamGroupRef.current.rotation.y = -smoothPointer.current.x * 0.28;
-      beamGroupRef.current.rotation.x = -smoothPointer.current.y * 0.06;
-      const yaw = -smoothPointer.current.x * 0.28;
-      const pitch = -smoothPointer.current.y * 0.06 - 0.06;
-      const sp = lightState.spot;
-      sp.x = beamGroupRef.current.position.x;
-      sp.y = beamGroupRef.current.position.y;
-      sp.z = beamGroupRef.current.position.z - 0.4;
-      sp.dx = Math.sin(yaw) * Math.cos(pitch);
-      sp.dy = Math.sin(pitch);
-      sp.dz = -Math.cos(yaw) * Math.cos(pitch);
-      sp.cosInner = Math.cos(0.42);
-      sp.cosOuter = Math.cos(0.7);
-      sp.cutoff = 0.012;
-      sp.radius = 1.0;
-      sp.r = 1;
-      sp.g = 0.94;
-      sp.b = 0.84;
-      sp.intensity = 12000 * (1 - m.depart * 0.4);
-    }
-
-    const pulse = 0.82 + 0.18 * Math.sin(t * 2.2);
-    tailMat.color.setRGB(4.8 * pulse, 0.32 * pulse, 0.28 * pulse);
-    const blink = Math.sin(t * Math.PI * 2 * 1.15) > 0.15;
-    hazardMat.color.setRGB(blink ? 4.6 : 0.2, blink ? 2.8 : 0.12, blink ? 0.3 : 0.02);
-
-    // Distant vehicles + their tail lamps as volumetric point lights
-    const dayFactor = 1 / (1 + Math.max(L.ambient.x, L.ambient.y, L.ambient.z) * 1.5);
-    DISTANT_CARS.forEach((spec, idx) => {
-      const grp = carRefs.current[idx];
-      if (!grp) return;
-      if (spec.oncoming) {
-        const z = ((t * 22 + Math.abs(spec.baseZ)) % 180) - 165;
-        grp.position.set(spec.x, 0, z);
-        addPointLight(spec.x - 0.64, 0.72, z + 2.1, 1.0, 0.9, 0.75, 900 * dayFactor, 0.5);
-        addPointLight(spec.x + 0.64, 0.72, z + 2.1, 1.0, 0.9, 0.75, 900 * dayFactor, 0.5);
-      } else {
-        const drift = Math.sin(t * 0.28 + idx * 1.9) * 4.5;
-        const z = spec.baseZ + drift - m.depart * 12;
-        grp.position.set(spec.x, 0, z);
-        addPointLight(spec.x - 0.6, 0.84, z + 2.12, 1.0, 0.08, 0.1, 60 * dayFactor, 0.35);
-        addPointLight(spec.x + 0.6, 0.84, z + 2.12, 1.0, 0.08, 0.1, 60 * dayFactor, 0.35);
-        if (spec.hazard && blink) {
-          addPointLight(spec.x - 0.86, 0.84, z + 2.12, 1.0, 0.55, 0.08, 80 * dayFactor, 0.3);
-          addPointLight(spec.x + 0.86, 0.84, z + 2.12, 1.0, 0.55, 0.08, 80 * dayFactor, 0.3);
-        }
-      }
-    });
-
-    if (postsRef.current && catEyesRef.current) {
-      for (let i = 0; i < POST_COUNT; i++) {
-        const z = ((i * POST_GAP + scroll) % LOOP_Z) - (LOOP_Z - 20);
-        dummy.position.set(ROAD_CENTER_X - ROAD_HALF - 1.0, 0.5, z);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        postsRef.current.setMatrixAt(i, dummy.matrix);
-        dummy.position.set(ROAD_CENTER_X - ROAD_MEDIAN - 0.03, 0.56, z);
-        dummy.updateMatrix();
-        catEyesRef.current.setMatrixAt(i, dummy.matrix);
-      }
-      postsRef.current.instanceMatrix.needsUpdate = true;
-      catEyesRef.current.instanceMatrix.needsUpdate = true;
-    }
-    void clamp;
+    state.camera.position.set(smooth.current.x * 0.25, -1.35 + smooth.current.y * 0.2 + motion.dive * 1.35, 22 - motion.dive * 11);
+    state.camera.lookAt(0, 0, 0);
+    routeMaterial.uniforms.uSurge.value = motion.routeProgress;
+    routeMaterial.uniforms.uTime.value = state.clock.elapsedTime;
+    originMaterial.opacity = Math.min(1, Math.max(routeMaterial.uniforms.uRouteProgress.value, motion.routeProgress) * 5);
+    destinationMaterial.opacity = THREE.MathUtils.clamp((Math.max(routeMaterial.uniforms.uRouteProgress.value, motion.routeProgress) - 0.94) * 16, 0, 1);
   });
 
   return (
-    <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -740]} material={roadMat} frustumCulled={false}>
-        <planeGeometry args={[400, 1600, 1, 1]} />
+    <group ref={groupRef}>
+      <lineSegments geometry={contourGeometry.charcoal} material={charcoalMaterial} frustumCulled={false} />
+      <lineSegments geometry={contourGeometry.warm} material={warmMaterial} frustumCulled={false} />
+      <lineSegments geometry={streetGeometry} material={streetMaterial} frustumCulled={false} />
+      <lineSegments geometry={routeGeometry} material={routeMaterial} frustumCulled={false} />
+      <mesh position={[ROUTE_ORIGIN[0], ROUTE_ORIGIN[1], 0.18]} material={originMaterial}>
+        <planeGeometry args={[0.27, 0.35]} />
       </mesh>
-
-      <mesh position={[ROAD_CENTER_X, 0.38, -700]} material={barrierMat} frustumCulled={false}>
-        <boxGeometry args={[0.58, 0.76, 1500]} />
+      <mesh position={[ROUTE_DESTINATION[0], ROUTE_DESTINATION[1], 0.18]} material={destinationMaterial}>
+        <circleGeometry args={[0.075, 20]} />
       </mesh>
-
-      <instancedMesh ref={postsRef} args={[undefined, undefined, POST_COUNT]} material={postMat} frustumCulled={false}>
-        <boxGeometry args={[0.09, 1.0, 0.09]} />
-      </instancedMesh>
-      <instancedMesh ref={catEyesRef} args={[undefined, undefined, POST_COUNT]} material={eyeMat} frustumCulled={false}>
-        <boxGeometry args={[0.04, 0.08, 0.14]} />
-      </instancedMesh>
-
-      <StreetLights getScroll={() => scrollRef.current} getLayout={() => LAMP_LAYOUT} viewerZ={4} aheadSign={-1} />
-
-      {/* Overhead gantry silhouette dissolving in the smog + a parked truck on the shoulder */}
-      <group position={[ROAD_CENTER_X, 0, -96]}>
-        <mesh position={[-ROAD_HALF + 1.4, 3.4, 0]} material={barrierMat}>
-          <boxGeometry args={[0.4, 6.8, 0.4]} />
-        </mesh>
-        <mesh position={[ROAD_HALF - 1.4, 3.4, 0]} material={barrierMat}>
-          <boxGeometry args={[0.4, 6.8, 0.4]} />
-        </mesh>
-        <mesh position={[0, 6.5, 0]} material={barrierMat}>
-          <boxGeometry args={[ROAD_HALF * 2 - 1.6, 0.55, 0.35]} />
-        </mesh>
-        <mesh position={[-3.1, 5.9, 0.3]}>
-          <boxGeometry args={[3.4, 1.5, 0.12]} />
-          <meshBasicMaterial color="#20303c" />
-        </mesh>
-      </group>
-      <group position={[ROAD_CENTER_X + ROAD_HALF - 2.6, 0, -132]}>
-        <mesh position={[0, 1.9, 0]} material={bodyMat}>
-          <boxGeometry args={[2.4, 3.2, 7.2]} />
-        </mesh>
-        <mesh position={[0, 0.55, 0]} material={bodyMat}>
-          <boxGeometry args={[2.3, 0.5, 7.2]} />
-        </mesh>
-        <mesh position={[0, 0.72, 3.62]}>
-          <boxGeometry args={[2.1, 0.12, 0.04]} />
-          <meshBasicMaterial color="#5a4a44" />
-        </mesh>
-      </group>
-
-      {/* Distant vehicles fading into the fog curtain */}
-      {DISTANT_CARS.map((c, idx) => (
-        <group
-          key={idx}
-          ref={(el) => {
-            carRefs.current[idx] = el;
-          }}
-          position={[c.x, 0, c.baseZ]}
-        >
-          <mesh position={[0, 0.72, 0]} material={bodyMat}>
-            <boxGeometry args={[1.82, 0.58, 4.2]} />
-          </mesh>
-          <mesh position={[0, 1.24, 0.15]} material={bodyMat}>
-            <boxGeometry args={[1.6, 0.48, 2.2]} />
-          </mesh>
-          {c.oncoming ? (
-            <>
-              <mesh position={[-0.64, 0.72, 2.12]} material={headOnMat}>
-                <boxGeometry args={[0.38, 0.14, 0.05]} />
-              </mesh>
-              <mesh position={[0.64, 0.72, 2.12]} material={headOnMat}>
-                <boxGeometry args={[0.38, 0.14, 0.05]} />
-              </mesh>
-            </>
-          ) : (
-            <>
-              <mesh position={[-0.6, 0.84, 2.12]} material={tailMat}>
-                <boxGeometry args={[0.46, 0.13, 0.05]} />
-              </mesh>
-              <mesh position={[0.6, 0.84, 2.12]} material={tailMat}>
-                <boxGeometry args={[0.46, 0.13, 0.05]} />
-              </mesh>
-              <mesh position={[0, 1.48, 1.28]} material={tailMat}>
-                <boxGeometry args={[0.48, 0.05, 0.04]} />
-              </mesh>
-              {c.hazard && (
-                <>
-                  <mesh position={[-0.86, 0.84, 2.12]} material={hazardMat}>
-                    <boxGeometry args={[0.14, 0.13, 0.05]} />
-                  </mesh>
-                  <mesh position={[0.86, 0.84, 2.12]} material={hazardMat}>
-                    <boxGeometry args={[0.14, 0.13, 0.05]} />
-                  </mesh>
-                </>
-              )}
-            </>
-          )}
-        </group>
-      ))}
     </group>
   );
 }
 
-function Volumetrics({ motionRef }: { motionRef: React.MutableRefObject<LandingMotionRef> }) {
-  const camera = useThree((s) => s.camera);
-  // The landing is a cinematic establishing shot: the live-derived extinction is amplified so the
-  // corridor reads as genuinely smothered, and the ground-fog layer is thickened to fill the frame.
-  const effect = useMemo(
-    () =>
-      new SmogVolumeEffect(camera, {
-        steps: 16,
-        maxDist: 460,
-        densityScale: 2.15,
-        fogHeightScale: 1.95,
-      }),
-    [camera],
-  );
-  useEffect(() => () => effect.dispose(), [effect]);
-
-  const ray = useMemo(() => new THREE.Vector3(), []);
-  const target = useMemo(() => new THREE.Vector3(-1.2, 0.8, -17), []);
-  const smooth = useRef({ x: 0, y: 0 });
-  const started = useRef(0);
-
-  useFrame((state, delta) => {
-    const m = motionRef.current;
-    effect.scroll = m.depart * 40;
-
-    // Cursor → world ray: place the cleared-air sphere along the pointer at ~17 m,
-    // so moving the mouse physically sweeps a window through the smoke volume.
-    smooth.current.x += (m.pointerX - smooth.current.x) * Math.min(1, delta * 8);
-    smooth.current.y += (m.pointerY - smooth.current.y) * Math.min(1, delta * 8);
-    ray.set(smooth.current.x, -smooth.current.y, 0.5).unproject(camera).sub(camera.position).normalize();
-    target.copy(camera.position).addScaledVector(ray, 9.5);
-    target.y = Math.min(Math.max(target.y, 0.6), 6.0);
-    effect.clearTarget = target;
-    effect.clearRadius = 13;
-    // Guaranteed on-screen window under the pointer (the world volume adds parallax on top)
-    effect.clearScreen.set(
-      Math.min(1, Math.max(0, (smooth.current.x * 0.5 + 0.5))),
-      Math.min(1, Math.max(0, (0.5 - smooth.current.y * 0.5))),
-    );
-    effect.clearScreenRadius.set(0.26, 0.34);
-
-    started.current = Math.min(1, started.current + delta / 1.1);
-    // Clearing fades out as the camera plunges forward on the GSAP departure
-    effect.clearAmount = 0.97 * started.current * (1 - m.depart * 0.85);
-    void state;
-  });
-
-  return <primitive object={effect} dispose={null} />;
-}
-
 interface LandingFogCanvasProps {
-  anchor: LandingAnchorTelemetry;
   motionRef: React.MutableRefObject<LandingMotionRef>;
 }
 
-/** Full-bleed dawn/night expressway with ray-marched live smog, sun or sodium lamps by real local time. */
-export function LandingFogCanvas({ anchor, motionRef }: LandingFogCanvasProps) {
+/** Full-bleed procedural cartography; only uniforms and the camera change each frame. */
+export function LandingFogCanvas({ motionRef }: LandingFogCanvasProps) {
   return (
     <div className="absolute inset-0 bg-canvas">
       <Canvas
         dpr={[1, 1.5]}
-        gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}
-        camera={{ fov: 52, near: 0.1, far: 2600, position: [-1.2, 1.05, 4.0] }}
+        gl={{ antialias: true, powerPreference: "high-performance", stencil: false }}
+        camera={{ fov: 45, near: 0.1, far: 100, position: [0, -1.35, 22] }}
       >
-        <AtmosphereRig />
-        <ambientLight intensity={0.02} />
-        <LandingExpressway anchor={anchor} motionRef={motionRef} />
-        <EffectComposer multisampling={0}>
-          <Volumetrics motionRef={motionRef} />
-          <Bloom luminanceThreshold={1.05} luminanceSmoothing={0.3} intensity={0.9} mipmapBlur radius={0.7} />
-          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-        </EffectComposer>
+        <color attach="background" args={["#0C0C0D"]} />
+        <WireframeCity motionRef={motionRef} />
       </Canvas>
-
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(ellipse 88% 80% at 50% 50%, rgba(23,25,28,0.02) 0%, rgba(23,25,28,0.42) 100%), linear-gradient(180deg, rgba(23,25,28,0.42) 0%, rgba(23,25,28,0.02) 30%, rgba(23,25,28,0.04) 74%, rgba(23,25,28,0.55) 100%)",
-        }}
-      />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_78%_88%_at_28%_69%,rgba(12,12,13,0.94)_0%,rgba(12,12,13,0.68)_45%,rgba(12,12,13,0)_85%)]" />
+      <div className="landing-grain pointer-events-none absolute inset-0" />
     </div>
   );
 }
-
-export type { THREEType };

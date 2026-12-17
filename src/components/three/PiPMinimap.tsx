@@ -62,11 +62,11 @@ export function PiPMinimap() {
       ctx.scale(dpr, dpr);
 
       // Night basemap charcoal background
-      ctx.fillStyle = "#191919";
+      ctx.fillStyle = "#0F0F11";
       ctx.fillRect(0, 0, W, H);
 
       // Subtle rotated 2 km tactical grid
-      ctx.strokeStyle = "#2A2A2A";
+      ctx.strokeStyle = "#1A1A1D";
       ctx.lineWidth = 1;
       const gridStep = 2 * pxPerKm;
       ctx.save();
@@ -85,7 +85,7 @@ export function PiPMinimap() {
       // Route dark casing
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      ctx.strokeStyle = "#0B0C0E";
+      ctx.strokeStyle = "#0C0C0D";
       ctx.lineWidth = 8;
       ctx.beginPath();
       for (let i = 0; i < s.analysis.polyline.length; i += 2) {
@@ -113,8 +113,8 @@ export function PiPMinimap() {
       for (const tp of tolls) {
         const [x, y] = project(tp.lat, tp.lng);
         if (x < -10 || x > W + 10 || y < -10 || y > H + 10) continue;
-        ctx.fillStyle = "#222222";
-        ctx.strokeStyle = "#9E9E9E";
+        ctx.fillStyle = "#1A1A1D";
+        ctx.strokeStyle = "#8B8B93";
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.arc(x, y, 3, 0, Math.PI * 2);
@@ -140,8 +140,8 @@ export function PiPMinimap() {
       // North compass ring indicator (top-left inside canvas)
       const nx = 18;
       const ny = 18;
-      ctx.fillStyle = "#191919";
-      ctx.strokeStyle = "#2E2E2E";
+      ctx.fillStyle = "#0F0F11";
+      ctx.strokeStyle = "#242428";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(nx, ny, 10, 0, Math.PI * 2);
@@ -153,7 +153,7 @@ export function PiPMinimap() {
       ctx.beginPath();
       ctx.arc(tipX, tipY, 2, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#EEEEEE";
+      ctx.fillStyle = "#EDEDED";
       ctx.font = "600 8px 'IBM Plex Sans', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -161,7 +161,7 @@ export function PiPMinimap() {
 
       // Subtle 1 km scale bar (bottom-left inside canvas)
       const barLen = pxPerKm;
-      ctx.strokeStyle = "#9E9E9E";
+      ctx.strokeStyle = "#8B8B93";
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(10, H - 10);
@@ -171,13 +171,13 @@ export function PiPMinimap() {
       ctx.moveTo(10 + barLen, H - 13);
       ctx.lineTo(10 + barLen, H - 10);
       ctx.stroke();
-      ctx.fillStyle = "#9E9E9E";
+      ctx.fillStyle = "#8B8B93";
       ctx.font = "500 8px 'IBM Plex Mono', monospace";
       ctx.textAlign = "left";
       ctx.fillText("1 km", 10, H - 18);
 
       // Centered heading-up Google-blue vehicle puck
-      ctx.fillStyle = "#191919";
+      ctx.fillStyle = "#0F0F11";
       ctx.strokeStyle = dangerColor(t.dangerScore);
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -185,7 +185,7 @@ export function PiPMinimap() {
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#EEEEEE";
+      ctx.fillStyle = "#EDEDED";
       ctx.beginPath();
       ctx.moveTo(cx, cy - 6);
       ctx.lineTo(cx + 5, cy + 5);
@@ -209,9 +209,9 @@ export function PiPMinimap() {
       type="button"
       onClick={() => setActiveTab("map")}
       title="Heading-up minimap — click to return to 2D Route Map"
-      className="group pointer-events-auto absolute bottom-5 right-4 z-20 overflow-hidden rounded-xl border border-line bg-surface p-1 text-left shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-colors hover:border-accent"
+      className="group pointer-events-auto absolute bottom-5 right-4 z-20 overflow-hidden rounded-md border border-line bg-surface p-1 text-left shadow-none transition-colors hover:border-accent"
     >
-      <div className="relative h-[140px] w-[180px] overflow-hidden rounded-lg border border-line bg-canvas">
+      <div className="relative h-[140px] w-[180px] overflow-hidden rounded-sm border border-line bg-canvas">
         <canvas ref={canvasRef} className="block h-full w-full" />
         <div className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded border border-line bg-surface text-ink-2 transition-colors group-hover:text-accent">
           <Maximize2 size={10} />

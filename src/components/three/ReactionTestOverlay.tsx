@@ -329,7 +329,7 @@ export function ReactionTestOverlay() {
     <div className="pointer-events-none absolute inset-x-0 top-20 bottom-20 z-30 flex items-center justify-center px-4">
       {/* READY / CONFIG */}
       {reaction.phase === "ready" && (
-        <div className="pointer-events-auto w-full max-w-[400px] rounded-xl border border-line bg-surface p-5 shadow-none">
+        <div className="pointer-events-auto w-full max-w-[400px] rounded-md border border-line bg-surface p-5 shadow-none">
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="overline">Reaction-time mini-sim</div>
@@ -338,7 +338,7 @@ export function ReactionTestOverlay() {
             <button
               type="button"
               onClick={closeReactionTest}
-              className="rounded-lg p-1 text-ink-2 hover:bg-surface-3 hover:text-ink"
+              className="rounded-sm p-1 text-ink-2 hover:bg-surface-3 hover:text-ink"
               aria-label="Close reaction test"
             >
               <X size={16} />
@@ -355,7 +355,7 @@ export function ReactionTestOverlay() {
           </p>
 
           {falseStartMsg && (
-            <div className="mt-3 rounded-lg border border-warn/50 bg-[#2A2112] px-3 py-2 text-xs text-warn">
+            <div className="mt-3 rounded-sm border border-warn/50 bg-[#2A2112] px-3 py-2 text-xs text-warn">
               Braked too early — wait for the hazard flash before hitting Space.
             </div>
           )}
@@ -370,7 +370,7 @@ export function ReactionTestOverlay() {
                 type="button"
                 onClick={() => setReactionSpeed(safeRounded)}
                 className={cn(
-                  "rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors",
+                  "rounded-sm border px-2.5 py-1.5 text-xs font-medium transition-colors",
                   reaction.testSpeedKmh === safeRounded
                     ? "border-safe bg-[#12261A] text-safe"
                     : "border-line bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink",
@@ -384,7 +384,7 @@ export function ReactionTestOverlay() {
                   type="button"
                   onClick={() => setReactionSpeed(sp)}
                   className={cn(
-                    "rounded-lg border px-2.5 py-1.5 font-mono tnum text-xs font-medium transition-colors",
+                    "rounded-sm border px-2.5 py-1.5 font-mono tnum text-xs font-medium transition-colors",
                     reaction.testSpeedKmh === sp
                       ? "border-accent bg-surface-3 text-accent"
                       : "border-line bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink",
@@ -396,7 +396,7 @@ export function ReactionTestOverlay() {
             </div>
           </div>
 
-          <div className="mt-3.5 grid grid-cols-3 gap-2 rounded-lg border border-line bg-surface-2 p-2.5 text-center text-[11px]">
+          <div className="mt-3.5 grid grid-cols-3 gap-2 rounded-sm border border-line bg-surface-2 p-2.5 text-center text-[11px]">
             <div>
               <div className="text-ink-2">Vehicle</div>
               <div className="mt-0.5 font-medium text-ink">{spec.shortLabel}</div>
@@ -416,7 +416,7 @@ export function ReactionTestOverlay() {
           <button
             type="button"
             onClick={() => startRun()}
-            className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-accent text-sm font-semibold text-canvas transition-colors hover:bg-accent-hover"
+            className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-sm bg-accent text-sm font-semibold text-canvas transition-colors hover:bg-accent-hover"
           >
             <Play size={15} />
             Start test at {reaction.testSpeedKmh} km/h
@@ -426,7 +426,7 @@ export function ReactionTestOverlay() {
 
       {/* WAITING (keep center windshield clear so user watches the road & fog!) */}
       {reaction.phase === "waiting" && (
-        <div className="pointer-events-auto mt-auto mb-4 flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 shadow-none">
+        <div className="pointer-events-auto mt-auto mb-4 flex items-center gap-3 rounded-md border border-line bg-surface px-4 py-3 shadow-none">
           <Timer size={16} className="text-ink-2" />
           <div className="text-xs">
             <div className="font-semibold text-ink">
@@ -437,14 +437,14 @@ export function ReactionTestOverlay() {
           <button
             type="button"
             onClick={triggerBrake}
-            className="ml-2 rounded-lg border border-line bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-3"
+            className="ml-2 rounded-sm border border-line bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-3"
           >
             Brake
           </button>
           <button
             type="button"
             onClick={closeReactionTest}
-            className="rounded-lg p-1 text-ink-2 hover:bg-surface-3 hover:text-ink"
+            className="rounded-sm p-1 text-ink-2 hover:bg-surface-3 hover:text-ink"
             aria-label="Cancel test"
           >
             <X size={14} />
@@ -458,7 +458,7 @@ export function ReactionTestOverlay() {
           <button
             type="button"
             onClick={triggerBrake}
-            className="alert-pulse flex items-center gap-3 rounded-xl border border-danger bg-[#2B1416] px-8 py-4 text-base font-bold text-blackspot shadow-none active:scale-95"
+            className="alert-pulse flex items-center gap-3 rounded-md border border-danger bg-[#2B1416] px-8 py-4 text-base font-bold text-blackspot shadow-none active:scale-95"
           >
             <Hand size={20} />
             BRAKE NOW — PRESS SPACE
@@ -471,7 +471,7 @@ export function ReactionTestOverlay() {
 
       {/* BRAKING DECELERATION */}
       {reaction.phase === "braking" && (
-        <div className="pointer-events-auto mt-auto mb-4 flex items-center gap-4 rounded-xl border border-line bg-surface px-5 py-3 shadow-none">
+        <div className="pointer-events-auto mt-auto mb-4 flex items-center gap-4 rounded-md border border-line bg-surface px-5 py-3 shadow-none">
           <div>
             <div className="text-[10px] text-ink-2">Reaction</div>
             <div className="font-mono tnum text-sm font-semibold text-accent">{reaction.reactionMs} ms</div>
@@ -493,7 +493,7 @@ export function ReactionTestOverlay() {
       {reaction.phase === "result" && reaction.result && (
         <div
           className={cn(
-            "pointer-events-auto w-full max-w-[420px] rounded-xl border bg-surface p-5 shadow-none",
+            "pointer-events-auto w-full max-w-[420px] rounded-md border bg-surface p-5 shadow-none",
             reaction.result.stoppedSafely ? "border-safe" : "border-danger",
           )}
         >
@@ -523,7 +523,7 @@ export function ReactionTestOverlay() {
             <button
               type="button"
               onClick={closeReactionTest}
-              className="rounded-lg p-1 text-ink-2 hover:bg-surface-3 hover:text-ink"
+              className="rounded-sm p-1 text-ink-2 hover:bg-surface-3 hover:text-ink"
               aria-label="Close result"
             >
               <X size={16} />
@@ -543,7 +543,7 @@ export function ReactionTestOverlay() {
             <MetricBox label="Available gap" value={`${reaction.result.availableDistM.toFixed(0)} m`} />
           </div>
 
-          <div className="mt-2.5 flex items-center justify-between rounded-lg border border-line bg-surface-2 px-3 py-2 text-[11px] text-ink-2">
+          <div className="mt-2.5 flex items-center justify-between rounded-sm border border-line bg-surface-2 px-3 py-2 text-[11px] text-ink-2">
             <span>
               Tested at <strong className="font-mono tnum text-ink">{reaction.result.speedKmh} km/h</strong> ·{" "}
               {spec.label}
@@ -555,7 +555,7 @@ export function ReactionTestOverlay() {
             <button
               type="button"
               onClick={() => startRun(Math.max(20, Math.round(reaction.result!.safeSpeedKmh)))}
-              className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-3 text-xs font-semibold text-canvas transition-colors hover:bg-accent-hover"
+              className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-sm bg-accent px-3 text-xs font-semibold text-canvas transition-colors hover:bg-accent-hover"
             >
               <ShieldCheck size={14} />
               Retry at safe speed (<span className="font-mono tnum">{Math.max(20, Math.round(reaction.result.safeSpeedKmh))} km/h</span>)
@@ -563,7 +563,7 @@ export function ReactionTestOverlay() {
             <button
               type="button"
               onClick={() => startRun(reaction.result!.speedKmh)}
-              className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface-2 px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-3"
+              className="flex h-10 items-center justify-center gap-1.5 rounded-sm border border-line bg-surface-2 px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-3"
               title="Run again at same speed"
             >
               <RotateCcw size={14} />
@@ -578,7 +578,7 @@ export function ReactionTestOverlay() {
 
 function MetricBox({ label, value, accent }: { label: string; value: string; accent?: string }) {
   return (
-    <div className="rounded-lg border border-line bg-surface-2 p-2.5 text-center">
+    <div className="rounded-sm border border-line bg-surface-2 p-2.5 text-center">
       <div className="text-[10px] text-ink-2">{label}</div>
       <div className="mt-1 font-mono tnum text-sm font-semibold" style={{ color: accent ?? "#EEEEEE" }}>
         {value}

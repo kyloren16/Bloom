@@ -138,10 +138,10 @@ export function TopBar() {
         <button
           type="button"
           onClick={() => setAppStage("landing")}
-          title="Return to 3D Fog Landing"
-          className="group flex items-center gap-2.5 rounded-xl px-2 py-1.5 transition-colors hover:bg-surface-2"
+          title="Return to landing"
+          className="group flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-surface-2"
         >
-          <div className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface-2 transition-colors group-hover:border-accent">
+          <div className="relative flex h-8 w-8 items-center justify-center rounded-sm border border-line bg-surface-2 transition-colors group-hover:border-accent">
             <Eye size={16} className="text-accent transition-opacity group-hover:opacity-0" />
             <ArrowLeft
               size={15}
@@ -160,7 +160,7 @@ export function TopBar() {
       </div>
 
       {/* Unified Google Maps Navigation Capsule (Clean, single container) */}
-      <div className="flex min-w-0 max-w-[620px] flex-1 items-center rounded-xl border border-line bg-surface-2 p-1 shadow-none transition-colors focus-within:border-line-strong">
+      <div className="flex min-w-0 max-w-[620px] flex-1 items-center rounded-md border border-line bg-surface-2 p-1 shadow-none transition-colors focus-within:border-line-strong">
         <div className="flex min-w-0 flex-1 items-center">
           <PlaceInput
             inputId="topbar-origin"
@@ -178,7 +178,7 @@ export function TopBar() {
           onClick={swapEndpoints}
           disabled={!origin && !destination}
           title="Swap origin and destination"
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
         >
           <ArrowLeftRight size={13} />
         </button>
@@ -199,7 +199,7 @@ export function TopBar() {
           type="button"
           onClick={() => void analyze()}
           disabled={loading || !origin || !destination}
-          className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-canvas transition-all hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
+          className="flex h-8 shrink-0 items-center gap-1.5 rounded-sm bg-accent px-3.5 text-xs font-semibold text-canvas transition-all hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
         >
           {loading ? <Loader2 size={13} className="animate-spin" /> : null}
           {loading ? "Analyzing…" : "Analyze"}
@@ -215,7 +215,7 @@ export function TopBar() {
             onClick={() => setCorridorsOpen((o) => !o)}
             aria-expanded={corridorsOpen}
             className={cn(
-              "flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-medium transition-colors",
+              "flex h-9 items-center gap-2 rounded-md border px-3 text-xs font-medium transition-colors",
               activePreset
                 ? "border-line-strong bg-surface-2 text-ink"
                 : "border-line bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink",
@@ -230,7 +230,7 @@ export function TopBar() {
           </button>
 
           {corridorsOpen && (
-            <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[270px] rounded-xl border border-line bg-surface p-1.5 shadow-none">
+            <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[270px] rounded-md border border-line bg-surface p-1.5 shadow-none">
               <div className="overline px-2.5 py-1.5">
                 Quick highway presets
               </div>
@@ -248,7 +248,7 @@ export function TopBar() {
                         void useDrishtiStore.getState().analyze();
                       }}
                       className={cn(
-                        "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors",
+                        "flex w-full items-center justify-between rounded-sm px-2.5 py-2 text-left text-xs transition-colors",
                         isSelected
                           ? "bg-surface-3 font-semibold text-accent"
                           : "text-ink hover:bg-surface-2",
@@ -279,7 +279,7 @@ export function TopBar() {
             aria-label="Keyboard shortcuts and live API status"
             title="Shortcuts & API status"
             className={cn(
-              "flex h-9 w-9 items-center justify-center rounded-xl border border-line text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink",
+              "flex h-9 w-9 items-center justify-center rounded-md border border-line text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink",
               helpOpen ? "bg-surface-3 text-ink" : "bg-surface-2",
             )}
           >
@@ -287,7 +287,7 @@ export function TopBar() {
           </button>
 
           {helpOpen && (
-            <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[350px] rounded-xl border border-line bg-surface p-4 shadow-none">
+            <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[350px] rounded-md border border-line bg-surface p-4 shadow-none">
               <div className="overline">
                 Keyboard shortcuts
               </div>
@@ -332,7 +332,7 @@ export function TopBar() {
                   })}
                 </ul>
                 {!hasGoogleKey && (
-                  <div className="mt-2.5 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[10px] text-ink-2">
+                  <div className="mt-2.5 rounded-sm border border-line bg-surface-2 px-2.5 py-1.5 text-[10px] text-ink-2">
                     Running live on OSRM router + OpenFreeMap vector tiles.
                   </div>
                 )}

@@ -154,8 +154,8 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
     <footer
       className={
         docked
-          ? "pointer-events-auto absolute inset-0 z-30 flex h-[84px] items-center gap-3 rounded-xl border border-line bg-surface px-3.5"
-          : "pointer-events-auto absolute bottom-4 right-4 z-30 flex h-[84px] items-center gap-3 rounded-xl border border-line bg-surface px-3.5"
+          ? "pointer-events-auto absolute inset-0 z-30 flex h-[84px] items-center gap-3 rounded-md border border-line bg-surface px-3.5"
+          : "pointer-events-auto absolute bottom-4 right-4 z-30 flex h-[84px] items-center gap-3 rounded-md border border-line bg-surface px-3.5"
       }
       style={docked ? undefined : { left: OPEN_LEFT }}
     >

@@ -90,10 +90,10 @@ export function PlaceInput({
         className={cn(
           "flex items-center gap-2 transition-colors",
           borderless
-            ? "h-9 rounded-lg bg-transparent px-2.5 focus-within:bg-surface-3/40"
+            ? "h-9 rounded-sm bg-transparent px-2.5 focus-within:bg-surface-3/40"
             : cn(
-                "rounded-lg border border-line bg-surface-2 px-3 focus-within:border-line-strong",
-                size === "md" ? "h-11" : "h-10",
+                "rounded-sm border border-line bg-surface-2 px-3 focus-within:border-line-strong",
+                size === "md" ? "h-12" : "h-10",
               ),
         )}
       >
@@ -110,7 +110,7 @@ export function PlaceInput({
           placeholder={placeholder}
           spellCheck={false}
           autoComplete="off"
-          className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-3"
+          className={cn("min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-3", size === "md" ? "text-lg" : "text-sm")}
         />
         {busy ? (
           <Loader2 size={14} className="shrink-0 animate-spin text-ink-2" />
@@ -135,7 +135,7 @@ export function PlaceInput({
       </div>
 
       {open && results.length > 0 && (
-        <ul className="hud-scroll absolute left-0 right-0 top-[calc(100%+4px)] z-50 max-h-60 overflow-auto rounded-lg border border-line bg-surface-2 py-1 shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+        <ul className="hud-scroll absolute left-0 right-0 top-[calc(100%+4px)] z-50 max-h-60 overflow-auto rounded-sm border border-line bg-surface-2 py-1 shadow-none">
           {results.map((r, i) => (
             <li key={`${r.lat}-${r.lng}-${i}`}>
               <button

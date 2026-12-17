@@ -42,7 +42,7 @@ export function TimeOfDayCard() {
   const smogPct = Math.round(model.smogFraction * 100);
 
   return (
-    <div className="pointer-events-auto rounded-xl border border-line bg-surface shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+    <div className="pointer-events-auto rounded-md border border-line bg-surface shadow-none">
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
@@ -97,7 +97,7 @@ export function FullscreenTelemetryStrip() {
   const isFullscreen = useDrishtiStore((s) => s.isFullscreen);
   if (!isFullscreen || !t) return null;
   return (
-    <div className="pointer-events-none absolute left-4 top-16 z-20 flex items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2 text-xs shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+    <div className="pointer-events-none absolute left-4 top-16 z-20 flex items-center gap-3 rounded-md border border-line bg-surface px-3 py-2 text-xs shadow-none">
       <span className="inline-flex items-center gap-1.5 text-ink-2">
         <Gauge size={13} className="text-accent" />
         <span className="font-mono tnum font-semibold text-ink">{Math.round(t.safeSpeed)}</span> km/h

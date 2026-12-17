@@ -2,7 +2,7 @@ import { useGSAP } from "@gsap/react";
 import { APIProvider } from "@vis.gl/react-google-maps";
 import gsap from "gsap";
 import { Maximize2, Minimize2 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { HeadlightMode, WorkspaceTab } from "@/types";
 import { TripBriefView } from "@/components/brief/TripBriefView";
 import { CockpitHUD } from "@/components/hud/CockpitHUD";
@@ -137,14 +137,14 @@ function StageRoot() {
         onClick={() => void toggle()}
         title={isFullscreen ? "Exit fullscreen (Esc / F)" : "Fullscreen simulation (F)"}
         aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-        className="absolute right-4 top-4 z-30 flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink-2 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-colors hover:bg-surface-3 hover:text-ink"
+        className="absolute right-4 top-4 z-30 flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink-2 shadow-none transition-colors hover:bg-surface-3 hover:text-ink"
       >
         {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
       </button>
 
       <ViewStage />
       <CockpitHUD />
-      <div className="absolute inset-x-4 bottom-0 z-30" style={{ height: 84 }}>
+      <div data-workspace-scrubber className="absolute inset-x-4 bottom-0 z-30" style={{ height: 84 }}>
         <RouteScrubber docked />
       </div>
     </div>
@@ -196,10 +196,17 @@ function WorkspaceShell() {
   useKeyboardShortcuts();
   useEffect(() => {
     if (!wrapRef.current) return;
-    gsap.fromTo(wrapRef.current, { opacity: 0 }, { opacity: 1, duration: 0.45, ease: "power2.out" });
+    const shell = wrapRef.current;
+    const sidebar = shell.querySelector("[data-workspace-sidebar]");
+    const scrubber = shell.querySelector("[data-workspace-scrubber]");
+    const entrance = gsap.timeline({ defaults: { ease: "power3.out" } });
+    entrance.fromTo(shell, { opacity: 0 }, { opacity: 1, duration: 0.45 }, 0);
+    if (sidebar) entrance.fromTo(sidebar, { x: -24, opacity: 0 }, { x: 0, opacity: 1, duration: 0.45 }, 0);
+    if (scrubber) entrance.fromTo(scrubber, { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45 }, 0);
+    return () => { entrance.kill(); };
   }, []);
   return (
-    <div ref={wrapRef} className="relative h-screen w-screen overflow-hidden bg-canvas font-sans text-ink select-none">
+    <div ref={wrapRef} className="architectural-grid absolute inset-0 h-screen w-screen overflow-hidden bg-canvas font-sans text-ink select-none">
       <StageRoot />
       <TopBar />
       <TelemetrySidebar />
@@ -209,7 +216,22 @@ function WorkspaceShell() {
 
 function StageRouter() {
   const appStage = useDrishtiStore((s) => s.appStage);
-  return appStage === "landing" ? <LandingView /> : <WorkspaceShell />;
+  const [holdLanding, setHoldLanding] = useState(appStage === "landing");
+  useEffect(() => {
+    if (appStage === "landing") {
+      setHoldLanding(true);
+      return;
+    }
+    if (!holdLanding) return;
+    const timeout = window.setTimeout(() => setHoldLanding(false), 470);
+    return () => window.clearTimeout(timeout);
+  }, [appStage, holdLanding]);
+  return (
+    <div className="relative h-screen w-screen overflow-hidden">
+      {appStage === "workspace" && <WorkspaceShell />}
+      {(appStage === "landing" || holdLanding) && <LandingView />}
+    </div>
+  );
 }
 
 export default function App() {
