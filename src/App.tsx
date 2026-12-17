@@ -2,9 +2,10 @@ import { useGSAP } from "@gsap/react";
 import { APIProvider } from "@vis.gl/react-google-maps";
 import gsap from "gsap";
 import { Maximize2, Minimize2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { HeadlightMode, WorkspaceTab } from "@/types";
 import { TripBriefView } from "@/components/brief/TripBriefView";
+import { CommandLoadingScene } from "@/components/command/CommandLoadingScene";
 import { CockpitHUD } from "@/components/hud/CockpitHUD";
 import { RouteScrubber } from "@/components/hud/RouteScrubber";
 import { TelemetrySidebar } from "@/components/hud/TelemetrySidebar";
@@ -17,6 +18,10 @@ import { CockpitScene } from "@/components/three/CockpitScene";
 import { GOOGLE_MAPS_API_KEY, hasGoogleKey } from "@/services/routing";
 import { selectIsLoading, useDrishtiStore } from "@/store/useDrishtiStore";
 import { OPEN_LEFT, TOPBAR_H } from "@/utils/layout";
+
+const CommandView = lazy(() =>
+  import("@/components/command/CommandView").then((m) => ({ default: m.CommandView })),
+);
 
 gsap.registerPlugin(useGSAP);
 
@@ -259,7 +264,29 @@ function WorkspaceShell() {
 
 function StageRouter() {
   const appStage = useDrishtiStore((s) => s.appStage);
+  const commandOverlayActive = useDrishtiStore((s) => s.commandOverlayActive);
+  const commandDashboardReady = useDrishtiStore((s) => s.commandDashboardReady);
+  const setCommandOverlayActive = useDrishtiStore((s) => s.setCommandOverlayActive);
   const [holdLanding, setHoldLanding] = useState(appStage === "landing");
+
+  useEffect(() => {
+    const onNav = () => {
+      const s = useDrishtiStore.getState();
+      const wantsCommand = window.location.hash === "#command";
+      if (wantsCommand && s.appStage !== "command") {
+        s.enterCommand({ syncHash: false });
+      } else if (!wantsCommand && s.appStage === "command") {
+        s.setAppStage(s.analysis ? "workspace" : "landing", { syncHash: false });
+      }
+    };
+    window.addEventListener("hashchange", onNav);
+    window.addEventListener("popstate", onNav);
+    return () => {
+      window.removeEventListener("hashchange", onNav);
+      window.removeEventListener("popstate", onNav);
+    };
+  }, []);
+
   useEffect(() => {
     if (appStage === "landing") {
       setHoldLanding(true);
@@ -269,10 +296,22 @@ function StageRouter() {
     const timeout = window.setTimeout(() => setHoldLanding(false), 470);
     return () => window.clearTimeout(timeout);
   }, [appStage, holdLanding]);
+
   return (
     <div className="relative h-screen w-screen overflow-hidden">
       {appStage === "workspace" && <WorkspaceShell />}
+      {appStage === "command" && (
+        <Suspense fallback={<div className="h-screen w-screen bg-[#0C0C0D]" />}>
+          <CommandView />
+        </Suspense>
+      )}
       {(appStage === "landing" || holdLanding) && <LandingView />}
+      {commandOverlayActive && (
+        <CommandLoadingScene
+          dashboardReady={commandDashboardReady}
+          onFinish={() => setCommandOverlayActive(false)}
+        />
+      )}
     </div>
   );
 }

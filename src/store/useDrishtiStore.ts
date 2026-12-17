@@ -5,6 +5,7 @@ import type {
   ApiName,
   ApiStatus,
   AppStage,
+  Blackspot,
   HazardMode,
   HeadlightMode,
   LandingAnchorTelemetry,
@@ -13,6 +14,7 @@ import type {
   PipelineStage,
   ReactionResult,
   ReactionTestState,
+  RoadMeta,
   RouteAnalysis,
   VehicleClass,
   WorkspaceTab,
@@ -21,6 +23,7 @@ import { YAMUNA_ANCHOR } from "@/services/geocode";
 import { fetchLandingAnchor } from "@/services/openMeteo";
 import { fetchBackendAnchor } from "@/services/backendAtmosphere";
 import { effectiveVisibilityFor } from "@/utils/atmosphere";
+import { computePhysics } from "@/utils/physics";
 import { runPipeline } from "@/services/pipeline";
 import { buildRouteSnapshot } from "@/utils/forecastOptimizer";
 
@@ -50,10 +53,44 @@ const initialLandingAnchor = (): LandingAnchorTelemetry => ({
   observedAt: null,
 });
 
+export interface CommandCockpitInput {
+  lat: number;
+  lng: number;
+  nh: string;
+  name: string;
+  visibilityM: number;
+  pm2_5: number;
+  pm10: number;
+  humidity: number;
+  temperature: number;
+  precipitation: number;
+  road: RoadMeta;
+  nearestBlackspot: (Blackspot & { distanceKm: number }) | null;
+}
+
+function initialStageFromHash(): AppStage {
+  if (typeof window !== "undefined" && window.location.hash === "#command") {
+    return "command";
+  }
+  return "landing";
+}
+
+function syncCommandHash(stage: AppStage) {
+  if (typeof window === "undefined") return;
+  const isCommandHash = window.location.hash === "#command";
+  if (stage === "command" && !isCommandHash) {
+    window.history.pushState(null, "", "#command");
+  } else if (stage !== "command" && isCommandHash) {
+    window.history.pushState(null, "", window.location.pathname + window.location.search);
+  }
+}
+
 interface DrishtiState {
   // Multi-stage navigation
   appStage: AppStage;
   activeTab: WorkspaceTab;
+  commandOverlayActive: boolean;
+  commandDashboardReady: boolean;
 
   // Landing live calibration (Yamuna Expy anchor 28.4595, 77.5020)
   landingAnchor: LandingAnchorTelemetry;
@@ -98,7 +135,11 @@ interface DrishtiState {
   setFullscreen: (v: boolean) => void;
   setCockpitHudVisible: (v: boolean) => void;
   toggleCockpitHud: () => void;
-  setAppStage: (stage: AppStage) => void;
+  setAppStage: (stage: AppStage, options?: { syncHash?: boolean }) => void;
+  enterCommand: (options?: { syncHash?: boolean }) => void;
+  setCommandOverlayActive: (active: boolean) => void;
+  setCommandDashboardReady: (ready: boolean) => void;
+  inspectCommandSegmentInCockpit: (input: CommandCockpitInput) => void;
   setActiveTab: (tab: WorkspaceTab) => void;
   loadLandingAnchor: () => Promise<void>;
 
@@ -149,8 +190,10 @@ const idleHealth = (): Record<ApiName, ApiHealth> => ({
 
 export const useDrishtiStore = create<DrishtiState>()(
   subscribeWithSelector((set, get) => ({
-    appStage: "landing",
+    appStage: initialStageFromHash(),
     activeTab: "map",
+    commandOverlayActive: initialStageFromHash() === "command",
+    commandDashboardReady: false,
     landingAnchor: initialLandingAnchor(),
 
     origin: null,
@@ -184,12 +227,158 @@ export const useDrishtiStore = create<DrishtiState>()(
     setCockpitHudVisible: (cockpitHudVisible) => set({ cockpitHudVisible }),
     toggleCockpitHud: () => set((s) => ({ cockpitHudVisible: !s.cockpitHudVisible })),
 
-    setAppStage: (appStage) => {
+    setAppStage: (appStage, options) => {
+      if (options?.syncHash !== false) syncCommandHash(appStage);
       if (appStage === "landing") {
-        set({ appStage, playing: false, reactionTestState: initialReactionState() });
+        set({ appStage, playing: false, commandOverlayActive: false, reactionTestState: initialReactionState() });
       } else {
-        set({ appStage });
+        set({ appStage, ...(appStage !== "command" ? { commandOverlayActive: false } : {}) });
       }
+    },
+
+    enterCommand: (options) => {
+      if (options?.syncHash !== false) syncCommandHash("command");
+      set({
+        appStage: "command",
+        playing: false,
+        commandOverlayActive: true,
+        commandDashboardReady: false,
+        reactionTestState: initialReactionState(),
+      });
+    },
+
+    setCommandOverlayActive: (commandOverlayActive) => set({ commandOverlayActive }),
+    setCommandDashboardReady: (commandDashboardReady) => set({ commandDashboardReady }),
+
+    inspectCommandSegmentInCockpit: (input) => {
+      syncCommandHash("workspace");
+      const now = Date.now();
+      const hourlyTimestamps = Array.from({ length: 25 }, (_, h) => now + h * 3600_000);
+      const baseWeather = {
+        visibility: Math.max(40, input.visibilityM),
+        rawModelVisibilityM: Math.max(40, input.visibilityM),
+        humidity: input.humidity,
+        precipitation: input.precipitation,
+        temperature: input.temperature,
+        weatherCode: input.visibilityM < 500 ? 45 : 0,
+        observedAt: new Date(now).toISOString(),
+      };
+      const baseAir = {
+        pm2_5: input.pm2_5,
+        pm10: input.pm10,
+        usAqi: Math.min(500, Math.round(input.pm2_5 * 2.1)),
+      };
+      const bsHit = input.nearestBlackspot
+        ? {
+            spot: {
+              id: input.nearestBlackspot.id,
+              name: input.nearestBlackspot.name,
+              nh: input.nearestBlackspot.nh,
+              state: input.nearestBlackspot.state,
+              lat: input.nearestBlackspot.lat,
+              lng: input.nearestBlackspot.lng,
+              fatalities: input.nearestBlackspot.fatalities,
+              note: input.nearestBlackspot.note,
+            },
+            distanceKm: input.nearestBlackspot.distanceKm,
+          }
+        : null;
+      const physics = computePhysics(input.road, baseWeather, baseAir, bsHit, get().vehicleClass);
+
+      const coords: LatLng[] = [
+        { lat: input.lat - 0.032, lng: input.lng - 0.014 },
+        { lat: input.lat - 0.016, lng: input.lng - 0.007 },
+        { lat: input.lat, lng: input.lng },
+        { lat: input.lat + 0.016, lng: input.lng + 0.007 },
+        { lat: input.lat + 0.032, lng: input.lng + 0.014 },
+      ];
+      const stepKm = 2.0;
+      const distanceKm = (coords.length - 1) * stepKm;
+      const cumulativeKm = coords.map((_, i) => i * stepKm);
+
+      const waypoints = coords.map((c, index) => ({
+        index,
+        lat: c.lat,
+        lng: c.lng,
+        distanceKm: index * stepKm,
+        heading: 22,
+        weather: baseWeather,
+        air: baseAir,
+        weatherHourly: hourlyTimestamps.map((ts) => ({
+          ...baseWeather,
+          observedAt: new Date(ts).toISOString(),
+        })),
+        airHourly: hourlyTimestamps.map(() => ({ ...baseAir })),
+        road: input.road,
+        blackspot: bsHit,
+        physics,
+      }));
+
+      const originPlace: Place = {
+        lat: coords[0].lat,
+        lng: coords[0].lng,
+        label: `${input.nh} (${input.lat.toFixed(2)}°N, ${input.lng.toFixed(2)}°E)`,
+        sublabel: input.name,
+      };
+      const destPlace: Place = {
+        lat: coords[coords.length - 1].lat,
+        lng: coords[coords.length - 1].lng,
+        label: `${input.nh} Sector Check`,
+        sublabel: "NHAI Command Inspection",
+      };
+
+      const analysis: RouteAnalysis = {
+        id: Date.now(),
+        originLabel: originPlace.label,
+        destinationLabel: destPlace.label,
+        polyline: coords,
+        distanceKm,
+        baselineDurationSec: Math.round((distanceKm / Math.max(30, input.road.maxspeed)) * 3600),
+        provider: "osrm",
+        stepHints: [
+          {
+            startKm: 0,
+            endKm: distanceKm,
+            name: input.name,
+            ref: input.nh,
+            speedKmh: input.road.maxspeed,
+            isMotorway: input.road.highwayType === "motorway",
+            isToll: false,
+          },
+        ],
+        cumulativeKm,
+        waypoints,
+        hourlyTimestamps,
+        safeDurationSec: Math.round((distanceKm / Math.max(15, physics.safeSpeed)) * 3600),
+        worstIndex: 2,
+        meanDanger: Math.round(physics.dangerScore),
+        analyzedAt: new Date(now).toISOString(),
+      };
+
+      set({
+        origin: originPlace,
+        destination: destPlace,
+        via: undefined,
+        analysis,
+        stage: "done",
+        stageMessage: `Inspecting ${input.nh}`,
+        error: null,
+        progress: 0.5,
+        playing: false,
+        unsafeSim: false,
+        departureHourOffset: 0,
+        demoFogOverride: false,
+        activeTab: "cockpit",
+        appStage: "workspace",
+        commandOverlayActive: false,
+        reactionTestState: initialReactionState(),
+        health: {
+          routing: { status: "ok", detail: "NHAI Command segment" },
+          weather: { status: "ok", detail: "NHAI telemetry grid" },
+          air: { status: "ok", detail: "PM2.5 corridor fusion" },
+          osm: { status: input.road.source === "osm" ? "ok" : "fallback", detail: `${input.road.lanes * 2} lanes · ${input.road.surface}` },
+        },
+      });
     },
 
     setActiveTab: (activeTab) => {

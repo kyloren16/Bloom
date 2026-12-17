@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   ArrowLeftRight,
+  ArrowUpRight,
   Check,
   ChevronDown,
   HelpCircle,
@@ -64,6 +65,7 @@ export function TopBar() {
     swapEndpoints,
     analyze,
     setAppStage,
+    enterCommand,
     health,
     stage,
   } = useDrishtiStore(
@@ -76,6 +78,7 @@ export function TopBar() {
       swapEndpoints: s.swapEndpoints,
       analyze: s.analyze,
       setAppStage: s.setAppStage,
+      enterCommand: s.enterCommand,
       health: s.health,
       stage: s.stage,
     })),
@@ -206,8 +209,18 @@ export function TopBar() {
         </button>
       </div>
 
-      {/* Right Controls: Single Corridors Menu + Help */}
+      {/* Right Controls: NHAI Command + Corridors Menu + Help */}
       <div className="flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          onClick={() => enterCommand()}
+          title="Jump to All-India NHAI Highway Command"
+          className="flex h-9 items-center gap-1.5 rounded-sm border border-line bg-surface-2 px-3 text-xs font-medium text-ink-2 transition-colors hover:border-line-strong hover:bg-surface-3 hover:text-ink"
+        >
+          <span>NHAI Command</span>
+          <ArrowUpRight size={13} aria-hidden="true" />
+        </button>
+
         {/* Corridors Dropdown (Replaces 4 cluttering buttons with 1 elegant selector) */}
         <div ref={corridorsRef} className="relative">
           <button

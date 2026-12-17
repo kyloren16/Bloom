@@ -21,6 +21,7 @@ export function LandingView() {
     setRoute,
     analyze,
     setAppStage,
+    enterCommand,
     setActiveTab,
     loadLandingAnchor,
   } = useDrishtiStore(
@@ -34,6 +35,7 @@ export function LandingView() {
       setRoute: s.setRoute,
       analyze: s.analyze,
       setAppStage: s.setAppStage,
+      enterCommand: s.enterCommand,
       setActiveTab: s.setActiveTab,
       loadLandingAnchor: s.loadLandingAnchor,
     })),
@@ -176,15 +178,26 @@ export function LandingView() {
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={departing}
-            onClick={() => launchWithTransition(false)}
-            className="pointer-events-auto flex h-9 shrink-0 items-center gap-2 rounded-sm border border-[#5D5344] bg-[#141210] px-3.5 text-xs font-medium text-[#F3EDE0] transition-colors hover:border-[#9E8F76] hover:bg-[#1F1C18] disabled:cursor-not-allowed disabled:opacity-50"
-            title={analysis ? "Open active route map" : "Open route map"}
-          >
-            Open map <ArrowUpRight size={14} aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              disabled={departing}
+              onClick={() => enterCommand()}
+              className="pointer-events-auto flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-[#2E2E32] bg-[#141416] px-3.5 py-1.5 text-xs font-medium text-[#EDEDED] transition-colors hover:bg-[#1E1E22] disabled:cursor-not-allowed disabled:opacity-50"
+              title="Open All-India NHAI Highway Command Dashboard"
+            >
+              NHAI Command <ArrowUpRight size={13} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              disabled={departing}
+              onClick={() => launchWithTransition(false)}
+              className="pointer-events-auto flex h-9 shrink-0 items-center gap-2 rounded-sm border border-[#5D5344] bg-[#141210] px-3.5 text-xs font-medium text-[#F3EDE0] transition-colors hover:border-[#9E8F76] hover:bg-[#1F1C18] disabled:cursor-not-allowed disabled:opacity-50"
+              title={analysis ? "Open active route map" : "Open route map"}
+            >
+              Open map <ArrowUpRight size={14} aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </header>
 

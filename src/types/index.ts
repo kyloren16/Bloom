@@ -193,7 +193,7 @@ export type ApiStatus = "idle" | "loading" | "ok" | "error" | "fallback";
 
 /* -------- Multi-stage navigation & 3D driving lab types -------- */
 
-export type AppStage = "landing" | "workspace";
+export type AppStage = "landing" | "workspace" | "command";
 export type WorkspaceTab = "map" | "cockpit" | "brief";
 export type HeadlightMode = "off" | "high" | "low" | "fog";
 export type VehicleClass = "hatchback" | "suv" | "two_wheeler" | "heavy_truck";
