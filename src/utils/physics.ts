@@ -166,17 +166,21 @@ export function impactSpeedKmh(
   return Math.sqrt(v2) * 3.6;
 }
 
-/** 0 at ≥ 5 km visibility → 1 at ≤ 50 m, log-scaled (human perception of fog is logarithmic). */
+/** 0 at ≥ 8 km visibility → 1 at ≤ 40 m, log-scaled (human perception of fog is logarithmic). */
 export function visibilityRisk(visibilityM: number): number {
-  const v = Math.min(5000, Math.max(50, visibilityM));
-  return clamp01(1 - Math.log(v / 50) / Math.log(5000 / 50));
+  const v = Math.min(8000, Math.max(40, visibilityM));
+  return clamp01(1 - Math.log(v / 40) / Math.log(8000 / 40));
 }
 
-/** PM2.5 risk: 0 at ≤ 30 µg/m³ → 1 at ≥ 400 µg/m³ (hazardous+). */
+/** CPCB/AQI-aligned PM risk: steep escalation across Moderate (60), Poor (120), Severe (250+). */
 export function pmRisk(pm25: number, pm10: number): number {
-  const r25 = clamp01((pm25 - 30) / 370);
-  const r10 = clamp01((pm10 - 60) / 540);
-  return Math.max(r25, r10 * 0.8);
+  let r25 = 0;
+  if (pm25 > 250) r25 = 0.88 + 0.12 * clamp01((pm25 - 250) / 150);
+  else if (pm25 > 120) r25 = 0.58 + 0.30 * ((pm25 - 120) / 130);
+  else if (pm25 > 60) r25 = 0.28 + 0.30 * ((pm25 - 60) / 60);
+  else if (pm25 > 20) r25 = 0.28 * ((pm25 - 20) / 40);
+  const r10 = clamp01((pm10 - 50) / 400);
+  return Math.max(r25, r10 * 0.85);
 }
 
 export function geometryRisk(road: RoadMeta): number {
@@ -246,7 +250,7 @@ export function computePhysics(
   const visRisk = visibilityRisk(effectiveVis);
   const particulateRisk = pmRisk(air.pm2_5, air.pm10);
   const atmosphere = clamp01(
-    Math.max(visRisk, particulateRisk * 0.85) * 0.75 + (visRisk + particulateRisk) * 0.125,
+    Math.max(visRisk, particulateRisk * 0.90) * 0.78 + (visRisk + particulateRisk) * 0.14,
   );
   const breakdown: DangerBreakdown = {
     atmosphere,
@@ -266,12 +270,21 @@ export function computePhysics(
   const safeSpeed = Math.max(10, visSafe * (1 - 0.12 * breakdown.blackspot));
   const safeHeadway = safeHeadwayM(safeSpeed);
 
+  const weightedBase =
+    0.45 * breakdown.atmosphere +
+    0.22 * breakdown.geometry +
+    0.18 * breakdown.surface +
+    0.15 * breakdown.blackspot;
+  const atmoPeak = breakdown.atmosphere * 0.92;
+  const infraPeak = Math.max(
+    breakdown.geometry * 0.42,
+    breakdown.surface * 0.58,
+    breakdown.blackspot * 0.72,
+  );
+  const overdriveRisk = clamp01((posted - safeSpeed) / Math.max(20, posted)) * 0.82;
+
   const dangerScore = Math.round(
-    100 *
-      (0.4 * breakdown.atmosphere +
-        0.25 * breakdown.geometry +
-        0.2 * breakdown.surface +
-        0.15 * breakdown.blackspot),
+    100 * clamp01(Math.max(weightedBase, atmoPeak, infraPeak, 0.58 * weightedBase + 0.48 * overdriveRisk)),
   );
 
   return {

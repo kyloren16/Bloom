@@ -226,9 +226,9 @@ export function LandingEditorial({
                 </p>
                 <div className="mt-3 space-y-2 text-[11px]">
                   {[
-                    { label: "Visibility & PM2.5 haze", pct: 40, color: "#E6A259" },
-                    { label: "Lane width & median divider", pct: 25, color: "#D8C9A9" },
-                    { label: "Surface & smoothness", pct: 20, color: "#9E9EA6" },
+                    { label: "Visibility & PM2.5 haze", pct: 45, color: "#E6A259" },
+                    { label: "Lane width & median divider", pct: 22, color: "#D8C9A9" },
+                    { label: "Surface & smoothness", pct: 18, color: "#9E9EA6" },
                     { label: "MoRTH blackspot proximity", pct: 15, color: "#E5484D" },
                   ].map((row) => (
                     <div key={row.label}>

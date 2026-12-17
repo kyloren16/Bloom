@@ -134,10 +134,8 @@ export function CommandView() {
       dataRef.current = hydrated.geojson;
       setGridData(hydrated);
       const map = mapRef.current;
-      if (map && map.isStyleLoaded()) {
-        const src = map.getSource("command-nh") as GeoJSONSource | undefined;
-        src?.setData(hydrated.geojson);
-      }
+      const src = map?.getSource("command-nh") as GeoJSONSource | undefined;
+      src?.setData(hydrated.geojson);
     } finally {
       if (!signal?.aborted) setRefreshing(false);
     }
@@ -149,6 +147,14 @@ export function CommandView() {
     void loadGrid(ctrl.signal);
     return () => ctrl.abort();
   }, [loadGrid]);
+
+  // Keep MapLibre NH GeoJSON source hydrated as soon as BOTH map load and grid data complete
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !gridData) return;
+    const src = map.getSource("command-nh") as GeoJSONSource | undefined;
+    src?.setData(gridData.geojson);
+  }, [mapReady, gridData]);
 
   // Signal loader ready once MapLibre canvas + initial grid telemetry have both resolved
   useEffect(() => {
@@ -171,19 +177,17 @@ export function CommandView() {
     });
 
     const map = mapRef.current;
-    if (map && map.isStyleLoaded()) {
-      const ptSrc = map.getSource("command-selected-pt") as GeoJSONSource | undefined;
-      ptSrc?.setData({
-        type: "FeatureCollection",
-        features: [
-          {
-            type: "Feature",
-            properties: {},
-            geometry: { type: "Point", coordinates: [lng, lat] },
-          },
-        ],
-      });
-    }
+    const ptSrc = map?.getSource("command-selected-pt") as GeoJSONSource | undefined;
+    ptSrc?.setData({
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          properties: {},
+          geometry: { type: "Point", coordinates: [lng, lat] },
+        },
+      ],
+    });
 
     void fetchNhPointDetails(lat, lng, seg.nh, seg, ctrl.signal)
       .then((details) => {

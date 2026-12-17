@@ -10,7 +10,7 @@ import { analyzeRoads } from './roads.js';
 import { fetchAtmosphereBatch } from '../services/openMeteo.js';
 import { groundStations, metarReports, nearestStation, nearestMetar, aqiToPm25 } from '../services/groundSensors.js';
 import { fuseVisibility } from '../services/visibilityPhysics.js';
-import { findBlackspots, nearbySpots, osStatus } from '../services/opensearch.js';
+import { findBlackspots, localBlackspots, nearbySpots, osStatus } from '../services/opensearch.js';
 import { publish } from '../services/kafka.js';
 
 export const router = Router();
@@ -23,6 +23,51 @@ async function loadCorridors() {
   const raw = JSON.parse(await readFile(nhDataPath, 'utf8'));
   nhCache = raw.corridors || [];
   return nhCache;
+}
+
+function safeSpeedEstimate(visibilityM, maxspeed, precipitation, humidity) {
+  const mu = precipitation > 0 || humidity >= 92 || visibilityM < 1000 ? 0.45 : 0.7;
+  const cruiseMu = mu * 0.75;
+  const g = 9.81;
+  const tr = 1.8;
+  const dSight = Math.max(8, visibilityM * 0.35 - 10);
+  const a = cruiseMu * g * tr;
+  const vMs = -a + Math.sqrt(a * a + 2 * cruiseMu * g * dSight);
+  return Math.round(Math.max(15, Math.min(maxspeed || 90, 3.6 * vMs)));
+}
+
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+function calcDangerScore(segment, visibilityM, pm25, pm10, precipitation, humidity, nearestBsDistKm) {
+  const mu = precipitation > 0 || humidity >= 92 || visibilityM < 1000 ? 0.45 : 0.7;
+  const v = Math.min(8000, Math.max(40, visibilityM));
+  const visRisk = clamp01(1 - Math.log(v / 40) / Math.log(8000 / 40));
+
+  let r25 = 0;
+  if (pm25 > 250) r25 = 0.88 + 0.12 * clamp01((pm25 - 250) / 150);
+  else if (pm25 > 120) r25 = 0.58 + 0.30 * ((pm25 - 120) / 130);
+  else if (pm25 > 60) r25 = 0.28 + 0.30 * ((pm25 - 60) / 60);
+  else if (pm25 > 20) r25 = 0.28 * ((pm25 - 20) / 40);
+  const r10 = clamp01((pm10 - 50) / 400);
+  const particulateRisk = Math.max(r25, r10 * 0.85);
+
+  const atmosphere = clamp01(Math.max(visRisk, particulateRisk * 0.90) * 0.78 + (visRisk + particulateRisk) * 0.14);
+  const widthRisk = clamp01((11 - (segment.width || 7.5)) / 6);
+  const geometry = clamp01(widthRisk * 0.6 + (segment.divided ? 0 : 0.45) + (segment.lanes <= 1 ? 0.35 : segment.lanes === 2 ? 0.15 : 0));
+  const surface = segment.smoothness === 'intermediate' ? 0.25 : segment.surface === 'concrete' ? 0.15 : 0.05;
+  const blackspot = nearestBsDistKm == null ? 0 : nearestBsDistKm <= 1 ? 1 : clamp01(1 - (nearestBsDistKm - 1) / 7);
+
+  const safeSpeedKmh = safeSpeedEstimate(visibilityM, segment.maxspeed, precipitation, humidity);
+  const posted = segment.maxspeed || 90;
+  const weightedBase = 0.45 * atmosphere + 0.22 * geometry + 0.18 * surface + 0.15 * blackspot;
+  const atmoPeak = atmosphere * 0.92;
+  const infraPeak = Math.max(geometry * 0.42, surface * 0.58, blackspot * 0.72);
+  const overdriveRisk = clamp01((posted - safeSpeedKmh) / Math.max(20, posted)) * 0.82;
+
+  const dangerScore = Math.round(
+    100 * clamp01(Math.max(weightedBase, atmoPeak, infraPeak, 0.58 * weightedBase + 0.48 * overdriveRisk)),
+  );
+  return { dangerScore, safeSpeedKmh, mu };
 }
 
 function buildSegmentsFromCorridors(corridors) {
@@ -42,27 +87,19 @@ function buildSegmentsFromCorridors(corridors) {
         h3Res4: latLngToCell(lat, lng, 4),
         maxspeed: c.maxspeed,
         lanes: c.lanes,
+        width: c.width || 7.5,
         divided: c.divided,
+        surface: c.surface || 'asphalt',
+        smoothness: c.smoothness || 'good',
       });
     }
   }
   return segments;
 }
 
-function safeSpeedEstimate(visibilityM, maxspeed, precipitation, humidity) {
-  const mu = precipitation > 0 || humidity >= 92 || visibilityM < 1000 ? 0.45 : 0.7;
-  const cruiseMu = mu * 0.75;
-  const g = 9.81;
-  const tr = 1.8;
-  const dSight = Math.max(8, visibilityM * 0.35 - 10);
-  const a = cruiseMu * g * tr;
-  const vMs = -a + Math.sqrt(a * a + 2 * cruiseMu * g * dSight);
-  return Math.round(Math.max(15, Math.min(maxspeed || 90, 3.6 * vMs)));
-}
-
 /** GET /api/command/nh-grid -> All-India NH H3 Resolution-4 telemetry grid */
 router.get('/nh-grid', async (_req, res) => {
-  const cacheKey = 'cmd:nh-grid:v1';
+  const cacheKey = 'cmd:nh-grid:v3';
   const cached = await get(cacheKey);
   if (cached) {
     const cs = cacheStats();
@@ -85,9 +122,11 @@ router.get('/nh-grid', async (_req, res) => {
   const cellMap = new Map();
   for (const seg of segments) {
     if (!cellMap.has(seg.h3Res4)) {
-      cellMap.set(seg.h3Res4, { h3Res4: seg.h3Res4, lat: seg.lat, lng: seg.lng, nh: seg.nh, name: seg.name, maxspeed: seg.maxspeed });
+      cellMap.set(seg.h3Res4, seg);
     }
   }
+
+  const allBlackspots = await localBlackspots().catch(() => []);
 
   // Sub-sample spatial grid (every ~130 km) for rapid Open-Meteo batch, then assign each Res-4 cell its nearest reading
   const cellList = [...cellMap.values()];
@@ -139,7 +178,7 @@ router.get('/nh-grid', async (_req, res) => {
       ? { pm2_5: station ? aqiToPm25(station.aqi) : slot.pm2_5, pm10: slot.pm10, usAqi: station ? station.aqi : slot.usAqi }
       : { pm2_5: 48, pm10: 82, usAqi: 130 };
     const weatherSlot = slot || {
-      rawModelVisibilityM: 4200,
+      visibility: 4200,
       humidity: 58,
       precipitation: 0,
       temperature: 22,
@@ -147,10 +186,20 @@ router.get('/nh-grid', async (_req, res) => {
     };
 
     const fused = fuseVisibility(weatherSlot, air, metar);
-    const visRisk = 1 - Math.log(Math.min(5000, Math.max(50, fused.effectiveVisibilityM)) / 50) / Math.log(5000 / 50);
-    const pmRisk = Math.min(1, Math.max(0, (fused.pm2_5 - 30) / 370));
-    const dangerScore = Math.min(100, Math.max(4, Math.round(Math.max(visRisk, pmRisk * 0.82) * 85)));
-    const safeSpeedKmh = safeSpeedEstimate(fused.effectiveVisibilityM, c.maxspeed, fused.precipitation, fused.humidity);
+    let nearestBsDistKm = null;
+    for (const bs of allBlackspots) {
+      const d = distanceKm(c, bs);
+      if (d <= 10 && (nearestBsDistKm === null || d < nearestBsDistKm)) nearestBsDistKm = d;
+    }
+    const { dangerScore, safeSpeedKmh, mu } = calcDangerScore(
+      c,
+      fused.effectiveVisibilityM,
+      fused.pm2_5,
+      fused.pm10,
+      fused.precipitation,
+      fused.humidity,
+      nearestBsDistKm,
+    );
 
     cells[c.h3Res4] = {
       h3Res4: c.h3Res4,
@@ -164,7 +213,7 @@ router.get('/nh-grid', async (_req, res) => {
       precipitation: fused.precipitation,
       dangerScore,
       safeSpeedKmh,
-      mu: fused.precipitation > 0 || fused.humidity >= 92 || fused.effectiveVisibilityM < 1000 ? 0.45 : 0.7,
+      mu,
       airSource: station ? 'cpcb_ground' : slot ? 'cams_model' : 'baseline',
     };
 
