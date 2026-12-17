@@ -771,8 +771,8 @@ function WireframeCity({
     // Stage 0 (City): azimuth -0.35, polar 0.72, dist 19.0
     // Stage 1 (Car Showcase): azimuth 0.22, polar 1.44 (near side-elevation 3/4), dist 9.6
     // Stage 2 (Minimized Car + Fog): azimuth 0.05, polar 1.50 (crisp schematic + 3D depth), dist 11.4
-    const s01 = THREE.MathUtils.smoothstep(sp, 0.1, 0.9);
-    const s12 = THREE.MathUtils.smoothstep(sp, 1.15, 1.9);
+    const s01 = THREE.MathUtils.smoothstep(sp, 0.48, 0.95);
+    const s12 = THREE.MathUtils.smoothstep(sp, 1.25, 1.92);
     const baseAz = searching
       ? -0.45
       : THREE.MathUtils.lerp(THREE.MathUtils.lerp(-0.35, 0.2, s01), 0.04, s12);
@@ -798,8 +798,8 @@ function WireframeCity({
     );
     state.camera.lookAt(0, lookY, 0);
 
-    // Fade & scale down the city wireframe cleanly as we morph into the car in Stage 1
-    const cityFade = 1 - THREE.MathUtils.smoothstep(sp, 0.08, 0.65);
+    // Fade & scale down the city wireframe cleanly before the car enters
+    const cityFade = 1 - THREE.MathUtils.smoothstep(sp, 0.2, 0.6);
     if (groupRef.current) {
       groupRef.current.visible = cityFade > 0.01;
       groupRef.current.scale.setScalar((1 + motion.dive * 0.12) * THREE.MathUtils.lerp(0.72, 1, cityFade));
@@ -985,7 +985,7 @@ export function LandingFogCanvas({ motionRef, searching = false, showOrbitContro
         </div>
       )}
       {!searching && showOrbitControls && (
-        <div className="pointer-events-auto absolute bottom-5 right-6 z-20 flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] text-ink-2">
+        <div className="pointer-events-auto absolute top-20 right-6 z-20 flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] text-ink-2">
           <span className="px-1">Drag 3D model to orbit</span>
           <button
             type="button"

@@ -34,9 +34,14 @@ const LINE_FRAG = /* glsl */ `
 
 const BEAM_VERT = /* glsl */ `
   varying vec2 vUv;
+  varying vec3 vNormalV;
+  varying vec3 vViewDir;
   void main() {
     vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vNormalV = normalize(normalMatrix * normal);
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vViewDir = normalize(-mvPos.xyz);
+    gl_Position = projectionMatrix * mvPos;
   }
 `;
 
@@ -45,13 +50,15 @@ const BEAM_FRAG = /* glsl */ `
   uniform float uOpacity;
   uniform float uBackscatter;
   varying vec2 vUv;
+  varying vec3 vNormalV;
+  varying vec3 vViewDir;
   void main() {
     // vUv.y runs 0 (tip near headlamp) to 1 (far end of cone)
-    float along = smoothstep(0.0, 0.08, vUv.y) * (1.0 - smoothstep(0.35, 1.0, vUv.y));
-    float radial = sin(vUv.x * 3.14159265);
-    float veil = uBackscatter * exp(-vUv.y * 4.5) * 0.65;
-    float alpha = (along * pow(max(0.0, radial), 1.4) + veil) * uOpacity;
-    gl_FragColor = vec4(uColor, clamp(alpha, 0.0, 0.55));
+    float along = smoothstep(0.0, 0.05, vUv.y) * pow(max(0.0, 1.0 - vUv.y), 2.1);
+    float fresnel = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), 1.7);
+    float veil = uBackscatter * exp(-vUv.y * 5.0) * 0.55;
+    float alpha = (along * fresnel + veil * fresnel) * uOpacity;
+    gl_FragColor = vec4(uColor, clamp(alpha, 0.0, 0.42));
   }
 `;
 
@@ -587,8 +594,8 @@ export function WireframeBlueprintCar({ motionRef }: CarProps) {
 
     const stageProgress = motionRef.current.scrollProgress ?? 0;
     const headlightMode = motionRef.current.fogHeadlightMode ?? "low";
-    const visibleWeight = THREE.MathUtils.smoothstep(stageProgress, 0.16, 0.72);
-    const minimize = THREE.MathUtils.smoothstep(stageProgress, 1.15, 1.88);
+    const visibleWeight = THREE.MathUtils.smoothstep(stageProgress, 0.58, 0.94);
+    const minimize = THREE.MathUtils.smoothstep(stageProgress, 1.25, 1.9);
     const revealTarget = visibleWeight > 0.05 ? 4.2 : 0;
 
     smoothState.current.opacity += (visibleWeight - smoothState.current.opacity) * blend;

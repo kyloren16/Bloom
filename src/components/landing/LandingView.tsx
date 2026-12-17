@@ -44,6 +44,7 @@ export function LandingView() {
   const rootRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLElement>(null);
   const section1Ref = useRef<HTMLElement>(null);
+  const section1CardsRef = useRef<HTMLDivElement>(null);
   const section2Ref = useRef<HTMLElement>(null);
   const badgeRef = useRef<HTMLDivElement>(null);
   const headlineRef = useRef<HTMLHeadingElement>(null);
@@ -77,17 +78,29 @@ export function LandingView() {
   const handleScroll = () => {
     const el = rootRef.current;
     if (!el) return;
-    const top = el.scrollTop;
-    const y1 = section1Ref.current?.offsetTop ?? window.innerHeight;
-    const y2 = section2Ref.current?.offsetTop ?? window.innerHeight * 2;
+    const vh = Math.max(1, window.innerHeight);
+    const headlineBottom = headlineRef.current?.getBoundingClientRect().bottom ?? vh * 0.5;
+    const cards1Rect = section1CardsRef.current?.getBoundingClientRect();
+
     let sp = 0;
-    if (top <= y1) {
-      sp = Math.max(0, top / Math.max(1, y1));
+    if (headlineBottom > 64) {
+      // Hero still visible: keep sp inside [0, 0.52] so city fades out before the car enters
+      const heroLeave = Math.min(1, Math.max(0, el.scrollTop / (vh * 0.55)));
+      sp = heroLeave * 0.52;
+    } else if (!cards1Rect || cards1Rect.bottom > vh * 0.06) {
+      // Stopping-Distance Physics cards are on screen (or approaching): show ONLY the big 3D car (sp -> 1.0)
+      const sec1Top = section1Ref.current?.getBoundingClientRect().top ?? 0;
+      const enterT = Math.min(1, Math.max(0, (vh * 0.65 - sec1Top) / (vh * 0.55)));
+      sp = 0.55 + enterT * 0.45;
     } else {
-      sp = 1 + Math.min(1.15, (top - y1) / Math.max(1, y2 - y1));
+      // User has scrolled past the Stopping-Distance Physics cards: minimize car & reveal 3D fog (1.0 -> 2.0)
+      const pastPx = vh * 0.06 - cards1Rect.bottom;
+      const fogT = Math.min(1.05, Math.max(0, pastPx / (vh * 0.48)));
+      sp = 1.0 + fogT;
     }
+
     motionRef.current.scrollProgress = sp;
-    const nextStage: 0 | 1 | 2 = sp < 0.45 ? 0 : sp < 1.45 ? 1 : 2;
+    const nextStage: 0 | 1 | 2 = sp < 0.58 ? 0 : sp < 1.32 ? 1 : 2;
     setActiveStage((prev) => (prev === nextStage ? prev : nextStage));
   };
 
@@ -175,7 +188,7 @@ export function LandingView() {
       </header>
 
       {/* Scroll Content overlaid cleanly over the sticky 3D stage */}
-      <div className="pointer-events-none relative z-10 -mt-[100vh]">
+      <div className="pointer-events-none relative z-20 -mt-[100vh]">
         {/* Section 0: 100vh Hero (unchanged layout; Analyze route jumps straight to map) */}
         <main
           ref={heroRef}
@@ -275,6 +288,7 @@ export function LandingView() {
         {/* Below-the-fold sections: Car Stopping Physics + Atmospheric Fog & Headlights */}
         <LandingEditorial
           section1Ref={section1Ref}
+          section1CardsRef={section1CardsRef}
           section2Ref={section2Ref}
           activeStage={activeStage}
           headlightMode={fogHeadlight}

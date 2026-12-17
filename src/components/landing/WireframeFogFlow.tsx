@@ -368,7 +368,7 @@ export function WireframeFogFlow({ motionRef }: FogFlowProps) {
     const dt = Math.min(delta, 0.05);
     const stageProgress = motionRef.current.scrollProgress ?? 0;
     const headlightMode = motionRef.current.fogHeadlightMode ?? "low";
-    const targetOp = THREE.MathUtils.smoothstep(stageProgress, 1.25, 1.9);
+    const targetOp = THREE.MathUtils.smoothstep(stageProgress, 1.32, 1.92);
     const targetReveal = targetOp > 0.05 ? 8.2 : -3.2;
     smoothOp.current += (targetOp - smoothOp.current) * (1 - Math.exp(-dt * 7));
     smoothReveal.current += (targetReveal - smoothReveal.current) * (1 - Math.exp(-dt * 4));

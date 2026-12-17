@@ -4,6 +4,7 @@ import { cn } from "@/utils/cn";
 
 interface LandingEditorialProps {
   section1Ref: React.RefObject<HTMLElement | null>;
+  section1CardsRef: React.RefObject<HTMLDivElement | null>;
   section2Ref: React.RefObject<HTMLElement | null>;
   activeStage: 0 | 1 | 2;
   headlightMode: Exclude<HeadlightMode, "off">;
@@ -48,8 +49,18 @@ const HEADLIGHT_DEMOS: Array<{
   },
 ];
 
+function Fraction({ num, den }: { num: React.ReactNode; den: React.ReactNode }) {
+  return (
+    <span className="inline-flex flex-col items-center align-middle leading-none mx-0.5">
+      <span className="border-b border-current/45 px-1 pb-0.5 text-[10px]">{num}</span>
+      <span className="px-1 pt-0.5 text-[10px]">{den}</span>
+    </span>
+  );
+}
+
 export function LandingEditorial({
   section1Ref,
+  section1CardsRef,
   section2Ref,
   activeStage,
   headlightMode,
@@ -63,7 +74,7 @@ export function LandingEditorial({
       {/* ---------------- SECTION 1: VEHICLE STOPPING PHYSICS & FRICTION ---------------- */}
       <section
         ref={section1Ref}
-        className="relative flex min-h-[115vh] flex-col justify-between px-6 pb-16 pt-24 sm:px-8"
+        className="relative flex min-h-[115vh] flex-col justify-between px-6 pb-20 pt-24 sm:px-8"
       >
         {/* CAD Spec Corner Blocks + Dimension Callouts matching Blueprint Aesthetic */}
         <div
@@ -79,7 +90,7 @@ export function LandingEditorial({
             <div>Chassis &nbsp;&nbsp; C-01 Hatchback</div>
           </div>
 
-          <div className="hidden flex-wrap justify-end gap-2 sm:flex">
+          <div className="hidden flex-wrap justify-end gap-2 sm:mr-52 sm:flex">
             {[
               { code: "H-05", label: "4-Seater Cabin" },
               { code: "S-04", label: "Compact Suspension" },
@@ -100,9 +111,9 @@ export function LandingEditorial({
         </div>
 
         {/* Bottom Editorial Band (enscribe.dev-style technical breakdown) */}
-        <div className="mx-auto mt-auto w-full max-w-[1180px] pt-[46vh]">
+        <div ref={section1CardsRef} className="mx-auto mt-auto w-full max-w-[1180px] pt-[52vh]">
           <div className="pointer-events-auto grid grid-cols-1 gap-4 lg:grid-cols-12">
-            {/* Lead Thesis Card */}
+            {/* Lead Thesis Card with Properly Formatted Mathematical Equations */}
             <div className="rounded-md border border-line bg-[#111114]/95 p-6 lg:col-span-5">
               <div className="flex items-center gap-2 font-mono tnum text-[11px] uppercase tracking-[0.08em] text-[#E6A259]">
                 <Gauge size={13} />
@@ -113,21 +124,64 @@ export function LandingEditorial({
               </h2>
               <p className="mt-2.5 text-xs leading-relaxed text-ink-2 sm:text-sm">
                 Drishti derives safe cruising speed from the physical stopping envelope—combining driver reaction delay,
-                surface friction, vehicle braking capacity, and practical obstacle-recognition sight distance.
+                surface friction, vehicle braking capacity, and practical hazard-recognition distance.
               </p>
 
-              <div className="mt-4 space-y-2 rounded-sm border border-line bg-[#0C0C0D] p-3 font-mono tnum text-[11px]">
-                <div className="flex items-center justify-between text-ink">
-                  <span className="text-ink-2">Total stop distance</span>
-                  <span>d_stop = v·t_r + v² / (2·μ·g)</span>
+              <div className="mt-4 space-y-2.5 rounded-sm border border-line bg-[#0C0C0D] p-3.5 text-xs">
+                <div className="flex items-center justify-between gap-3 border-b border-line/60 pb-2.5">
+                  <span className="text-[11px] text-ink-2">Total stopping distance</span>
+                  <span className="font-mono tnum text-[12px] text-ink">
+                    <i className="font-serif">d</i>
+                    <sub className="text-[9px]">stop</sub> = <i className="font-serif">v</i>·
+                    <i className="font-serif">t</i>
+                    <sub className="text-[9px]">r</sub> +{" "}
+                    <Fraction
+                      num={
+                        <>
+                          <i className="font-serif">v</i>
+                          <sup>2</sup>
+                        </>
+                      }
+                      den={
+                        <>
+                          2·<i className="font-serif">μ</i>·<i className="font-serif">g</i>
+                        </>
+                      }
+                    />
+                  </span>
                 </div>
-                <div className="flex items-center justify-between text-ink">
-                  <span className="text-ink-2">Cruising safe speed</span>
-                  <span>v_safe(μ_c = 0.75μ, D_sight)</span>
+
+                <div className="flex items-center justify-between gap-3 border-b border-line/60 pb-2">
+                  <span className="text-[11px] text-ink-2">Safe cruising speed</span>
+                  <span className="font-mono tnum text-[11px] text-ink">
+                    <i className="font-serif">v</i>
+                    <sub className="text-[9px]">safe</sub> = 3.6·[−<i className="font-serif">μ</i>
+                    <sub className="text-[9px]">c</sub>
+                    <i className="font-serif">gt</i>
+                    <sub className="text-[9px]">r</sub> + √((<i className="font-serif">μ</i>
+                    <sub className="text-[9px]">c</sub>
+                    <i className="font-serif">gt</i>
+                    <sub className="text-[9px]">r</sub>)<sup>2</sup> + 2<i className="font-serif">μ</i>
+                    <sub className="text-[9px]">c</sub>
+                    <i className="font-serif">gD</i>
+                    <sub className="text-[9px]">sight</sub>)]
+                  </span>
                 </div>
-                <div className="flex items-center justify-between text-[#E6A259]">
-                  <span className="text-ink-2">Practical sight range</span>
-                  <span>D_sight = 0.35·MOR − 10 m</span>
+
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[11px] text-ink-2">Practical sight range</span>
+                  <span className="font-mono tnum text-[11px] text-[#E6A259]">
+                    <i className="font-serif">D</i>
+                    <sub className="text-[9px]">sight</sub> = max(8 m, 0.35·MOR − 10 m)
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1 font-mono tnum text-[10px] text-ink-3">
+                  <span>t_r = 1.8 s</span>
+                  <span>·</span>
+                  <span>μ_c = 0.75·μ</span>
+                  <span>·</span>
+                  <span>g = 9.81 m/s²</span>
                 </div>
               </div>
             </div>
@@ -197,7 +251,7 @@ export function LandingEditorial({
       {/* ---------------- SECTION 2: ATMOSPHERIC FOG FLOW, HEADLIGHTS & SENSOR FUSION ---------------- */}
       <section
         ref={section2Ref}
-        className="relative flex min-h-[120vh] flex-col justify-between px-6 pb-20 pt-24 sm:px-8"
+        className="relative flex min-h-[135vh] flex-col justify-between px-6 pb-20 pt-24 sm:px-8"
       >
         {/* Top Atmospheric CAD Header & Legend Callouts matching Image 2 */}
         <div
@@ -229,7 +283,7 @@ export function LandingEditorial({
             </div>
           </div>
 
-          <div className="rounded-sm border border-[#3A352B] bg-[#0C0C0D]/85 px-2.5 py-1.5 font-mono tnum text-[10px] leading-relaxed text-[#B9AA8B]">
+          <div className="rounded-sm border border-[#3A352B] bg-[#0C0C0D]/85 px-2.5 py-1.5 font-mono tnum text-[10px] leading-relaxed text-[#B9AA8B] sm:mr-52">
             <div>Scale 1:250 · Span 320 m</div>
             <div>RH 98.4% · Boundary 62–85 m</div>
             <div className="text-[#E5987E]">VISIBILITY &lt; 30 m · PM 10–15 µm</div>
@@ -237,7 +291,7 @@ export function LandingEditorial({
         </div>
 
         {/* Bottom Editorial Grid: Headlight Scattering + Koschmieder Smog + Live Data Sources + H3 Caching */}
-        <div className="mx-auto mt-auto w-full max-w-[1180px] pt-[46vh]">
+        <div className="mx-auto mt-auto w-full max-w-[1180px] pt-[48vh]">
           <div className="pointer-events-auto grid grid-cols-1 gap-4 lg:grid-cols-12">
             {/* Interactive Headlights vs Smog Card */}
             <div className="rounded-md border border-line bg-[#111114]/95 p-5 lg:col-span-5">
@@ -281,9 +335,13 @@ export function LandingEditorial({
               </div>
 
               <div className="mt-3 rounded-sm border border-line bg-[#0C0C0D] p-3 text-xs leading-relaxed text-ink-2">
-                <div className="mb-1 flex items-center justify-between font-mono tnum text-[11px]">
-                  <span style={{ color: activeBeam.swatch }}>{activeBeam.label} ({activeBeam.kelvin})</span>
-                  <span className="text-ink-3">0.82·HG(θ,g) + 0.18·HG(−θ,0.55)</span>
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 font-mono tnum text-[11px]">
+                  <span style={{ color: activeBeam.swatch }}>
+                    {activeBeam.label} ({activeBeam.kelvin})
+                  </span>
+                  <span className="text-ink-3">
+                    Φ(θ) = 0.82·HG(θ, <i className="font-serif">g</i>) + 0.18·HG(−θ, 0.55)
+                  </span>
                 </div>
                 <p>{activeBeam.summary}</p>
               </div>
@@ -297,26 +355,41 @@ export function LandingEditorial({
                   <span>Koschmieder &amp; PM2.5 Hygroscopicity</span>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-ink-2">
-                  Atmospheric extinction follows Koschmieder&apos;s Law (<code className="font-mono text-ink">β = ln(50)/MOR</code>)
-                  and partitions live CAMS particulates from radiation droplet fog:
+                  Optical extinction follows Koschmieder&apos;s Law and separates fine urban aerosol haze from
+                  ground-hugging condensation droplets:
                 </p>
-                <div className="mt-3 space-y-1.5 rounded-sm border border-line bg-[#0C0C0D] p-2.5 font-mono tnum text-[10px] text-ink-2">
-                  <div className="flex justify-between">
+                <div className="mt-3 space-y-2 rounded-sm border border-line bg-[#0C0C0D] p-3 font-mono tnum text-[11px] text-ink-2">
+                  <div className="flex items-center justify-between border-b border-line/60 pb-1.5">
+                    <span>Total extinction</span>
+                    <span className="text-ink">
+                      <i className="font-serif">β</i>
+                      <sub className="text-[9px]">total</sub> ={" "}
+                      <Fraction num="ln(50)" den="MOR" />
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between border-b border-line/60 pb-1.5">
                     <span>Aerosol extinction</span>
-                    <span className="text-ink">β = 8.5e−6 · PM2.5 · f(RH)</span>
+                    <span className="text-ink">
+                      8.5×10<sup>−6</sup>·PM<sub className="text-[9px]">2.5</sub>·<i className="font-serif">f</i>(RH)
+                    </span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex items-center justify-between border-b border-line/60 pb-1.5">
                     <span>Hygroscopic growth</span>
-                    <span className="text-[#E6A259]">f(RH) = (1 − a_w)⁻⁰·⁴⁵</span>
+                    <span className="text-[#E6A259]">
+                      <i className="font-serif">f</i>(RH) = (1 − <i className="font-serif">a</i>
+                      <sub className="text-[9px]">w</sub>)<sup>−0.45</sup>
+                    </span>
                   </div>
-                  <div className="flex justify-between">
-                    <span>Species asymmetry</span>
-                    <span className="text-ink">g = 0.55 (smog) → 0.62 (fog)</span>
+                  <div className="flex items-center justify-between">
+                    <span>Mie asymmetry</span>
+                    <span className="text-ink">
+                      <i className="font-serif">g</i> = 0.55 (smog) → 0.62 (fog)
+                    </span>
                   </div>
                 </div>
                 <p className="mt-2.5 text-[11px] leading-relaxed text-ink-2">
-                  Aerosol scatters short blue light more strongly (warm brown haze), while water droplets hug the
-                  ground layer and turn high-beam scatter white.
+                  Fine particulates scatter blue wavelengths more strongly (brown winter smog), while water droplets
+                  reflect headlamps uniformly back toward the driver.
                 </p>
               </div>
 
@@ -329,21 +402,22 @@ export function LandingEditorial({
                   <li className="flex items-start gap-2">
                     <Radio size={12} className="mt-0.5 shrink-0 text-[#E6A259]" />
                     <span>
-                      <strong className="text-ink">Open-Meteo + CAMS:</strong> 25-hour visibility, RH, rain, temp, PM2.5 &amp; PM10.
+                      <strong className="text-ink">Open-Meteo + CAMS:</strong> 25-hour visibility, RH, rain, temp, PM
+                      <sub>2.5</sub> &amp; PM<sub>10</sub>.
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Cpu size={12} className="mt-0.5 shrink-0 text-safe" />
                     <span>
-                      <strong className="text-ink">CPCB/DPCC &amp; METAR:</strong> WAQI ground AQI (≤ 20 km IDW) &amp; runway RVR
-                      (<code className="font-mono">VIDP, VIAG, VICG</code>).
+                      <strong className="text-ink">CPCB/DPCC &amp; METAR:</strong> WAQI ground AQI (≤ 20 km IDW) &amp;
+                      runway RVR (<code className="font-mono">VIDP, VIAG, VICG</code>).
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Layers size={12} className="mt-0.5 shrink-0 text-[#93C5FD]" />
                     <span>
-                      <strong className="text-ink">Uber H3 &amp; OSM Overpass:</strong> Hex-indexed <code className="font-mono">atmo:h3</code>{" "}
-                      cache + 120 m road geometry &amp; MoRTH blackspots.
+                      <strong className="text-ink">Uber H3 &amp; OSM Overpass:</strong> Hex-indexed{" "}
+                      <code className="font-mono">atmo:h3</code> cache + 120 m road geometry &amp; MoRTH blackspots.
                     </span>
                   </li>
                 </ul>
