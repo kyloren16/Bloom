@@ -1,22 +1,28 @@
 import gsap from "gsap";
 import { Canvas, useFrame } from "@react-three/fiber";
+import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import type { HeadlightMode } from "@/types";
+import { WireframeBlueprintCar } from "@/components/landing/WireframeBlueprintCar";
+import { WireframeFogFlow } from "@/components/landing/WireframeFogFlow";
 
 export interface LandingMotionRef {
   pointerX: number;
   pointerY: number;
   dive: number;
   routeProgress: number;
+  scrollProgress?: number;
+  fogHeadlightMode?: Exclude<HeadlightMode, "off">;
 }
 
 interface OrbitRef {
-  azimuth: number;
-  polar: number;
-  distance: number;
-  targetAzimuth: number;
-  targetPolar: number;
-  targetDistance: number;
+  azimuthOffset: number;
+  polarOffset: number;
+  distanceOffset: number;
+  targetAzimuthOffset: number;
+  targetPolarOffset: number;
+  targetDistanceOffset: number;
   dragging: boolean;
   lastX: number;
   lastY: number;
@@ -550,6 +556,28 @@ void main() {
   gl_FragColor = vec4(0.92, 0.29, 0.31, draw * pulse);
 }`;
 
+function LandingSceneDirector({
+  motionRef,
+  orbitRef,
+  searching,
+}: {
+  motionRef: React.MutableRefObject<LandingMotionRef>;
+  orbitRef: React.MutableRefObject<OrbitRef>;
+  searching: boolean;
+}) {
+  return (
+    <>
+      <WireframeCity motionRef={motionRef} orbitRef={orbitRef} searching={searching} />
+      {!searching && (
+        <>
+          <WireframeBlueprintCar motionRef={motionRef} />
+          <WireframeFogFlow motionRef={motionRef} />
+        </>
+      )}
+    </>
+  );
+}
+
 function WireframeCity({
   motionRef,
   orbitRef,
@@ -564,7 +592,7 @@ function WireframeCity({
   const routeLineRef = useRef<THREE.LineSegments>(null);
   const originRef = useRef<THREE.Group>(null);
   const destinationRef = useRef<THREE.Group>(null);
-  const smooth = useRef({ x: 0, y: 0 });
+  const smooth = useRef({ x: 0, y: 0, scroll: 0 });
   const searchElapsed = useRef(0);
 
   const city = useMemo(createCityData, []);
@@ -731,28 +759,59 @@ function WireframeCity({
 
     smooth.current.x += (THREE.MathUtils.clamp(motion.pointerX, -1, 1) - smooth.current.x) * blend;
     smooth.current.y += (THREE.MathUtils.clamp(motion.pointerY, -1, 1) - smooth.current.y) * blend;
+    const rawScroll = searching ? 0 : (motion.scrollProgress ?? 0);
+    smooth.current.scroll += (rawScroll - smooth.current.scroll) * blend;
+    const sp = smooth.current.scroll;
 
-    orbit.azimuth += (orbit.targetAzimuth - orbit.azimuth) * blend;
-    orbit.polar += (orbit.targetPolar - orbit.polar) * blend;
-    orbit.distance += (orbit.targetDistance - orbit.distance) * blend;
+    orbit.azimuthOffset += (orbit.targetAzimuthOffset - orbit.azimuthOffset) * blend;
+    orbit.polarOffset += (orbit.targetPolarOffset - orbit.polarOffset) * blend;
+    orbit.distanceOffset += (orbit.targetDistanceOffset - orbit.distanceOffset) * blend;
 
-    const parallaxAz = orbit.dragging ? 0 : smooth.current.x * 0.06;
-    const parallaxPol = orbit.dragging ? 0 : smooth.current.y * 0.04;
-    const az = orbit.azimuth + parallaxAz;
-    const pol = THREE.MathUtils.clamp(orbit.polar + parallaxPol - motion.dive * 0.14, 0.18, 1.32);
-    const dist = orbit.distance * (1 - motion.dive * 0.42);
+    // Base camera choreography per scroll stage:
+    // Stage 0 (City): azimuth -0.35, polar 0.72, dist 19.0
+    // Stage 1 (Car Showcase): azimuth 0.22, polar 1.44 (near side-elevation 3/4), dist 9.6
+    // Stage 2 (Minimized Car + Fog): azimuth 0.05, polar 1.50 (crisp schematic + 3D depth), dist 11.4
+    const s01 = THREE.MathUtils.smoothstep(sp, 0.1, 0.9);
+    const s12 = THREE.MathUtils.smoothstep(sp, 1.15, 1.9);
+    const baseAz = searching
+      ? -0.45
+      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(-0.35, 0.2, s01), 0.04, s12);
+    const basePol = searching
+      ? 0.84
+      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.72, 1.45, s01), 1.51, s12);
+    const baseDist = searching
+      ? 16.5
+      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(19.0, 10.2, s01), 12.2, s12);
+
+    const parallaxAz = orbit.dragging ? 0 : smooth.current.x * 0.055;
+    const parallaxPol = orbit.dragging ? 0 : smooth.current.y * 0.035;
+    const az = baseAz + orbit.azimuthOffset + parallaxAz;
+    const pol = THREE.MathUtils.clamp(basePol + orbit.polarOffset + parallaxPol - motion.dive * 0.14, 0.18, 1.55);
+    const dist = THREE.MathUtils.clamp(baseDist + orbit.distanceOffset, 5.5, 34) * (1 - motion.dive * 0.42);
+    const lookY = searching ? 0.35 : THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.35, -0.9, s01), -0.85, s12);
 
     const sinPol = Math.sin(pol);
     state.camera.position.set(
       dist * sinPol * Math.sin(az),
-      dist * Math.cos(pol) + 0.35,
+      dist * Math.cos(pol) + lookY,
       dist * sinPol * Math.cos(az),
     );
-    state.camera.lookAt(0, 0.35, 0);
+    state.camera.lookAt(0, lookY, 0);
 
+    // Fade & scale down the city wireframe cleanly as we morph into the car in Stage 1
+    const cityFade = 1 - THREE.MathUtils.smoothstep(sp, 0.08, 0.65);
     if (groupRef.current) {
-      groupRef.current.scale.setScalar(1 + motion.dive * 0.12);
+      groupRef.current.visible = cityFade > 0.01;
+      groupRef.current.scale.setScalar((1 + motion.dive * 0.12) * THREE.MathUtils.lerp(0.72, 1, cityFade));
     }
+    streetMaterial.uniforms.uAlpha.value = 0.72 * cityFade;
+    buildingEdgeMaterial.uniforms.uAlpha.value = 0.56 * cityFade;
+    buildingBodyMaterial.opacity = cityFade;
+    buildingBodyMaterial.transparent = cityFade < 0.99;
+    charcoalMaterial.opacity = 0.58 * cityFade;
+    warmMaterial.opacity = 0.7 * cityFade;
+    waterMaterial.opacity = cityFade;
+    waterMaterial.transparent = cityFade < 0.99;
 
     if (searching) {
       searchElapsed.current += dt;
@@ -773,9 +832,9 @@ function WireframeCity({
 
     routeMaterial.uniforms.uSurge.value = searching ? 0 : motion.routeProgress;
     routeMaterial.uniforms.uTime.value = state.clock.elapsedTime;
-    const prog = Math.max(routeMaterial.uniforms.uRouteProgress.value, motion.routeProgress);
-    originMaterial.opacity = Math.min(1, prog * 5);
-    destinationMaterial.opacity = THREE.MathUtils.clamp((prog - 0.92) * 12, 0, 1);
+    const prog = Math.max(routeMaterial.uniforms.uRouteProgress.value, motion.routeProgress) * cityFade;
+    originMaterial.opacity = Math.min(1, prog * 5) * cityFade;
+    destinationMaterial.opacity = THREE.MathUtils.clamp((prog - 0.92) * 12, 0, 1) * cityFade;
   });
 
   const initOrig = searching ? cartesian(...initialRoute.stops[0]) : ROUTE_ORIGIN;
@@ -830,26 +889,29 @@ function WireframeCity({
 interface LandingFogCanvasProps {
   motionRef: React.MutableRefObject<LandingMotionRef>;
   searching?: boolean;
+  showOrbitControls?: boolean;
 }
 
-/** Full-bleed interactive 3D procedural city cartography with orbit, zoom, and non-backtracking route search. */
-export function LandingFogCanvas({ motionRef, searching = false }: LandingFogCanvasProps) {
-  const defaultAz = searching ? -0.45 : -0.35;
-  const defaultPol = searching ? 0.84 : 0.72;
-  const defaultDist = searching ? 16.5 : 19.0;
-
+/** Full-bleed interactive 3D procedural cartography, CAD car, and atmospheric fog stage. */
+export function LandingFogCanvas({ motionRef, searching = false, showOrbitControls = false }: LandingFogCanvasProps) {
   const orbitRef = useRef<OrbitRef>({
-    azimuth: defaultAz,
-    polar: defaultPol,
-    distance: defaultDist,
-    targetAzimuth: defaultAz,
-    targetPolar: defaultPol,
-    targetDistance: defaultDist,
+    azimuthOffset: 0,
+    polarOffset: 0,
+    distanceOffset: 0,
+    targetAzimuthOffset: 0,
+    targetPolarOffset: 0,
+    targetDistanceOffset: 0,
     dragging: false,
     lastX: 0,
     lastY: 0,
   });
   const [dragging, setDragging] = useState(false);
+
+  const resetOrbit = () => {
+    orbitRef.current.targetAzimuthOffset = 0;
+    orbitRef.current.targetPolarOffset = 0;
+    orbitRef.current.targetDistanceOffset = 0;
+  };
 
   return (
     <div
@@ -870,11 +932,11 @@ export function LandingFogCanvas({ motionRef, searching = false }: LandingFogCan
         const dy = event.clientY - orbitRef.current.lastY;
         orbitRef.current.lastX = event.clientX;
         orbitRef.current.lastY = event.clientY;
-        orbitRef.current.targetAzimuth -= dx * 0.0075;
-        orbitRef.current.targetPolar = THREE.MathUtils.clamp(
-          orbitRef.current.targetPolar - dy * 0.0065,
-          0.18,
-          1.32,
+        orbitRef.current.targetAzimuthOffset -= dx * 0.0075;
+        orbitRef.current.targetPolarOffset = THREE.MathUtils.clamp(
+          orbitRef.current.targetPolarOffset - dy * 0.0055,
+          -0.95,
+          0.65,
         );
       }}
       onPointerUp={(event) => {
@@ -889,18 +951,18 @@ export function LandingFogCanvas({ motionRef, searching = false }: LandingFogCan
         orbitRef.current.dragging = false;
         setDragging(false);
       }}
-      onWheel={(event) => {
-        orbitRef.current.targetDistance = THREE.MathUtils.clamp(
-          orbitRef.current.targetDistance + event.deltaY * 0.015,
-          8,
-          34,
-        );
-      }}
-      onDoubleClick={() => {
-        orbitRef.current.targetAzimuth = defaultAz;
-        orbitRef.current.targetPolar = defaultPol;
-        orbitRef.current.targetDistance = defaultDist;
-      }}
+      onWheel={
+        searching
+          ? (event) => {
+              orbitRef.current.targetDistanceOffset = THREE.MathUtils.clamp(
+                orbitRef.current.targetDistanceOffset + event.deltaY * 0.015,
+                -8.5,
+                16,
+              );
+            }
+          : undefined
+      }
+      onDoubleClick={resetOrbit}
     >
       <Canvas
         dpr={[1, 1.5]}
@@ -912,14 +974,58 @@ export function LandingFogCanvas({ motionRef, searching = false }: LandingFogCan
         <hemisphereLight args={["#D6DCE8", "#18191D", 1.1]} />
         <directionalLight position={[18, 28, 16]} intensity={1.7} color="#FFEBD2" />
         <directionalLight position={[-16, 14, -14]} intensity={0.8} color="#8FA8D6" />
-        <WireframeCity motionRef={motionRef} orbitRef={orbitRef} searching={searching} />
+        <LandingSceneDirector motionRef={motionRef} orbitRef={orbitRef} searching={searching} />
       </Canvas>
       {!searching && (
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_78%_88%_at_28%_69%,rgba(12,12,13,0.9)_0%,rgba(12,12,13,0.58)_45%,rgba(12,12,13,0)_85%)]" />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_78%_88%_at_28%_69%,rgba(12,12,13,0.72)_0%,rgba(12,12,13,0.36)_45%,rgba(12,12,13,0)_85%)]" />
       )}
       {searching && (
         <div className="pointer-events-none absolute bottom-4 right-4 z-10 rounded-full border border-line bg-surface px-3 py-1 text-[11px] text-ink-2">
           Drag to orbit · Scroll to zoom · Double-click to reset
+        </div>
+      )}
+      {!searching && showOrbitControls && (
+        <div className="pointer-events-auto absolute bottom-5 right-6 z-20 flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] text-ink-2">
+          <span className="px-1">Drag 3D model to orbit</span>
+          <button
+            type="button"
+            onClick={() => {
+              orbitRef.current.targetDistanceOffset = THREE.MathUtils.clamp(
+                orbitRef.current.targetDistanceOffset - 1.5,
+                -4.5,
+                10,
+              );
+            }}
+            className="rounded p-1 hover:bg-surface-3 hover:text-ink"
+            title="Zoom in"
+            aria-label="Zoom in"
+          >
+            <ZoomIn size={12} />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              orbitRef.current.targetDistanceOffset = THREE.MathUtils.clamp(
+                orbitRef.current.targetDistanceOffset + 1.5,
+                -4.5,
+                10,
+              );
+            }}
+            className="rounded p-1 hover:bg-surface-3 hover:text-ink"
+            title="Zoom out"
+            aria-label="Zoom out"
+          >
+            <ZoomOut size={12} />
+          </button>
+          <button
+            type="button"
+            onClick={resetOrbit}
+            className="rounded p-1 hover:bg-surface-3 hover:text-ink"
+            title="Reset 3D view"
+            aria-label="Reset 3D view"
+          >
+            <RotateCcw size={12} />
+          </button>
         </div>
       )}
       <div className="landing-grain pointer-events-none absolute inset-0" />
