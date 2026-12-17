@@ -1,0 +1,268 @@
+import { BlendFunction, Effect, EffectAttribute } from "postprocessing";
+import * as THREE from "three";
+import { lightState, MAX_POINT_LIGHTS } from "@/components/three/volumetrics/lightingState";
+
+const MAX_STEPS = 24;
+/**
+ * Volumetric exposure. Lamp intensities are real candela values (thousands of lux at 1–2 m); the
+ * in-scatter radiance they produce is far above display range, so the pass applies a single global
+ * exposure (like a camera's) — relative photometry between high / low / fog beams and lamps is preserved.
+ */
+const VOL_EXPOSURE = 1 / 70;
+
+const FRAG = /* glsl */ `
+  uniform mat4 uProjInv;
+  uniform mat4 uCamWorld;
+  uniform vec3 uCamPos;
+  uniform vec3 uBetaSmog;
+  uniform vec3 uBetaFog;
+  uniform float uFogHeight;
+  uniform float uNoiseAmp;
+  uniform float uScroll;
+  uniform vec3 uAmbient;
+  uniform vec3 uSunDir;
+  uniform vec3 uSunCol;
+  uniform float uG;
+  uniform float uAlbedo;
+  uniform int uSteps;
+  uniform float uMaxDist;
+  uniform vec4 uLampPos[${MAX_POINT_LIGHTS}];
+  uniform vec4 uLampCol[${MAX_POINT_LIGHTS}];
+  uniform int uLampCount;
+  uniform vec3 uSpotPos;
+  uniform vec3 uSpotDir;
+  uniform vec4 uSpotParams;
+  uniform vec4 uSpotCol;
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+  float vnoise(vec2 p) {
+    vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    float a = hash12(i), b = hash12(i + vec2(1.0, 0.0)), c = hash12(i + vec2(0.0, 1.0)), d = hash12(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+  float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
+  float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
+  float hg(float cosTheta, float g) {
+    float g2 = g * g;
+    return (1.0 - g2) / (12.5663706 * pow(1.0 + g2 - 2.0 * g * cosTheta, 1.5));
+  }
+  // Two-lobe phase: forward Mie lobe + a weaker retro-reflection lobe (droplet backscatter peak).
+  // The back lobe is what makes headlamps veil fog (light returns toward the driver), so it matters
+  // for the high-beam-vs-low-beam physics far more than a single Henyey–Greenstein lobe allows.
+  float phaseFn(float cosTheta, float g) {
+    return 0.82 * hg(cosTheta, g) + 0.18 * hg(-cosTheta, 0.55);
+  }
+
+  void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+    float depth = readDepth(uv);
+    vec4 ndc = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    vec4 viewPos = uProjInv * ndc;
+    viewPos.xyz /= viewPos.w;
+    float surfaceDist = length(viewPos.xyz);
+    vec3 dirW = normalize((uCamWorld * vec4(viewPos.xyz, 0.0)).xyz);
+
+    float marchDist = min(surfaceDist, uMaxDist);
+    float restDist = max(0.0, surfaceDist - uMaxDist);
+
+    float phaseSun = phaseFn(dot(dirW, uSunDir), uG);
+    float jitter = bayer4(gl_FragCoord.xy);
+    float inv = 1.0 / float(uSteps);
+
+    vec3 T = vec3(1.0);
+    vec3 L = vec3(0.0);
+    float tPrev = 0.0;
+    float betaScale = 1.0;
+
+    for (int i = 0; i < ${MAX_STEPS}; i++) {
+      if (i >= uSteps) break;
+      float t = marchDist * pow((float(i) + jitter) * inv, 1.5);
+      float tm = 0.5 * (t + tPrev);
+      float segLen = max(0.001, t - tPrev);
+      vec3 p = uCamPos + dirW * tm;
+
+      float h = max(p.y, 0.0);
+      float n = vnoise(p.xz * 0.018 + vec2(0.0, uScroll * 0.5));
+      float dens = 1.0 + uNoiseAmp * (n - 0.5) * 2.0;
+      vec3 beta = (uBetaSmog + uBetaFog * exp(-h / uFogHeight)) * dens;
+      betaScale = dens;
+      vec3 Tr = exp(-beta * segLen);
+      vec3 S = T * (1.0 - Tr);
+
+      vec3 acc = vec3(0.0);
+      for (int j = 0; j < ${MAX_POINT_LIGHTS}; j++) {
+        if (j >= uLampCount) break;
+        vec3 toP = p - uLampPos[j].xyz;
+        float r2 = dot(toP, toP) + uLampPos[j].w * uLampPos[j].w;
+        vec3 fromLamp = toP * inversesqrt(r2);
+        float cosT = dot(fromLamp, -dirW);
+        acc += uLampCol[j].rgb * uLampCol[j].w * phaseFn(cosT, uG) / r2;
+      }
+
+      {
+        vec3 toP = p - uSpotPos;
+        float r2 = dot(toP, toP) + uSpotParams.w * uSpotParams.w;
+        vec3 fromLamp = toP * inversesqrt(r2);
+        float c = dot(fromLamp, -uSpotDir);
+        float cone = smoothstep(uSpotParams.y, uSpotParams.x, c);
+        float elev = asin(clamp(fromLamp.y, -1.0, 1.0));
+        float cut = 1.0 - smoothstep(uSpotParams.z - 0.02, uSpotParams.z + 0.01, elev);
+        float cosT = dot(fromLamp, -dirW);
+        acc += uSpotCol.rgb * uSpotCol.w * cone * cut * phaseFn(cosT, uG) / r2;
+      }
+
+      L += S * (uAmbient + uAlbedo * (phaseSun * uSunCol + acc));
+      T *= Tr;
+      tPrev = t;
+      if (max(T.r, max(T.g, T.b)) < 0.015) {
+        T = vec3(0.0);
+        break;
+      }
+    }
+
+    if (restDist > 0.0 && (T.r + T.g + T.b) > 0.0) {
+      vec3 betaR = (uBetaSmog + uBetaFog * exp(-max(uCamPos.y, 0.0) / uFogHeight)) * betaScale;
+      vec3 TrR = exp(-betaR * restDist);
+      vec3 S = T * (1.0 - TrR);
+      L += S * (uAmbient + uAlbedo * phaseSun * uSunCol);
+      T *= TrR;
+    }
+
+    outputColor = vec4(inputColor.rgb * T + L, inputColor.a);
+  }
+`;
+
+export interface SmogVolumeEffectOptions {
+  /** Longest distance ray-marched for point lights (beyond this only sun/sky are integrated analytically). */
+  maxDist?: number;
+  steps?: number;
+}
+
+/**
+ * Ray-marched single-scattering volumetric pass (Hillaire-style energy-conserving integration):
+ *  - wavelength-dependent extinction for aerosol (brown) vs droplets (neutral) from live data
+ *  - exponential ground-fog layer + uniform boundary-layer haze, with slow drifting patchiness
+ *  - Henyey–Greenstein phase; per-pixel analytic segment integration; Bayer-dithered sampling
+ *  - up to ${MAX_POINT_LIGHTS} point lights (street lamps, vehicle lamps) + one spot (headlights)
+ *  - sun/sky in-scatter integrated analytically for the remainder of each ray (sky, far surfaces)
+ */
+export class SmogVolumeEffect extends Effect {
+  private cam: THREE.Camera;
+  private u: Map<string, THREE.Uniform>;
+  private lampPos: THREE.Vector4[];
+  private lampCol: THREE.Vector4[];
+  private frame = 0;
+  private slowFrames = 0;
+  private fastFrames = 0;
+  private steps: number;
+  private maxDist: number;
+
+  constructor(camera: THREE.Camera, options: SmogVolumeEffectOptions = {}) {
+    const lampPos = Array.from({ length: MAX_POINT_LIGHTS }, () => new THREE.Vector4());
+    const lampCol = Array.from({ length: MAX_POINT_LIGHTS }, () => new THREE.Vector4());
+    const u = new Map<string, THREE.Uniform>([
+      ["uProjInv", new THREE.Uniform(new THREE.Matrix4())],
+      ["uCamWorld", new THREE.Uniform(new THREE.Matrix4())],
+      ["uCamPos", new THREE.Uniform(new THREE.Vector3())],
+      ["uBetaSmog", new THREE.Uniform(new THREE.Vector3())],
+      ["uBetaFog", new THREE.Uniform(new THREE.Vector3())],
+      ["uFogHeight", new THREE.Uniform(20)],
+      ["uNoiseAmp", new THREE.Uniform(0.2)],
+      ["uScroll", new THREE.Uniform(0)],
+      ["uAmbient", new THREE.Uniform(new THREE.Vector3())],
+      ["uSunDir", new THREE.Uniform(new THREE.Vector3(0, 1, 0))],
+      ["uSunCol", new THREE.Uniform(new THREE.Vector3())],
+      ["uG", new THREE.Uniform(0.6)],
+      ["uAlbedo", new THREE.Uniform(0.9)],
+      ["uSteps", new THREE.Uniform(options.steps ?? 16)],
+      ["uMaxDist", new THREE.Uniform(options.maxDist ?? 500)],
+      ["uLampPos", new THREE.Uniform(lampPos)],
+      ["uLampCol", new THREE.Uniform(lampCol)],
+      ["uLampCount", new THREE.Uniform(0)],
+      ["uSpotPos", new THREE.Uniform(new THREE.Vector3())],
+      ["uSpotDir", new THREE.Uniform(new THREE.Vector3(0, 0, -1))],
+      ["uSpotParams", new THREE.Uniform(new THREE.Vector4(0.9, 0.8, 1.6, 1))],
+      ["uSpotCol", new THREE.Uniform(new THREE.Vector4())],
+    ]);
+    super("SmogVolumeEffect", FRAG, {
+      attributes: EffectAttribute.DEPTH,
+      blendFunction: BlendFunction.SRC,
+      uniforms: u,
+    });
+    this.cam = camera;
+    this.u = u;
+    this.lampPos = lampPos;
+    this.lampCol = lampCol;
+    this.steps = options.steps ?? 16;
+    this.maxDist = options.maxDist ?? 500;
+  }
+
+  /** World-space scroll of the road (m), used to advect fog patches past the camera. */
+  set scroll(v: number) {
+    (this.u.get("uScroll") as THREE.Uniform<number>).value = v;
+  }
+
+  update(_renderer: THREE.WebGLRenderer, _inputBuffer: THREE.WebGLRenderTarget, deltaTime: number) {
+    const cam = this.cam;
+    cam.updateMatrixWorld();
+    (this.u.get("uProjInv") as THREE.Uniform<THREE.Matrix4>).value.copy(cam.projectionMatrixInverse);
+    (this.u.get("uCamWorld") as THREE.Uniform<THREE.Matrix4>).value.copy(cam.matrixWorld);
+    const pos = (this.u.get("uCamPos") as THREE.Uniform<THREE.Vector3>).value;
+    cam.getWorldPosition(pos);
+
+    const c = lightState.c;
+    (this.u.get("uBetaSmog") as THREE.Uniform<THREE.Vector3>).value.copy(c.betaSmog);
+    (this.u.get("uBetaFog") as THREE.Uniform<THREE.Vector3>).value.copy(c.betaFog);
+    (this.u.get("uFogHeight") as THREE.Uniform<number>).value = c.fogHeight;
+    (this.u.get("uNoiseAmp") as THREE.Uniform<number>).value = c.patchiness;
+    (this.u.get("uAmbient") as THREE.Uniform<THREE.Vector3>).value.copy(c.ambient);
+    (this.u.get("uSunDir") as THREE.Uniform<THREE.Vector3>).value.copy(c.sunDir);
+    (this.u.get("uSunCol") as THREE.Uniform<THREE.Vector3>).value.copy(c.sunCol);
+    (this.u.get("uG") as THREE.Uniform<number>).value = c.g;
+    (this.u.get("uAlbedo") as THREE.Uniform<number>).value = c.albedo;
+
+    const n = lightState.pointCount;
+    for (let i = 0; i < n; i++) {
+      const e = lightState.pointLights[i];
+      this.lampPos[i].set(e.x, e.y, e.z, e.radius);
+      this.lampCol[i].set(e.r, e.g, e.b, e.intensity * VOL_EXPOSURE);
+    }
+    (this.u.get("uLampCount") as THREE.Uniform<number>).value = n;
+
+    const s = lightState.spot;
+    (this.u.get("uSpotPos") as THREE.Uniform<THREE.Vector3>).value.set(s.x, s.y, s.z);
+    (this.u.get("uSpotDir") as THREE.Uniform<THREE.Vector3>).value.set(s.dx, s.dy, s.dz);
+    (this.u.get("uSpotParams") as THREE.Uniform<THREE.Vector4>).value.set(s.cosInner, s.cosOuter, s.cutoff, s.radius);
+    (this.u.get("uSpotCol") as THREE.Uniform<THREE.Vector4>).value.set(s.r, s.g, s.b, s.intensity * VOL_EXPOSURE);
+
+    // Adaptive step count keeps the pass at 60 fps on integrated GPUs without visible popping
+    if (deltaTime > 0 && deltaTime < 0.2) {
+      this.frame++;
+      if (this.frame % 24 === 0) {
+        if (deltaTime > 1 / 45) this.slowFrames++;
+        else this.slowFrames = 0;
+        if (deltaTime < 1 / 70) this.fastFrames++;
+        else this.fastFrames = 0;
+        if (this.slowFrames >= 2 && this.steps > 8) {
+          this.steps = Math.max(8, this.steps - 4);
+          this.slowFrames = 0;
+        } else if (this.fastFrames >= 4 && this.steps < 16) {
+          this.steps = Math.min(16, this.steps + 2);
+          this.fastFrames = 0;
+        }
+        (this.u.get("uSteps") as THREE.Uniform<number>).value = this.steps;
+      }
+    }
+  }
+
+  get currentSteps() {
+    return this.steps;
+  }
+
+  get marchDistance() {
+    return this.maxDist;
+  }
+}

@@ -1,0 +1,105 @@
+import { Clock, Crosshair, Maximize2 } from "lucide-react";
+import { lazy, Suspense } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { PiP3DPreview } from "@/components/map/PiP3DPreview";
+import { hasGoogleKey } from "@/services/routing";
+import { useDrishtiStore } from "@/store/useDrishtiStore";
+import { formatHourClock } from "@/utils/forecastOptimizer";
+import { FIT_EVENT, RECENTER_EVENT } from "@/utils/layout";
+import { COLOR_BLACKSPOT_BG, COLOR_MODERATE, COLOR_SAFE, COLOR_SEVERE } from "@/utils/physics";
+
+const RouteMap = lazy(() => import("@/components/map/RouteMap").then((m) => ({ default: m.RouteMap })));
+const TacticalMap = lazy(() => import("@/components/map/TacticalMap").then((m) => ({ default: m.TacticalMap })));
+
+/** Full-bleed route map inside the open stage with PiP 3D preview, legend, and action pills. */
+export function MapCanvas() {
+  const { analysis, departureHourOffset, setDepartureHourOffset } = useDrishtiStore(
+    useShallow((s) => ({
+      analysis: s.analysis,
+      departureHourOffset: s.departureHourOffset,
+      setDepartureHourOffset: s.setDepartureHourOffset,
+    })),
+  );
+
+  const forecastTs = analysis?.hourlyTimestamps[departureHourOffset];
+
+  return (
+    <div className="relative h-full w-full bg-canvas">
+      <Suspense
+        fallback={
+          <div className="flex h-full w-full items-center justify-center text-sm text-ink-2">Loading map…</div>
+        }
+      >
+        {hasGoogleKey ? <RouteMap /> : <TacticalMap />}
+      </Suspense>
+
+      {/* Active forecast-offset reminder pill (when previewing a future departure hour from Trip Brief) */}
+      {analysis && departureHourOffset > 0 && forecastTs && (
+        <div className="pointer-events-auto absolute left-4 top-4 z-10 flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs text-ink shadow-md">
+          <Clock size={12} className="text-accent" />
+          <span>
+            Forecast <strong className="font-mono tnum">+{departureHourOffset}h</strong> · {formatHourClock(forecastTs)}
+          </span>
+          <button
+            type="button"
+            onClick={() => setDepartureHourOffset(0)}
+            className="ml-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-accent hover:bg-surface-3"
+          >
+            Reset to now
+          </button>
+        </div>
+      )}
+
+      {/* Clickable 200×112 PiP 3D visibility preview */}
+      <PiP3DPreview />
+
+      {/* Legend & map actions docked bottom-right above attribution */}
+      <div className="pointer-events-none absolute bottom-7 right-4 z-10 flex flex-col items-end gap-2">
+        <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs text-ink-2">
+          <span className="flex items-center gap-1.5">
+            <i className="h-1 w-3.5 rounded-full" style={{ background: COLOR_SAFE }} />
+            Low
+          </span>
+          <span className="flex items-center gap-1.5">
+            <i className="h-1 w-3.5 rounded-full" style={{ background: COLOR_MODERATE }} />
+            Moderate
+          </span>
+          <span className="flex items-center gap-1.5">
+            <i className="h-1 w-3.5 rounded-full" style={{ background: COLOR_SEVERE }} />
+            Severe
+          </span>
+          <span className="flex items-center gap-1.5">
+            <i className="h-2.5 w-2.5 rounded-full bg-[#9AA5B4]/45" />
+            Fog &gt;60
+          </span>
+          <span className="flex items-center gap-1.5">
+            <i
+              className="h-2 w-2 rotate-45 border"
+              style={{ background: COLOR_BLACKSPOT_BG, borderColor: COLOR_SEVERE }}
+            />
+            Blackspot
+          </span>
+        </div>
+
+        <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            disabled={!analysis}
+            onClick={() => window.dispatchEvent(new Event(RECENTER_EVENT))}
+            className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:text-ink-3"
+          >
+            <Crosshair size={13} /> Recenter
+          </button>
+          <button
+            type="button"
+            disabled={!analysis}
+            onClick={() => window.dispatchEvent(new Event(FIT_EVENT))}
+            className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:text-ink-3"
+          >
+            <Maximize2 size={13} /> Fit route
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

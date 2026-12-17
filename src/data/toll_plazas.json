@@ -1,0 +1,16 @@
+[
+  { "id": "tp-jewar", "name": "Jewar Toll Plaza", "highway": "Yamuna Expy", "lat": 28.1302, "lng": 77.5698 },
+  { "id": "tp-mathura", "name": "Mathura Toll Plaza", "highway": "Yamuna Expy", "lat": 27.6480, "lng": 77.7215 },
+  { "id": "tp-agra-ye", "name": "Agra Toll Plaza", "highway": "Yamuna Expy", "lat": 27.2695, "lng": 78.0052 },
+  { "id": "tp-panipat", "name": "Panipat Toll Plaza", "highway": "NH-44", "lat": 29.3270, "lng": 76.9760 },
+  { "id": "tp-karnal", "name": "Bastara Toll Plaza", "highway": "NH-44", "lat": 29.6050, "lng": 76.9450 },
+  { "id": "tp-ambala", "name": "Shambhu Toll Plaza", "highway": "NH-44", "lat": 30.4090, "lng": 76.7260 },
+  { "id": "tp-dappar", "name": "Dappar Toll Plaza", "highway": "NH-152", "lat": 30.5250, "lng": 76.8280 },
+  { "id": "tp-kherki", "name": "Kherki Daula Toll", "highway": "NH-48", "lat": 28.4150, "lng": 76.9850 },
+  { "id": "tp-shahjahanpur", "name": "Shahjahanpur Toll", "highway": "NH-48", "lat": 27.9700, "lng": 76.4700 },
+  { "id": "tp-manoharpur", "name": "Manoharpur Toll", "highway": "NH-48", "lat": 27.2990, "lng": 75.9550 },
+  { "id": "tp-fatehabad", "name": "Fatehabad Toll", "highway": "Agra–Lucknow Expy", "lat": 27.0680, "lng": 78.2680 },
+  { "id": "tp-saifai", "name": "Karhal / Saifai Cut", "highway": "Agra–Lucknow Expy", "lat": 26.9790, "lng": 78.9520 },
+  { "id": "tp-bangarmau", "name": "Bangarmau Airstrip", "highway": "Agra–Lucknow Expy", "lat": 26.9120, "lng": 80.2280 },
+  { "id": "tp-lucknow", "name": "Lucknow Toll Plaza", "highway": "Agra–Lucknow Expy", "lat": 26.8250, "lng": 80.7520 }
+]

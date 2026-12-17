@@ -1,0 +1,186 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+/* ------------------------------------------------------------------ */
+/* Google Maps Dark Mode (Material 3) design tokens — solid, no glows  */
+/* ------------------------------------------------------------------ */
+@theme {
+  --color-canvas: #17191c; /* deep charcoal asphalt */
+  --color-surface: #202124; /* elevated surfaces: top bar, sidebar, scrubber */
+  --color-surface-2: #292a2d; /* nested containers / inputs */
+  --color-surface-3: #35363a; /* hover / active chip */
+  --color-line: #3c4043; /* hairline borders */
+  --color-accent: #8ab4f8; /* Google Maps dark-mode blue */
+  --color-accent-strong: #1a73e8;
+  --color-ink: #e8eaed; /* primary text */
+  --color-ink-2: #9aa0a6; /* secondary / label text */
+  --color-ink-3: #5f6368; /* muted / disabled */
+  --color-safe: #34a853; /* clear / safe */
+  --color-warn: #fbbc04; /* moderate smog / slowdown */
+  --color-danger: #ea4335; /* severe fog / high risk */
+  --color-blackspot: #f28b82;
+  --color-blackspot-bg: #412321;
+
+  --font-sans: "Inter", "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Roboto Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #17191c;
+  color: #e8eaed;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Telemetry numerals */
+.tnum,
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keyboard focus: solid accent outline instead of browser default ring */
+button:focus-visible,
+input:focus-visible,
+[role="slider"]:focus-visible {
+  outline: 1px solid #8ab4f8;
+  outline-offset: 1px;
+}
+
+/* The only uppercase element in the system: 11px section overlines */
+.overline {
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration-line: none !important;
+  color: #9aa0a6;
+}
+
+/* Thin neutral scrollbars */
+.hud-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #3c4043 transparent;
+}
+.hud-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.hud-scroll::-webkit-scrollbar-thumb {
+  background: #3c4043;
+  border-radius: 999px;
+}
+
+/* Material 3 solid range slider for 24-hour Departure Optimizer */
+.drishti-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: #3c4043;
+  cursor: pointer;
+}
+.drishti-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #8ab4f8;
+  border: 2px solid #202124;
+  cursor: pointer;
+}
+.drishti-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #8ab4f8;
+  border: 2px solid #202124;
+  cursor: pointer;
+}
+
+/* Loading skeleton — neutral shimmer */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: #292a2d;
+  border-radius: 6px;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(232, 234, 237, 0.06), transparent);
+  animation: shimmer 1.5s infinite;
+}
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* Collision alert — solid border pulse, no glow */
+@keyframes alert-pulse {
+  0%,
+  100% {
+    border-color: #ea4335;
+  }
+  50% {
+    border-color: #412321;
+  }
+}
+.alert-pulse {
+  animation: alert-pulse 0.9s ease-in-out infinite;
+}
+
+/* Subtle windshield wiper arc sweep when defogger/wipers are active in high humidity */
+@keyframes wiper-sweep {
+  0%,
+  100% {
+    transform: rotate(-58deg);
+    opacity: 0.12;
+  }
+  18% {
+    transform: rotate(38deg);
+    opacity: 0.42;
+  }
+  36% {
+    transform: rotate(-58deg);
+    opacity: 0.12;
+  }
+}
+.wiper-blade {
+  animation: wiper-sweep 3.2s ease-in-out infinite;
+}
+.wiper-blade-r {
+  animation-delay: 0.06s;
+}
+
+/* Map engines: match the canvas so tiles never flash white */
+.gm-style,
+.maplibregl-map {
+  background: #17191c;
+}
+.maplibregl-ctrl-attrib {
+  background: #202124 !important;
+  color: #9aa0a6 !important;
+  font-size: 10px !important;
+  border-radius: 6px 0 0 0;
+}
+.maplibregl-ctrl-attrib a {
+  color: #9aa0a6 !important;
+}
+.maplibregl-ctrl-attrib-button {
+  filter: invert(0.8);
+}

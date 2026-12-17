@@ -1,0 +1,222 @@
+import { useGSAP } from "@gsap/react";
+import { APIProvider } from "@vis.gl/react-google-maps";
+import gsap from "gsap";
+import { Maximize2, Minimize2 } from "lucide-react";
+import { useEffect, useRef } from "react";
+import type { HeadlightMode, WorkspaceTab } from "@/types";
+import { TripBriefView } from "@/components/brief/TripBriefView";
+import { CockpitHUD } from "@/components/hud/CockpitHUD";
+import { RouteScrubber } from "@/components/hud/RouteScrubber";
+import { TelemetrySidebar } from "@/components/hud/TelemetrySidebar";
+import { TopBar } from "@/components/hud/TopBar";
+import { ViewSwitcher } from "@/components/hud/ViewSwitcher";
+import { LandingView } from "@/components/landing/LandingView";
+import { MapCanvas } from "@/components/map/MapCanvas";
+import { CockpitScene } from "@/components/three/CockpitScene";
+import { GOOGLE_MAPS_API_KEY, hasGoogleKey } from "@/services/routing";
+import { useDrishtiStore } from "@/store/useDrishtiStore";
+import { OPEN_LEFT, TOPBAR_H } from "@/utils/layout";
+
+gsap.registerPlugin(useGSAP);
+
+const TAB_ORDER: WorkspaceTab[] = ["map", "cockpit", "brief"];
+const HEADLIGHT_ORDER: HeadlightMode[] = ["low", "fog", "high"];
+/** Height reserved at the bottom of the stage root for the route scrubber. */
+const SCRUBBER_ZONE = 100;
+
+/** 3-Tab stage: 2D Route Map ⇄ 3D Cockpit Sim ⇄ Trip Brief with smooth GSAP crossfade transitions. */
+function ViewStage() {
+  const activeTab = useDrishtiStore((s) => s.activeTab);
+  const mapRef = useRef<HTMLDivElement>(null);
+  const cockpitRef = useRef<HTMLDivElement>(null);
+  const briefRef = useRef<HTMLDivElement>(null);
+  const first = useRef(true);
+
+  useGSAP(
+    () => {
+      const panels: Record<WorkspaceTab, HTMLDivElement | null> = {
+        map: mapRef.current,
+        cockpit: cockpitRef.current,
+        brief: briefRef.current,
+      };
+      if (first.current) {
+        first.current = false;
+        TAB_ORDER.forEach((tab) => {
+          const el = panels[tab];
+          if (!el) return;
+          const on = tab === activeTab;
+          gsap.set(el, {
+            opacity: on ? 1 : 0,
+            scale: on ? 1 : 0.99,
+            pointerEvents: on ? "auto" : "none",
+            visibility: on ? "visible" : "hidden",
+          });
+        });
+        return;
+      }
+      TAB_ORDER.forEach((tab) => {
+        const el = panels[tab];
+        if (!el) return;
+        gsap.killTweensOf(el);
+        if (tab === activeTab) {
+          gsap.set(el, { visibility: "visible", pointerEvents: "auto", zIndex: 2 });
+          gsap.fromTo(el, { opacity: 0, scale: 0.985 }, { opacity: 1, scale: 1, duration: 0.36, ease: "power2.out" });
+        } else {
+          gsap.set(el, { pointerEvents: "none", zIndex: 1 });
+          gsap.to(el, {
+            opacity: 0,
+            duration: 0.24,
+            ease: "power2.in",
+            onComplete: () => {
+              if (useDrishtiStore.getState().activeTab !== tab) gsap.set(el, { visibility: "hidden" });
+            },
+          });
+        }
+      });
+    },
+    { dependencies: [activeTab] },
+  );
+
+  return (
+    <>
+      <div ref={mapRef} className="absolute inset-x-0 top-0 will-change-[opacity,transform]" style={{ bottom: SCRUBBER_ZONE }}>
+        <MapCanvas />
+      </div>
+      <div ref={cockpitRef} className="absolute inset-x-0 top-0 will-change-[opacity,transform]" style={{ bottom: SCRUBBER_ZONE }}>
+        <CockpitScene active={activeTab === "cockpit"} />
+      </div>
+      <div ref={briefRef} className="absolute inset-x-0 top-0 will-change-[opacity,transform]" style={{ bottom: SCRUBBER_ZONE }}>
+        <TripBriefView />
+      </div>
+    </>
+  );
+}
+
+/**
+ * The simulation stage root: canvases + floating controls + scrubber. Entering the Fullscreen API on
+ * this element yields a clean immersive 3D view (top bar & sidebar stay outside), Esc or the button exits.
+ */
+function StageRoot() {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const isFullscreen = useDrishtiStore((s) => s.isFullscreen);
+  const setFullscreen = useDrishtiStore((s) => s.setFullscreen);
+
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement === rootRef.current);
+    document.addEventListener("fullscreenchange", onChange);
+    document.addEventListener("webkitfullscreenchange", onChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+      document.removeEventListener("webkitfullscreenchange", onChange);
+    };
+  }, [setFullscreen]);
+
+  const toggle = async () => {
+    const el = rootRef.current;
+    if (!el) return;
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await el.requestFullscreen();
+    } catch {
+      /* fullscreen unavailable (iframe without allowfullscreen) — ignore */
+    }
+  };
+
+  return (
+    <div
+      ref={rootRef}
+      data-stage-root
+      className="absolute right-0 z-10 overflow-hidden bg-canvas"
+      style={{ left: OPEN_LEFT, top: TOPBAR_H, bottom: 16 }}
+    >
+      <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center">
+        <ViewSwitcher />
+      </div>
+      <button
+        type="button"
+        onClick={() => void toggle()}
+        title={isFullscreen ? "Exit fullscreen (Esc / F)" : "Fullscreen simulation (F)"}
+        aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+        className="absolute right-4 top-4 z-30 flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink-2 shadow-md transition-colors hover:bg-surface-3 hover:text-ink"
+      >
+        {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+      </button>
+
+      <ViewStage />
+      <CockpitHUD />
+      <div className="absolute inset-x-4 bottom-0 z-30" style={{ height: 84 }}>
+        <RouteScrubber docked />
+      </div>
+    </div>
+  );
+}
+
+/** Global workspace keyboard shortcuts (documented inside the TopBar `?` popover). */
+function useKeyboardShortcuts() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const s = useDrishtiStore.getState();
+      if (s.appStage !== "workspace") return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+      if (e.code === "Space") {
+        if (s.reactionTestState.phase !== "idle") return;
+        e.preventDefault();
+        s.togglePlaying();
+      } else if (e.key === "v" || e.key === "V") {
+        s.setActiveTab(TAB_ORDER[(TAB_ORDER.indexOf(s.activeTab) + 1) % TAB_ORDER.length]);
+      } else if (e.key === "1") s.setActiveTab("map");
+      else if (e.key === "2") s.setActiveTab("cockpit");
+      else if (e.key === "3") s.setActiveTab("brief");
+      else if (e.key === "w" || e.key === "W") s.jumpToWorst();
+      else if (e.key === "u" || e.key === "U") s.setUnsafeSim(!s.unsafeSim);
+      else if (e.key === "h" || e.key === "H") {
+        s.setHeadlightMode(HEADLIGHT_ORDER[(HEADLIGHT_ORDER.indexOf(s.headlightMode) + 1) % HEADLIGHT_ORDER.length]);
+      } else if (e.key === "r" || e.key === "R") {
+        if (!s.analysis) return;
+        s.setActiveTab("cockpit");
+        s.openReactionTest();
+      } else if (e.key === "f" || e.key === "F") {
+        const el = document.querySelector<HTMLElement>("[data-stage-root]");
+        if (!el) return;
+        if (document.fullscreenElement) void document.exitFullscreen();
+        else void el.requestFullscreen().catch(() => undefined);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+}
+
+function WorkspaceShell() {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useKeyboardShortcuts();
+  useEffect(() => {
+    if (!wrapRef.current) return;
+    gsap.fromTo(wrapRef.current, { opacity: 0 }, { opacity: 1, duration: 0.45, ease: "power2.out" });
+  }, []);
+  return (
+    <div ref={wrapRef} className="relative h-screen w-screen overflow-hidden bg-canvas font-sans text-ink select-none">
+      <StageRoot />
+      <TopBar />
+      <TelemetrySidebar />
+    </div>
+  );
+}
+
+function StageRouter() {
+  const appStage = useDrishtiStore((s) => s.appStage);
+  return appStage === "landing" ? <LandingView /> : <WorkspaceShell />;
+}
+
+export default function App() {
+  if (hasGoogleKey) {
+    return (
+      <APIProvider apiKey={GOOGLE_MAPS_API_KEY} libraries={["places", "marker", "maps"]} version="weekly">
+        <StageRouter />
+      </APIProvider>
+    );
+  }
+  return <StageRouter />;
+}
