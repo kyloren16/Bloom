@@ -57,8 +57,17 @@ function calcDangerScore(segment, visibilityM, pm25, pm10, precipitation, humidi
   const surface = segment.smoothness === 'intermediate' ? 0.25 : segment.surface === 'concrete' ? 0.15 : 0.05;
   const blackspot = nearestBsDistKm == null ? 0 : nearestBsDistKm <= 1 ? 1 : clamp01(1 - (nearestBsDistKm - 1) / 7);
 
-  const safeSpeedKmh = safeSpeedEstimate(visibilityM, segment.maxspeed, precipitation, humidity);
+  const surfPenalty = Math.max(0, surface - 0.05);
   const posted = segment.maxspeed || 90;
+  const riskScale = Math.max(
+    0.32,
+    1 - (0.20 * geometry + 0.20 * surfPenalty + 0.35 * blackspot + 0.18 * atmosphere),
+  );
+  const blackspotMin = Math.min(posted, 50);
+  const blackspotCap = blackspotMin + (posted - blackspotMin) * (1 - blackspot);
+  const advisoryPosted = Math.min(posted, blackspotCap, Math.max(15, posted * riskScale));
+  const visSafe = safeSpeedEstimate(visibilityM, advisoryPosted, precipitation, humidity);
+  const safeSpeedKmh = Math.round(Math.max(10, visSafe * (1 - 0.1 * blackspot)));
   const weightedBase = 0.45 * atmosphere + 0.22 * geometry + 0.18 * surface + 0.15 * blackspot;
   const atmoPeak = atmosphere * 0.92;
   const infraPeak = Math.max(geometry * 0.42, surface * 0.58, blackspot * 0.72);
@@ -99,7 +108,7 @@ function buildSegmentsFromCorridors(corridors) {
 
 /** GET /api/command/nh-grid -> All-India NH H3 Resolution-4 telemetry grid */
 router.get('/nh-grid', async (_req, res) => {
-  const cacheKey = 'cmd:nh-grid:v3';
+  const cacheKey = 'cmd:nh-grid:v4';
   const cached = await get(cacheKey);
   if (cached) {
     const cs = cacheStats();

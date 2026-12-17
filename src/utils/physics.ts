@@ -262,12 +262,15 @@ export function computePhysics(
   // Scale posted limit by road geometry, surface degradation, blackspot proximity, and haze risk
   const surfPenalty = Math.max(0, breakdown.surface - 0.05);
   const riskScale = Math.max(
-    0.4,
-    1 - (0.18 * breakdown.geometry + 0.18 * surfPenalty + 0.15 * breakdown.blackspot + 0.15 * breakdown.atmosphere),
+    0.32,
+    1 - (0.20 * breakdown.geometry + 0.20 * surfPenalty + 0.35 * breakdown.blackspot + 0.18 * breakdown.atmosphere),
   );
-  const advisoryPosted = Math.min(posted, Math.max(15, posted * riskScale));
+  // MoRTH blackspot speed calming: taper posted ceiling down toward 50 km/h within 1 km of fatal crash zones
+  const blackspotMin = Math.min(posted, 50);
+  const blackspotCap = blackspotMin + (posted - blackspotMin) * (1 - breakdown.blackspot);
+  const advisoryPosted = Math.min(posted, blackspotCap, Math.max(15, posted * riskScale));
   const visSafe = safeSpeedKmh(mu, effectiveVis, advisoryPosted);
-  const safeSpeed = Math.max(10, visSafe * (1 - 0.12 * breakdown.blackspot));
+  const safeSpeed = Math.max(10, visSafe * (1 - 0.1 * breakdown.blackspot));
   const safeHeadway = safeHeadwayM(safeSpeed);
 
   const weightedBase =

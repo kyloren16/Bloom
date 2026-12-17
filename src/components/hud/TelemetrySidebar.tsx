@@ -190,9 +190,9 @@ export function TelemetrySidebar() {
   const forecastTs = analysis?.hourlyTimestamps[departureHourOffset];
 
   const riskRows: Array<{ key: keyof DangerBreakdown; label: string; weight: string }> = [
-    { key: "atmosphere", label: "Visibility / PM2.5", weight: "40%" },
-    { key: "geometry", label: "Width / divider", weight: "25%" },
-    { key: "surface", label: "Surface / smoothness", weight: "20%" },
+    { key: "atmosphere", label: "Visibility / PM2.5", weight: "45%" },
+    { key: "geometry", label: "Width / divider", weight: "22%" },
+    { key: "surface", label: "Surface / smoothness", weight: "18%" },
     { key: "blackspot", label: "Blackspot proximity", weight: "15%" },
   ];
 
