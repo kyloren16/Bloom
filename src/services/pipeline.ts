@@ -1,10 +1,12 @@
 import type { ApiName, ApiStatus, LatLng, Place, PipelineStage, RouteAnalysis, Waypoint } from "@/types";
 import { nearestBlackspot } from "@/services/blackspots";
 import { fetchAirBatch, fetchWeatherBatch } from "@/services/openMeteo";
+import { fetchFusedAtmosphereBatch } from "@/services/backendAtmosphere";
 import { fetchRoadMetaBatch, inferRoadFromHint } from "@/services/overpass";
 import { fetchRoute } from "@/services/routing";
 import { cumulativeDistances, sampleRoute } from "@/utils/geo";
 import { computePhysics } from "@/utils/physics";
+import { effectiveVisibilityFor } from "@/utils/atmosphere";
 
 export const SAMPLE_STEP_KM = 5;
 
@@ -47,18 +49,24 @@ export async function runPipeline(
   hooks.health("air", "loading");
   hooks.health("osm", "loading");
 
-  const weatherP = fetchWeatherBatch(samples, signal).then(
-    (w) => (hooks.health("weather", "ok", "24h hourly forecast"), w),
-    (e: Error) => {
-      hooks.health("weather", "error", e.message);
-      throw e;
+  const atmosphereP = fetchFusedAtmosphereBatch(samples, signal).then(
+    (result) => {
+      hooks.health("weather", "ok", "Backend smog-adjusted visibility + METAR");
+      hooks.health("air", "ok", "CAMS + ground station fusion");
+      return result;
     },
-  );
-  const airP = fetchAirBatch(samples, signal).then(
-    (a) => (hooks.health("air", "ok", "Current + 24h CAMS"), a),
-    (e: Error) => {
-      hooks.health("air", "error", e.message);
-      throw e;
+    async (error: Error) => {
+      if (signal?.aborted) throw error;
+      hooks.health("weather", "fallback", "Backend unavailable; direct Open-Meteo weather");
+      hooks.health("air", "fallback", "Backend unavailable; direct CAMS air quality");
+      const [weather, air] = await Promise.all([fetchWeatherBatch(samples, signal), fetchAirBatch(samples, signal)]);
+      const hourly = weather.hourly.map((slots, i) => slots.map((slot, h) => ({
+        ...slot,
+        rawModelVisibilityM: slot.visibility,
+        visibility: effectiveVisibilityFor(slot.visibility, air.hourly[i][h].pm2_5, air.hourly[i][h].pm10),
+        visSource: "cams_visual_estimate",
+      })));
+      return { weather: { ...weather, current: hourly.map((slots) => slots[0]), hourly }, air };
     },
   );
   const roadP = fetchRoadMetaBatch(
@@ -84,7 +92,7 @@ export async function runPipeline(
     },
   );
 
-  const [weatherBatch, airBatch, roads] = await Promise.all([weatherP, airP, roadP]);
+  const [{ weather: weatherBatch, air: airBatch }, roads] = await Promise.all([atmosphereP, roadP]);
 
   hooks.stage("physics", "Stopping-distance physics & 24h composite danger scoring");
   const waypoints: Waypoint[] = samples.map((s, i) => {

@@ -6,7 +6,13 @@ import * as THREE from "three";
 import type * as THREEType from "three";
 import type { LandingAnchorTelemetry } from "@/types";
 import { AtmosphereRig } from "@/components/three/volumetrics/AtmosphereRig";
-import { addPointLight, LAMP_ROAD_GAIN, lightState, setAtmosphereTarget } from "@/components/three/volumetrics/lightingState";
+import {
+  addPointLight,
+  LAMP_ROAD_GAIN,
+  lightState,
+  lightingConfig,
+  setAtmosphereTarget,
+} from "@/components/three/volumetrics/lightingState";
 import { SmogVolumeEffect } from "@/components/three/volumetrics/SmogVolumeEffect";
 import { StreetLights } from "@/components/three/volumetrics/StreetLights";
 import { ROAD_FRAG, ROAD_VERT } from "@/components/three/shaders";
@@ -119,11 +125,20 @@ function LandingExpressway({
     [roadMat, tailMat, hazardMat, headOnMat, bodyMat, postMat, eyeMat, barrierMat],
   );
 
+  // Urban skyglow so the smog reads as a luminous haze at night rather than a black void
+  useEffect(() => {
+    lightingConfig.skyglowFloor = 0.11;
+    return () => {
+      lightingConfig.skyglowFloor = 0;
+    };
+  }, []);
+
   // Live calibration: current time + live visibility / PM2.5 / humidity at the Yamuna Expy anchor
   const sun = useMemo(() => sunPosition(Date.now(), { lat: 28.4595, lng: 77.502 }, 0), [anchor.observedAt]);
   useEffect(() => {
     const model = modelAtmosphere({
       visibilityM: anchor.visibility ?? 320,
+      weatherVisibilityM: anchor.rawModelVisibilityM ?? undefined,
       pm2_5: anchor.pm2_5 ?? 140,
       humidityPct: anchor.humidity ?? 85,
       temperatureC: anchor.temperature ?? 14,
@@ -258,6 +273,35 @@ function LandingExpressway({
 
       <StreetLights getScroll={() => scrollRef.current} getLayout={() => LAMP_LAYOUT} viewerZ={4} aheadSign={-1} />
 
+      {/* Overhead gantry silhouette dissolving in the smog + a parked truck on the shoulder */}
+      <group position={[ROAD_CENTER_X, 0, -96]}>
+        <mesh position={[-ROAD_HALF + 1.4, 3.4, 0]} material={barrierMat}>
+          <boxGeometry args={[0.4, 6.8, 0.4]} />
+        </mesh>
+        <mesh position={[ROAD_HALF - 1.4, 3.4, 0]} material={barrierMat}>
+          <boxGeometry args={[0.4, 6.8, 0.4]} />
+        </mesh>
+        <mesh position={[0, 6.5, 0]} material={barrierMat}>
+          <boxGeometry args={[ROAD_HALF * 2 - 1.6, 0.55, 0.35]} />
+        </mesh>
+        <mesh position={[-3.1, 5.9, 0.3]}>
+          <boxGeometry args={[3.4, 1.5, 0.12]} />
+          <meshBasicMaterial color="#20303c" />
+        </mesh>
+      </group>
+      <group position={[ROAD_CENTER_X + ROAD_HALF - 2.6, 0, -132]}>
+        <mesh position={[0, 1.9, 0]} material={bodyMat}>
+          <boxGeometry args={[2.4, 3.2, 7.2]} />
+        </mesh>
+        <mesh position={[0, 0.55, 0]} material={bodyMat}>
+          <boxGeometry args={[2.3, 0.5, 7.2]} />
+        </mesh>
+        <mesh position={[0, 0.72, 3.62]}>
+          <boxGeometry args={[2.1, 0.12, 0.04]} />
+          <meshBasicMaterial color="#5a4a44" />
+        </mesh>
+      </group>
+
       {/* Distant vehicles fading into the fog curtain */}
       {DISTANT_CARS.map((c, idx) => (
         <group
@@ -313,11 +357,51 @@ function LandingExpressway({
 
 function Volumetrics({ motionRef }: { motionRef: React.MutableRefObject<LandingMotionRef> }) {
   const camera = useThree((s) => s.camera);
-  const effect = useMemo(() => new SmogVolumeEffect(camera, { steps: 14, maxDist: 420 }), [camera]);
+  // The landing is a cinematic establishing shot: the live-derived extinction is amplified so the
+  // corridor reads as genuinely smothered, and the ground-fog layer is thickened to fill the frame.
+  const effect = useMemo(
+    () =>
+      new SmogVolumeEffect(camera, {
+        steps: 16,
+        maxDist: 460,
+        densityScale: 2.15,
+        fogHeightScale: 1.95,
+      }),
+    [camera],
+  );
   useEffect(() => () => effect.dispose(), [effect]);
-  useFrame(() => {
-    effect.scroll = motionRef.current.depart * 40;
+
+  const ray = useMemo(() => new THREE.Vector3(), []);
+  const target = useMemo(() => new THREE.Vector3(-1.2, 0.8, -17), []);
+  const smooth = useRef({ x: 0, y: 0 });
+  const started = useRef(0);
+
+  useFrame((state, delta) => {
+    const m = motionRef.current;
+    effect.scroll = m.depart * 40;
+
+    // Cursor → world ray: place the cleared-air sphere along the pointer at ~17 m,
+    // so moving the mouse physically sweeps a window through the smoke volume.
+    smooth.current.x += (m.pointerX - smooth.current.x) * Math.min(1, delta * 8);
+    smooth.current.y += (m.pointerY - smooth.current.y) * Math.min(1, delta * 8);
+    ray.set(smooth.current.x, -smooth.current.y, 0.5).unproject(camera).sub(camera.position).normalize();
+    target.copy(camera.position).addScaledVector(ray, 9.5);
+    target.y = Math.min(Math.max(target.y, 0.6), 6.0);
+    effect.clearTarget = target;
+    effect.clearRadius = 13;
+    // Guaranteed on-screen window under the pointer (the world volume adds parallax on top)
+    effect.clearScreen.set(
+      Math.min(1, Math.max(0, (smooth.current.x * 0.5 + 0.5))),
+      Math.min(1, Math.max(0, (0.5 - smooth.current.y * 0.5))),
+    );
+    effect.clearScreenRadius.set(0.26, 0.34);
+
+    started.current = Math.min(1, started.current + delta / 1.1);
+    // Clearing fades out as the camera plunges forward on the GSAP departure
+    effect.clearAmount = 0.97 * started.current * (1 - m.depart * 0.85);
+    void state;
   });
+
   return <primitive object={effect} dispose={null} />;
 }
 
@@ -349,7 +433,7 @@ export function LandingFogCanvas({ anchor, motionRef }: LandingFogCanvasProps) {
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "radial-gradient(ellipse 85% 75% at 50% 48%, rgba(23,25,28,0.08) 0%, rgba(23,25,28,0.6) 100%), linear-gradient(180deg, rgba(23,25,28,0.5) 0%, rgba(23,25,28,0.06) 28%, rgba(23,25,28,0.1) 72%, rgba(23,25,28,0.7) 100%)",
+            "radial-gradient(ellipse 88% 80% at 50% 50%, rgba(23,25,28,0.02) 0%, rgba(23,25,28,0.42) 100%), linear-gradient(180deg, rgba(23,25,28,0.42) 0%, rgba(23,25,28,0.02) 30%, rgba(23,25,28,0.04) 74%, rgba(23,25,28,0.55) 100%)",
         }}
       />
     </div>

@@ -1,11 +1,15 @@
 import {
   ArrowLeft,
   ArrowLeftRight,
+  Check,
+  ChevronDown,
   Eye,
   HelpCircle,
   Loader2,
   MapPin,
   Navigation,
+  Route,
+  Sparkles,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -30,6 +34,7 @@ const SHORTCUTS: Array<{ keys: string; desc: string }> = [
   { keys: "W", desc: "Jump to worst danger segment" },
   { keys: "U", desc: "Toggle unsafe 100 km/h braking overlay" },
   { keys: "H", desc: "Cycle headlights (Low / Yellow Fog / High)" },
+  { keys: "C", desc: "Toggle clean HUD mode in 3D Cockpit" },
   { keys: "R", desc: "Open reaction-time reflex test in 3D" },
   { keys: "F", desc: "Toggle fullscreen simulation (Esc exits)" },
   { keys: "← / →", desc: "Step route scrubber (when focused)" },
@@ -77,15 +82,21 @@ export function TopBar() {
   );
   const loading = useDrishtiStore(selectIsLoading);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [corridorsOpen, setCorridorsOpen] = useState(false);
   const helpRef = useRef<HTMLDivElement>(null);
+  const corridorsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!helpOpen) return;
     const onDoc = (e: MouseEvent) => {
-      if (!helpRef.current?.contains(e.target as Node)) setHelpOpen(false);
+      const target = e.target as Node;
+      if (helpOpen && !helpRef.current?.contains(target)) setHelpOpen(false);
+      if (corridorsOpen && !corridorsRef.current?.contains(target)) setCorridorsOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setHelpOpen(false);
+      if (e.key === "Escape") {
+        setHelpOpen(false);
+        setCorridorsOpen(false);
+      }
     };
     document.addEventListener("mousedown", onDoc);
     window.addEventListener("keydown", onKey);
@@ -93,185 +104,242 @@ export function TopBar() {
       document.removeEventListener("mousedown", onDoc);
       window.removeEventListener("keydown", onKey);
     };
-  }, [helpOpen]);
+  }, [helpOpen, corridorsOpen]);
 
   const activePreset = ROUTE_PRESETS.find(
     (p) => p.origin.label === origin?.label && p.destination.label === destination?.label,
   );
 
   const hasError = Object.values(health).some((h) => h.status === "error");
-  const status = loading
-    ? { color: "#FBBC04", label: "Loading…" }
+  const statusColor = loading
+    ? "#FBBC04"
     : stage === "error"
-      ? { color: "#EA4335", label: "Pipeline error" }
+      ? "#EA4335"
       : stage === "done"
         ? hasError
-          ? { color: "#FBBC04", label: "Partial data" }
-          : { color: "#34A853", label: "Live data" }
-        : { color: "#5F6368", label: "Standby" };
+          ? "#FBBC04"
+          : "#34A853"
+        : "#5F6368";
+
+  const statusLabel = loading
+    ? "Loading…"
+    : stage === "error"
+      ? "Pipeline error"
+      : stage === "done"
+        ? hasError
+          ? "Partial live data"
+          : "Live telemetry"
+        : "Standby";
 
   return (
-    <header className="pointer-events-auto absolute inset-x-0 top-0 z-40 flex h-16 items-center gap-3 border-b border-line bg-surface px-4">
-      {/* Brand + subtle ← Home return button */}
-      <div className="flex shrink-0 items-center gap-2">
+    <header className="pointer-events-auto absolute inset-x-0 top-0 z-40 flex h-16 items-center justify-between gap-3 border-b border-line bg-surface px-4">
+      {/* Brand area: Compact, elegant, Home link */}
+      <div className="flex shrink-0 items-center gap-3">
         <button
           type="button"
           onClick={() => setAppStage("landing")}
-          title="Return to landing view"
-          className="group flex items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-surface-3"
+          title="Return to 3D Fog Landing"
+          className="group flex items-center gap-2.5 rounded-xl px-2 py-1.5 transition-colors hover:bg-surface-2"
         >
-          <div className="relative flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface-2">
+          <div className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface-2 transition-colors group-hover:border-accent">
             <Eye size={16} className="text-accent transition-opacity group-hover:opacity-0" />
             <ArrowLeft
               size={15}
               className="absolute text-accent opacity-0 transition-opacity group-hover:opacity-100"
             />
           </div>
-          <div className="leading-none">
-            <span className="block text-base font-semibold text-ink">Drishti</span>
-            <span className="mt-0.5 hidden text-[10px] text-ink-3 group-hover:text-accent sm:block">
-              ← Home
-            </span>
+          <div className="flex items-center gap-2">
+            <span className="text-base font-semibold tracking-tight text-ink">Drishti</span>
+            <span
+              className="h-2 w-2 rounded-full transition-transform group-hover:scale-125"
+              style={{ background: statusColor }}
+              title={`Status: ${statusLabel}`}
+            />
           </div>
         </button>
-
-        <span
-          className="hidden items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface-2 px-2.5 py-1 text-xs text-ink-2 2xl:inline-flex"
-          title="Open the ? menu for full live API pipeline status"
-        >
-          <span className="h-1.5 w-1.5 rounded-full" style={{ background: status.color }} />
-          {status.label}
-        </span>
       </div>
 
-      {/* Route search inputs (always synced when preset chips are clicked) */}
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        <PlaceInput
-          inputId="topbar-origin"
-          icon={<Navigation size={14} />}
-          placeholder="Origin"
-          value={origin}
-          onSelect={setOrigin}
-          className="min-w-[160px] xl:min-w-[190px]"
-        />
+      {/* Unified Google Maps Navigation Capsule (Clean, single container) */}
+      <div className="flex min-w-0 max-w-[620px] flex-1 items-center rounded-xl border border-line bg-surface-2 p-1 shadow-sm transition-colors focus-within:border-accent/70">
+        <div className="flex min-w-0 flex-1 items-center">
+          <PlaceInput
+            inputId="topbar-origin"
+            icon={<Navigation size={13} className="text-accent" />}
+            placeholder="Origin"
+            value={origin}
+            onSelect={setOrigin}
+            borderless
+            className="min-w-[120px]"
+          />
+        </div>
+
         <button
           type="button"
           onClick={swapEndpoints}
           disabled={!origin && !destination}
           title="Swap origin and destination"
-          className="flex h-10 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-surface-2 text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:text-ink-3"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <ArrowLeftRight size={14} />
+          <ArrowLeftRight size={13} />
         </button>
-        <PlaceInput
-          inputId="topbar-destination"
-          icon={<MapPin size={14} />}
-          placeholder="Destination"
-          value={destination}
-          onSelect={setDestination}
-          className="min-w-[160px] xl:min-w-[190px]"
-        />
+
+        <div className="flex min-w-0 flex-1 items-center">
+          <PlaceInput
+            inputId="topbar-destination"
+            icon={<MapPin size={13} className="text-warn" />}
+            placeholder="Destination"
+            value={destination}
+            onSelect={setDestination}
+            borderless
+            className="min-w-[120px]"
+          />
+        </div>
+
         <button
           type="button"
           onClick={() => void analyze()}
           disabled={loading || !origin || !destination}
-          className="flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-sm font-semibold text-surface transition-colors hover:bg-[#AECBFA] disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
+          className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-surface transition-all hover:bg-[#AECBFA] disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
         >
-          {loading && <Loader2 size={14} className="animate-spin" />}
-          {loading ? "Loading…" : "Analyze"}
+          {loading ? <Loader2 size={13} className="animate-spin" /> : null}
+          {loading ? "Analyzing…" : "Analyze"}
         </button>
       </div>
 
-      {/* Single-row preset corridor chips */}
-      <div className="hidden shrink-0 items-center gap-1.5 min-[1180px]:flex">
-        {ROUTE_PRESETS.map((p, idx) => (
+      {/* Right Controls: Single Corridors Menu + Help */}
+      <div className="flex shrink-0 items-center gap-2">
+        {/* Corridors Dropdown (Replaces 4 cluttering buttons with 1 elegant selector) */}
+        <div ref={corridorsRef} className="relative">
           <button
-            key={p.id}
             type="button"
-            title={`${p.label} (${p.highway})`}
-            disabled={loading}
-            onClick={() => {
-              setRoute(p.origin, p.destination, p.via);
-              void useDrishtiStore.getState().analyze();
-            }}
+            onClick={() => setCorridorsOpen((o) => !o)}
+            aria-expanded={corridorsOpen}
             className={cn(
-              "whitespace-nowrap rounded-full border px-2.5 py-1.5 text-xs transition-colors disabled:cursor-not-allowed disabled:text-ink-3",
-              idx === 3 && "hidden min-[1340px]:inline-flex",
-              activePreset?.id === p.id
-                ? "border-accent/60 bg-surface-3 text-ink"
+              "flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-medium transition-colors",
+              activePreset
+                ? "border-accent/50 bg-surface-2 text-ink"
                 : "border-line bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink",
             )}
           >
-            {p.label}
+            <Sparkles size={13} className="text-accent" />
+            <span className="hidden sm:inline">
+              {activePreset ? activePreset.label : "Corridors"}
+            </span>
+            <span className="sm:hidden">Corridors</span>
+            <ChevronDown size={13} className={cn("transition-transform duration-200", corridorsOpen && "rotate-180")} />
           </button>
-        ))}
-      </div>
 
-      {/* Help / Keyboard shortcuts & Live API Health popover */}
-      <div ref={helpRef} className="relative shrink-0">
-        <button
-          type="button"
-          onClick={() => setHelpOpen((o) => !o)}
-          aria-expanded={helpOpen}
-          aria-label="Keyboard shortcuts and live API status"
-          title="Keyboard shortcuts & API status"
-          className={cn(
-            "flex h-9 w-9 items-center justify-center rounded-full border border-line text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink",
-            helpOpen ? "bg-surface-3 text-ink" : "bg-surface-2",
-          )}
-        >
-          <HelpCircle size={16} />
-        </button>
-
-        {helpOpen && (
-          <div className="absolute right-0 top-[calc(100%+8px)] z-50 w-[368px] rounded-xl border border-line bg-surface p-4 shadow-2xl">
-            <div className="overline">Keyboard shortcuts</div>
-            <ul className="mt-2.5 space-y-1.5">
-              {SHORTCUTS.map((sc) => (
-                <li key={sc.keys} className="flex items-center justify-between gap-3 text-xs">
-                  <span className="text-ink-2">{sc.desc}</span>
-                  <kbd className="shrink-0 rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-ink">
-                    {sc.keys}
-                  </kbd>
-                </li>
-              ))}
-            </ul>
-
-            <div className="mt-4 border-t border-line pt-3">
-              <div className="flex items-center justify-between">
-                <span className="overline">Live data pipelines</span>
-                <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-2">
-                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: status.color }} />
-                  {status.label}
-                </span>
+          {corridorsOpen && (
+            <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[270px] rounded-xl border border-line bg-surface p-1.5 shadow-2xl">
+              <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-3">
+                Quick Highway Presets
               </div>
-              <ul className="mt-2 space-y-1.5">
-                {(Object.keys(API_LABEL) as ApiName[]).map((k) => {
-                  const h = health[k];
+              <div className="space-y-0.5">
+                {ROUTE_PRESETS.map((p) => {
+                  const isSelected = activePreset?.id === p.id;
                   return (
-                    <li key={k} className="flex items-start justify-between gap-2 text-[11px]">
-                      <span className="flex items-center gap-1.5 text-ink">
-                        <span
-                          className="h-1.5 w-1.5 shrink-0 rounded-full"
-                          style={{ background: healthDot(h.status) }}
-                        />
-                        {API_LABEL[k]}
-                      </span>
-                      <span className="truncate text-right text-ink-3" title={h.detail}>
-                        {h.detail ?? h.status}
-                      </span>
-                    </li>
+                    <button
+                      key={p.id}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => {
+                        setRoute(p.origin, p.destination, p.via);
+                        setCorridorsOpen(false);
+                        void useDrishtiStore.getState().analyze();
+                      }}
+                      className={cn(
+                        "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors",
+                        isSelected
+                          ? "bg-surface-3 font-semibold text-accent"
+                          : "text-ink hover:bg-surface-2",
+                      )}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 truncate">
+                          <Route size={12} className="shrink-0 text-ink-3" />
+                          <span>{p.label}</span>
+                        </div>
+                        <div className="ml-4 truncate text-[10px] text-ink-3">{p.highway}</div>
+                      </div>
+                      {isSelected && <Check size={14} className="shrink-0 text-accent" />}
+                    </button>
                   );
                 })}
-              </ul>
-              {!hasGoogleKey && (
-                <div className="mt-2 rounded-md border border-line bg-surface-2 px-2.5 py-1.5 text-[10px] text-ink-2">
-                  No Google Maps key set — running live on OSRM + OpenFreeMap vector tiles.
-                </div>
-              )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
+
+        {/* Help / Keyboard shortcuts popover */}
+        <div ref={helpRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setHelpOpen((o) => !o)}
+            aria-expanded={helpOpen}
+            aria-label="Keyboard shortcuts and live API status"
+            title="Shortcuts & API status"
+            className={cn(
+              "flex h-9 w-9 items-center justify-center rounded-xl border border-line text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink",
+              helpOpen ? "bg-surface-3 text-ink" : "bg-surface-2",
+            )}
+          >
+            <HelpCircle size={15} />
+          </button>
+
+          {helpOpen && (
+            <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[350px] rounded-xl border border-line bg-surface p-4 shadow-2xl">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
+                Keyboard Shortcuts
+              </div>
+              <ul className="mt-2.5 space-y-1.5">
+                {SHORTCUTS.map((sc) => (
+                  <li key={sc.keys} className="flex items-center justify-between gap-3 text-xs">
+                    <span className="text-ink-2">{sc.desc}</span>
+                    <kbd className="shrink-0 rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-ink">
+                      {sc.keys}
+                    </kbd>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-4 border-t border-line pt-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
+                    Live Data Pipelines
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-2">
+                    <span className="h-1.5 w-1.5 rounded-full" style={{ background: statusColor }} />
+                    {statusLabel}
+                  </span>
+                </div>
+                <ul className="mt-2 space-y-1.5">
+                  {(Object.keys(API_LABEL) as ApiName[]).map((k) => {
+                    const h = health[k];
+                    return (
+                      <li key={k} className="flex items-start justify-between gap-2 text-[11px]">
+                        <span className="flex items-center gap-1.5 text-ink">
+                          <span
+                            className="h-1.5 w-1.5 shrink-0 rounded-full"
+                            style={{ background: healthDot(h.status) }}
+                          />
+                          {API_LABEL[k]}
+                        </span>
+                        <span className="truncate text-right text-ink-3" title={h.detail}>
+                          {h.detail ?? h.status}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {!hasGoogleKey && (
+                  <div className="mt-2.5 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[10px] text-ink-2">
+                    Running live on OSRM router + OpenFreeMap vector tiles.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

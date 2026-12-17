@@ -33,7 +33,7 @@ export function TimeOfDayCard() {
     if (!t || !analysis) return null;
     const timeMs = analysis.hourlyTimestamps[departureHourOffset] ?? Date.now();
     const sun = sunPosition(timeMs, { lat: t.lat, lng: t.lng }, t.heading);
-    const model = modelAtmosphere({ visibilityM: t.visibility, pm2_5: t.pm2_5, humidityPct: t.humidity, temperatureC: t.temperature });
+    const model = modelAtmosphere({ visibilityM: t.visibility, weatherVisibilityM: t.rawModelVisibilityM, pm2_5: t.pm2_5, humidityPct: t.humidity, temperatureC: t.temperature });
     return { timeMs, sun, model };
   }, [t, analysis, departureHourOffset]);
 

@@ -2,7 +2,7 @@ import { Bloom, EffectComposer, ToneMapping } from "@react-three/postprocessing"
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ToneMappingMode } from "postprocessing";
 import type * as THREE from "three";
-import { useEffect, useMemo, useRef } from "react";
+import { createRef, useEffect, useMemo, useRef, type RefObject } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { ARBrakingOverlay } from "@/components/three/ARBrakingOverlay";
 import { AtmosphereRig } from "@/components/three/volumetrics/AtmosphereRig";
@@ -11,16 +11,19 @@ import { HeadlightRig } from "@/components/three/HeadlightRig";
 import { Highway } from "@/components/three/Highway";
 import { PiPMinimap } from "@/components/three/PiPMinimap";
 import { ReactionTestOverlay } from "@/components/three/ReactionTestOverlay";
+import { ParticulatePass, SmogParticulates } from "@/components/three/SmogParticulates";
+import { PREVIEW_FPS, PREVIEW_HEIGHT, PREVIEW_WIDTH, publishPreviewFrame } from "@/components/three/previewFrames";
 import { activeSpeedKmh, sceneState, useSceneDriver } from "@/components/three/sceneState";
 import { SmogVolumeEffect } from "@/components/three/volumetrics/SmogVolumeEffect";
 import { StreetLights, lampLayout } from "@/components/three/volumetrics/StreetLights";
-import { useActiveTelemetry } from "@/hooks/useActiveTelemetry";
 import { useDrishtiStore } from "@/store/useDrishtiStore";
 import { audioEngine } from "@/utils/audioEngine";
 import { clamp } from "@/utils/geo";
 
 /** Per-frame integration: road scroll, vehicle-class eye height, braking nose-dive & audio hum. */
-function FrameDriver({ active }: { active: boolean }) {
+type Windshield = Record<"mist" | "wipers" | "warning", RefObject<HTMLDivElement | null>>;
+
+function FrameDriver({ active, windshield }: { active: boolean; windshield: Windshield }) {
   const { camera } = useThree();
   const prevCollision = useRef(false);
 
@@ -47,6 +50,22 @@ function FrameDriver({ active }: { active: boolean }) {
     const isUnsafeNow = active && sceneState.collision && !sceneState.reaction.active;
     if (isUnsafeNow && !prevCollision.current) audioEngine.playWarningChime(false);
     prevCollision.current = isUnsafeNow;
+
+    if (active) {
+      const { humidity, vehicleClass, defoggerOn, headlightMode, effectiveVisibility, hasRoute } = sceneState;
+      const mist = hasRoute && humidity >= 88 && vehicleClass !== "two_wheeler";
+      const opacity = mist && !defoggerOn ? clamp((humidity - 86) / 14, 0.28, 0.72).toFixed(3) : "0";
+      const glareWarning = hasRoute && headlightMode === "high" && effectiveVisibility < 450;
+      if (windshield.mist.current && windshield.mist.current.style.opacity !== opacity) {
+        windshield.mist.current.style.opacity = opacity;
+      }
+      if (windshield.wipers.current && windshield.wipers.current.hidden === (mist && defoggerOn)) {
+        windshield.wipers.current.hidden = !(mist && defoggerOn);
+      }
+      if (windshield.warning.current && windshield.warning.current.hidden === glareWarning) {
+        windshield.warning.current.hidden = !glareWarning;
+      }
+    }
   });
 
   return null;
@@ -162,7 +181,7 @@ function VehicleForeground() {
 /** Wires the custom volumetric effect into the composer and feeds it the road scroll. */
 function Volumetrics() {
   const camera = useThree((s) => s.camera);
-  const effect = useMemo(() => new SmogVolumeEffect(camera, { steps: 16, maxDist: 520 }), [camera]);
+  const effect = useMemo(() => new SmogVolumeEffect(camera, { steps: 16, maxDist: 520, optics: sceneState }), [camera]);
   useEffect(() => () => effect.dispose(), [effect]);
   useFrame(() => {
     effect.scroll = sceneState.scroll;
@@ -181,16 +200,31 @@ function Lamps() {
   );
 }
 
+function PreviewFrames({ enabled }: { enabled: boolean }) {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    if (!enabled) return;
+    const timer = window.setInterval(() => { if (!document.hidden) invalidate(); }, 1000 / PREVIEW_FPS);
+    invalidate();
+    return () => window.clearInterval(timer);
+  }, [enabled, invalidate]);
+  // Priority 2 runs after the composer's fog, particles, bloom and tone mapping.
+  useFrame(({ gl }) => { if (enabled) publishPreviewFrame(gl.domElement); }, 2);
+  return null;
+}
+
 export function CockpitScene({ active }: { active: boolean }) {
   useSceneDriver();
-  const t = useActiveTelemetry(10);
-  const { hasRoute, defoggerOn, audioEnabled, voiceEnabled, headlightMode } = useDrishtiStore(
+  const particles = useMemo(() => new ParticulatePass(), []);
+  const windshield = useMemo<Windshield>(() => ({
+    mist: createRef<HTMLDivElement>(), wipers: createRef<HTMLDivElement>(), warning: createRef<HTMLDivElement>(),
+  }), []);
+  const { hasRoute, preview, audioEnabled, voiceEnabled } = useDrishtiStore(
     useShallow((s) => ({
       hasRoute: s.analysis !== null,
-      defoggerOn: s.defoggerOn,
+      preview: s.activeTab === "map" && s.analysis !== null,
       audioEnabled: s.audioEnabled,
       voiceEnabled: s.voiceEnabled,
-      headlightMode: s.headlightMode,
     })),
   );
 
@@ -200,25 +234,16 @@ export function CockpitScene({ active }: { active: boolean }) {
   }, [audioEnabled, active]);
 
   useEffect(() => {
-    if (!active || !voiceEnabled || !t) return;
-    audioEngine.maybeSpeakAdvisory(t.distanceKm, t.visibility, t.safeSpeed, t.dangerScore);
-  }, [active, voiceEnabled, t?.waypointIndex, t?.visibility, t?.safeSpeed, t?.dangerScore, t?.distanceKm]);
-
-  useEffect(() => {
     if (!voiceEnabled) audioEngine.cancelSpeech();
   }, [voiceEnabled]);
-
-  const humidity = t?.humidity ?? 50;
-  const vehicleClass = useDrishtiStore.getState().vehicleClass;
-  const highHumidity = humidity >= 88 && vehicleClass !== "two_wheeler";
-  const mistOpacity = highHumidity && !defoggerOn ? clamp((humidity - 86) / 14, 0.28, 0.72) : 0;
-  const glareWarning = headlightMode === "high" && !!t && t.visibility < 450;
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-canvas">
       <Canvas
-        dpr={[1, 1.5]}
-        frameloop={active ? "always" : "never"}
+        style={preview ? { width: PREVIEW_WIDTH, height: PREVIEW_HEIGHT } : undefined}
+        resize={{ offsetSize: true }}
+        dpr={preview ? 1 : [1, 1.5]}
+        frameloop={active ? "always" : preview ? "demand" : "never"}
         gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}
         camera={{ fov: 58, near: 0.1, far: 2600, position: [0, 1.18, 0.2] }}
         onCreated={({ camera }) => {
@@ -226,9 +251,10 @@ export function CockpitScene({ active }: { active: boolean }) {
         }}
       >
         <AtmosphereRig />
-        <FrameDriver active={active} />
+        <FrameDriver active={active} windshield={windshield} />
         <ambientLight intensity={0.02} />
         <HeadlightRig />
+        <SmogParticulates pass={particles} />
         <Lamps />
         <Highway />
         <HazardVehicle />
@@ -236,9 +262,11 @@ export function CockpitScene({ active }: { active: boolean }) {
         <VehicleForeground />
         <EffectComposer multisampling={0}>
           <Volumetrics />
+          <primitive object={particles} dispose={null} />
           <Bloom luminanceThreshold={1.05} luminanceSmoothing={0.3} intensity={0.9} mipmapBlur radius={0.7} />
           <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         </EffectComposer>
+        <PreviewFrames enabled={preview} />
       </Canvas>
 
       <div
@@ -250,26 +278,22 @@ export function CockpitScene({ active }: { active: boolean }) {
       />
 
       <div
+        ref={windshield.mist}
         className="pointer-events-none absolute inset-0 transition-opacity duration-700"
         style={{
-          opacity: mistOpacity,
+          opacity: 0,
           background:
             "radial-gradient(ellipse 58% 52% at 50% 48%, rgba(206,216,226,0) 40%, rgba(202,212,222,0.34) 76%, rgba(190,202,214,0.62) 100%)",
         }}
       />
-      {highHumidity && defoggerOn && (
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="wiper-blade absolute bottom-0 left-[38%] h-[68%] w-[3px] origin-bottom bg-[#17191c]/70" />
-          <div className="wiper-blade wiper-blade-r absolute bottom-0 left-[72%] h-[62%] w-[3px] origin-bottom bg-[#17191c]/70" />
-        </div>
-      )}
+      <div hidden ref={windshield.wipers} className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="wiper-blade absolute bottom-0 left-[38%] h-[68%] w-[3px] origin-bottom bg-[#17191c]/70" />
+        <div className="wiper-blade wiper-blade-r absolute bottom-0 left-[72%] h-[62%] w-[3px] origin-bottom bg-[#17191c]/70" />
+      </div>
 
-      {glareWarning && (
-        <div className="pointer-events-none absolute left-1/2 top-[68px] z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-warn/60 bg-[#3A2F10] px-3 py-1 text-[11px] font-medium text-warn">
-          High-beam backscatter glare — switch to Low Beam or Yellow Fog (3000K)
-        </div>
-      )}
-
+      <div hidden ref={windshield.warning} className="pointer-events-none absolute left-1/2 top-[68px] z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-warn/60 bg-[#3A2F10] px-3 py-1 text-[11px] font-medium text-warn">
+        High-beam backscatter glare — switch to Low Beam or Yellow Fog (3000K)
+      </div>
       <ReactionTestOverlay />
       <PiPMinimap />
 

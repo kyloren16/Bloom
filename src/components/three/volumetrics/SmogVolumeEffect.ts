@@ -1,5 +1,6 @@
 import { BlendFunction, Effect, EffectAttribute } from "postprocessing";
 import * as THREE from "three";
+import type { sceneState } from "@/components/three/sceneState";
 import { lightState, MAX_POINT_LIGHTS } from "@/components/three/volumetrics/lightingState";
 
 const MAX_STEPS = 24;
@@ -29,6 +30,12 @@ const FRAG = /* glsl */ `
   uniform vec4 uLampPos[${MAX_POINT_LIGHTS}];
   uniform vec4 uLampCol[${MAX_POINT_LIGHTS}];
   uniform int uLampCount;
+  uniform float uDensityScale;
+  uniform vec3 uClearPos;
+  uniform float uClearRadius;
+  uniform float uClearAmount;
+  uniform vec2 uClearScreen;
+  uniform vec2 uClearScreenRadius;
   uniform vec3 uSpotPos;
   uniform vec3 uSpotDir;
   uniform vec4 uSpotParams;
@@ -72,6 +79,11 @@ const FRAG = /* glsl */ `
     float jitter = bayer4(gl_FragCoord.xy);
     float inv = 1.0 / float(uSteps);
 
+    // Screen-space part of the parting: guarantees a visible window exactly under the cursor even
+    // where the world-space sphere would be occluded by geometry or project off-frame.
+    vec2 screenD = (uv - uClearScreen) / uClearScreenRadius;
+    float screenClear = 1.0 - uClearAmount * 0.72 * (1.0 - smoothstep(0.2, 1.0, length(screenD)));
+
     vec3 T = vec3(1.0);
     vec3 L = vec3(0.0);
     float tPrev = 0.0;
@@ -79,15 +91,19 @@ const FRAG = /* glsl */ `
 
     for (int i = 0; i < ${MAX_STEPS}; i++) {
       if (i >= uSteps) break;
-      float t = marchDist * pow((float(i) + jitter) * inv, 1.5);
-      float tm = 0.5 * (t + tPrev);
+      float t = marchDist * pow((float(i) + 1.0) * inv, 1.5);
+      float tm = mix(tPrev, t, 0.25 + 0.5 * jitter);
       float segLen = max(0.001, t - tPrev);
       vec3 p = uCamPos + dirW * tm;
 
       float h = max(p.y, 0.0);
       float n = vnoise(p.xz * 0.018 + vec2(0.0, uScroll * 0.5));
       float dens = 1.0 + uNoiseAmp * (n - 0.5) * 2.0;
-      vec3 beta = (uBetaSmog + uBetaFog * exp(-h / uFogHeight)) * dens;
+      // Cursor "parting" volume: a moving sphere of cleared air punches a window through the smog
+      float clearD = distance(p, uClearPos);
+      float clear = 1.0 - uClearAmount * 0.82 * (1.0 - smoothstep(uClearRadius * 0.15, uClearRadius, clearD));
+      dens *= max(0.03, clear);
+      vec3 beta = (uBetaSmog + uBetaFog * exp(-h / uFogHeight)) * dens * uDensityScale;
       betaScale = dens;
       vec3 Tr = exp(-beta * segLen);
       vec3 S = T * (1.0 - Tr);
@@ -105,8 +121,8 @@ const FRAG = /* glsl */ `
       {
         vec3 toP = p - uSpotPos;
         float r2 = dot(toP, toP) + uSpotParams.w * uSpotParams.w;
-        vec3 fromLamp = toP * inversesqrt(r2);
-        float c = dot(fromLamp, -uSpotDir);
+        vec3 fromLamp = toP * inversesqrt(max(dot(toP, toP), 0.0001));
+        float c = dot(fromLamp, uSpotDir);
         float cone = smoothstep(uSpotParams.y, uSpotParams.x, c);
         float elev = asin(clamp(fromLamp.y, -1.0, 1.0));
         float cut = 1.0 - smoothstep(uSpotParams.z - 0.02, uSpotParams.z + 0.01, elev);
@@ -124,21 +140,29 @@ const FRAG = /* glsl */ `
     }
 
     if (restDist > 0.0 && (T.r + T.g + T.b) > 0.0) {
-      vec3 betaR = (uBetaSmog + uBetaFog * exp(-max(uCamPos.y, 0.0) / uFogHeight)) * betaScale;
+      vec3 betaR = (uBetaSmog + uBetaFog * exp(-max(uCamPos.y, 0.0) / uFogHeight)) * betaScale * uDensityScale;
       vec3 TrR = exp(-betaR * restDist);
       vec3 S = T * (1.0 - TrR);
       L += S * (uAmbient + uAlbedo * phaseSun * uSunCol);
       T *= TrR;
     }
 
+    // Apply the screen-space window to the in-scattered light (air cleared in front of the driver)
+    L *= screenClear;
+    T = mix(T, vec3(1.0), (1.0 - screenClear) * 0.7);
     outputColor = vec4(inputColor.rgb * T + L, inputColor.a);
   }
 `;
 
 export interface SmogVolumeEffectOptions {
+  optics?: Pick<typeof sceneState, "fogDensity" | "fogColor" | "smogRatio" | "glare">;
   /** Longest distance ray-marched for point lights (beyond this only sun/sky are integrated analytically). */
   maxDist?: number;
   steps?: number;
+  /** Artistic multiplier on the physically-derived extinction (landing establishing shot). */
+  densityScale?: number;
+  /** Multiplier on the ground-fog layer thickness (fills the frame vertically). */
+  fogHeightScale?: number;
 }
 
 /**
@@ -159,6 +183,15 @@ export class SmogVolumeEffect extends Effect {
   private fastFrames = 0;
   private steps: number;
   private maxDist: number;
+  private readonly optics: SmogVolumeEffectOptions["optics"];
+  densityScale: number;
+  fogHeightScale: number;
+  clearAmount = 0;
+  private clearPos = new THREE.Vector3(0, 0.8, -16);
+  private smoothClearPos = new THREE.Vector3(0, 0.8, -16);
+  clearRadius = 7.5;
+  clearScreen = new THREE.Vector2(0.5, 0.5);
+  clearScreenRadius = new THREE.Vector2(0.2, 0.3);
 
   constructor(camera: THREE.Camera, options: SmogVolumeEffectOptions = {}) {
     const lampPos = Array.from({ length: MAX_POINT_LIGHTS }, () => new THREE.Vector4());
@@ -182,6 +215,12 @@ export class SmogVolumeEffect extends Effect {
       ["uLampPos", new THREE.Uniform(lampPos)],
       ["uLampCol", new THREE.Uniform(lampCol)],
       ["uLampCount", new THREE.Uniform(0)],
+      ["uDensityScale", new THREE.Uniform(1)],
+      ["uClearPos", new THREE.Uniform(new THREE.Vector3(0, 0.8, -16))],
+      ["uClearRadius", new THREE.Uniform(7.5)],
+      ["uClearAmount", new THREE.Uniform(0)],
+      ["uClearScreen", new THREE.Uniform(new THREE.Vector2(0.5, 0.5))],
+      ["uClearScreenRadius", new THREE.Uniform(new THREE.Vector2(0.2, 0.3))],
       ["uSpotPos", new THREE.Uniform(new THREE.Vector3())],
       ["uSpotDir", new THREE.Uniform(new THREE.Vector3(0, 0, -1))],
       ["uSpotParams", new THREE.Uniform(new THREE.Vector4(0.9, 0.8, 1.6, 1))],
@@ -193,11 +232,19 @@ export class SmogVolumeEffect extends Effect {
       uniforms: u,
     });
     this.cam = camera;
+    this.optics = options.optics;
     this.u = u;
     this.lampPos = lampPos;
     this.lampCol = lampCol;
     this.steps = options.steps ?? 16;
     this.maxDist = options.maxDist ?? 500;
+    this.densityScale = options.densityScale ?? 1;
+    this.fogHeightScale = options.fogHeightScale ?? 1;
+  }
+
+  /** World-space centre of the cleared-air volume (follows the pointer ray). */
+  set clearTarget(v: THREE.Vector3) {
+    this.clearPos.copy(v);
   }
 
   /** World-space scroll of the road (m), used to advect fog patches past the camera. */
@@ -216,9 +263,25 @@ export class SmogVolumeEffect extends Effect {
     const c = lightState.c;
     (this.u.get("uBetaSmog") as THREE.Uniform<THREE.Vector3>).value.copy(c.betaSmog);
     (this.u.get("uBetaFog") as THREE.Uniform<THREE.Vector3>).value.copy(c.betaFog);
-    (this.u.get("uFogHeight") as THREE.Uniform<number>).value = c.fogHeight;
+    (this.u.get("uFogHeight") as THREE.Uniform<number>).value = c.fogHeight * this.fogHeightScale;
+    const optics = this.optics;
+    // Preserve the aerosol/droplet split, but normalize green-channel extinction to the tweened range.
+    const betaScale = optics ? optics.fogDensity / Math.max(1e-8, c.betaSmog.y + c.betaFog.y) : 1;
+    (this.u.get("uDensityScale") as THREE.Uniform<number>).value = this.densityScale * betaScale;
+
+    // Smooth the clearing volume so the window glides with the cursor instead of snapping
+    this.smoothClearPos.lerp(this.clearPos, 1 - Math.exp(-Math.min(0.05, deltaTime) * 14));
+    (this.u.get("uClearPos") as THREE.Uniform<THREE.Vector3>).value.copy(this.smoothClearPos);
+    (this.u.get("uClearRadius") as THREE.Uniform<number>).value = this.clearRadius;
+    (this.u.get("uClearAmount") as THREE.Uniform<number>).value = this.clearAmount;
+    (this.u.get("uClearScreen") as THREE.Uniform<THREE.Vector2>).value.copy(this.clearScreen);
+    (this.u.get("uClearScreenRadius") as THREE.Uniform<THREE.Vector2>).value.copy(this.clearScreenRadius);
     (this.u.get("uNoiseAmp") as THREE.Uniform<number>).value = c.patchiness;
-    (this.u.get("uAmbient") as THREE.Uniform<THREE.Vector3>).value.copy(c.ambient);
+    const ambient = (this.u.get("uAmbient") as THREE.Uniform<THREE.Vector3>).value.copy(c.ambient);
+    if (optics) {
+      const illumination = Math.max(ambient.x, ambient.y, ambient.z) * 3.2 + 0.09 * optics.smogRatio;
+      ambient.set(optics.fogColor.r, optics.fogColor.g, optics.fogColor.b).multiplyScalar(illumination);
+    }
     (this.u.get("uSunDir") as THREE.Uniform<THREE.Vector3>).value.copy(c.sunDir);
     (this.u.get("uSunCol") as THREE.Uniform<THREE.Vector3>).value.copy(c.sunCol);
     (this.u.get("uG") as THREE.Uniform<number>).value = c.g;
@@ -236,7 +299,11 @@ export class SmogVolumeEffect extends Effect {
     (this.u.get("uSpotPos") as THREE.Uniform<THREE.Vector3>).value.set(s.x, s.y, s.z);
     (this.u.get("uSpotDir") as THREE.Uniform<THREE.Vector3>).value.set(s.dx, s.dy, s.dz);
     (this.u.get("uSpotParams") as THREE.Uniform<THREE.Vector4>).value.set(s.cosInner, s.cosOuter, s.cutoff, s.radius);
-    (this.u.get("uSpotCol") as THREE.Uniform<THREE.Vector4>).value.set(s.r, s.g, s.b, s.intensity * VOL_EXPOSURE);
+    const warmth = optics?.smogRatio ?? 0;
+    (this.u.get("uSpotCol") as THREE.Uniform<THREE.Vector4>).value.set(
+      s.r * (1 + warmth * 0.2), s.g * (1 - warmth * 0.11), s.b * (1 - warmth * 0.5),
+      s.intensity * VOL_EXPOSURE * (1 + (optics?.glare ?? 0) * 3),
+    );
 
     // Adaptive step count keeps the pass at 60 fps on integrated GPUs without visible popping
     if (deltaTime > 0 && deltaTime < 0.2) {

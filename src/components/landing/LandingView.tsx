@@ -316,7 +316,7 @@ export function LandingView() {
         className="pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-4"
       >
         <div className="rounded-full border border-line bg-surface px-3.5 py-1 text-xs text-ink-2">
-          Move cursor to sweep headlight beam through live fog
+          Move your cursor to part the smog — headlights cut through where you point
         </div>
       </div>
     </div>

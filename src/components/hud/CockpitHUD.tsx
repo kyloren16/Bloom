@@ -4,62 +4,71 @@ import {
   Car,
   CarFront,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Droplets,
+  Eye,
+  EyeOff,
+  Gauge,
   Megaphone,
   MegaphoneOff,
+  Moon,
+  Ruler,
   Sun,
-  SunDim,
+  Sunrise,
+  Sunset,
   Timer,
   Truck,
   Volume2,
   VolumeX,
-  Wind,
   Zap,
 } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { HeadlightMode, VehicleClass } from "@/types";
-import { CountUp } from "@/components/hud/CountUp";
 import { useActiveTelemetry } from "@/hooks/useActiveTelemetry";
 import { useDrishtiStore } from "@/store/useDrishtiStore";
 import { audioEngine } from "@/utils/audioEngine";
+import { describeAtmosphere, effectiveVisibilityFor, modelAtmosphere } from "@/utils/atmosphere";
 import { cn } from "@/utils/cn";
-import { FullscreenTelemetryStrip, TimeOfDayCard } from "@/components/hud/TimeOfDayCard";
-import { stoppingDistanceM, VEHICLE_CLASS_LIST, VEHICLE_SPECS } from "@/utils/physics";
+import { formatIST, PHASE_LABEL, sunPosition } from "@/utils/solar";
+import { stoppingDistanceM, VEHICLE_SPECS } from "@/utils/physics";
 
-const HEADLIGHT_MODES: Array<{
-  id: HeadlightMode;
-  label: string;
-  temp: string;
-  swatch: string;
-  icon: React.ReactNode;
-}> = [
-  { id: "high", label: "High Beam", temp: "6000K", swatch: "#DCEBFF", icon: <Sun size={13} /> },
-  { id: "low", label: "Low Beam", temp: "Std", swatch: "#FFF1D2", icon: <SunDim size={13} /> },
-  { id: "fog", label: "Yellow Fog", temp: "3000K", swatch: "#FFBF47", icon: <Wind size={13} /> },
+const VEHICLE_OPTIONS: Array<{ id: VehicleClass; label: string; icon: React.ReactNode }> = [
+  { id: "hatchback", label: "Car", icon: <Car size={13} /> },
+  { id: "suv", label: "SUV", icon: <CarFront size={13} /> },
+  { id: "two_wheeler", label: "Moto", icon: <Bike size={13} /> },
+  { id: "heavy_truck", label: "Truck", icon: <Truck size={13} /> },
 ];
 
-function vehicleIcon(id: VehicleClass) {
-  switch (id) {
-    case "hatchback":
-      return <Car size={13} />;
-    case "suv":
-      return <CarFront size={13} />;
-    case "two_wheeler":
-      return <Bike size={13} />;
-    case "heavy_truck":
-      return <Truck size={13} />;
-  }
+const HEADLIGHT_OPTIONS: Array<{ id: HeadlightMode; label: string; swatch: string }> = [
+  { id: "low", label: "Low", swatch: "#FFF1D2" },
+  { id: "high", label: "High", swatch: "#DCEBFF" },
+  { id: "fog", label: "Yellow Fog", swatch: "#FFBF47" },
+];
+
+function sunIcon(elevation: number) {
+  if (elevation > 8) return <Sun size={13} className="text-warn" />;
+  if (elevation > 0) return <Sunrise size={13} className="text-warn" />;
+  if (elevation > -6) return <Sunset size={13} className="text-[#E8956A]" />;
+  return <Moon size={13} className="text-accent" />;
 }
 
 /**
- * Compact, solid Material Dark driving-lab controls docked along the edges of the 3D Cockpit stage,
- * leaving the center windshield, top-center ViewSwitcher, and bottom-right PiP Minimap completely clear.
+ * Decluttered, elegant, high-efficiency automotive HUD.
+ * Replaces 7 fragmented floating boxes with:
+ *  - 1 unified Left Capsule: Vehicle class, Headlights, Hazard vehicle, Defogger.
+ *  - 1 unified Right Capsule: Sun/Time bar, AR Braking sim, Reflex test, Audio & Co-pilot.
+ *  - Clean / Minimal HUD mode toggle for an unobstructed windshield.
  */
 export function CockpitHUD() {
   const t = useActiveTelemetry(20);
+  const [timeExpanded, setTimeExpanded] = useState(false);
+
   const {
     activeTab,
     analysis,
+    departureHourOffset,
     unsafeSim,
     headlightMode,
     vehicleClass,
@@ -68,6 +77,8 @@ export function CockpitHUD() {
     audioEnabled,
     voiceEnabled,
     reactionPhase,
+    isFullscreen,
+    hudVisible,
     setUnsafeSim,
     setHeadlightMode,
     setVehicleClass,
@@ -75,11 +86,13 @@ export function CockpitHUD() {
     setDefoggerOn,
     setAudioEnabled,
     setVoiceEnabled,
+    toggleCockpitHud,
     openReactionTest,
   } = useDrishtiStore(
     useShallow((s) => ({
       activeTab: s.activeTab,
       analysis: s.analysis,
+      departureHourOffset: s.departureHourOffset,
       unsafeSim: s.unsafeSim,
       headlightMode: s.headlightMode,
       vehicleClass: s.vehicleClass,
@@ -88,6 +101,8 @@ export function CockpitHUD() {
       audioEnabled: s.audioEnabled,
       voiceEnabled: s.voiceEnabled,
       reactionPhase: s.reactionTestState.phase,
+      isFullscreen: s.isFullscreen,
+      hudVisible: s.cockpitHudVisible,
       setUnsafeSim: s.setUnsafeSim,
       setHeadlightMode: s.setHeadlightMode,
       setVehicleClass: s.setVehicleClass,
@@ -95,9 +110,25 @@ export function CockpitHUD() {
       setDefoggerOn: s.setDefoggerOn,
       setAudioEnabled: s.setAudioEnabled,
       setVoiceEnabled: s.setVoiceEnabled,
+      toggleCockpitHud: s.toggleCockpitHud,
       openReactionTest: s.openReactionTest,
     })),
   );
+
+  const solarInfo = useMemo(() => {
+    if (!t || !analysis) return null;
+    const timeMs = analysis.hourlyTimestamps[departureHourOffset] ?? Date.now();
+    const sun = sunPosition(timeMs, { lat: t.lat, lng: t.lng }, t.heading);
+    const model = modelAtmosphere({
+      visibilityM: effectiveVisibilityFor(t.visibility, t.pm2_5, t.pm10),
+      weatherVisibilityM: t.visibility,
+      pm2_5: t.pm2_5,
+      pm10: t.pm10,
+      humidityPct: t.humidity,
+      temperatureC: t.temperature,
+    });
+    return { timeMs, sun, model };
+  }, [t, analysis, departureHourOffset]);
 
   if (activeTab !== "cockpit") return null;
 
@@ -110,18 +141,70 @@ export function CockpitHUD() {
 
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20" style={{ bottom: 100 }}>
-      {/* ---------------- Left Dock: Lighting, Hazard Scenario, Defogger ---------------- */}
+      {/* HUD Visibility Toggle (Cinema / Clean Mode) */}
+      <div className="pointer-events-auto absolute left-4 top-4 z-30">
+        <button
+          type="button"
+          onClick={toggleCockpitHud}
+          title={hudVisible ? "Hide cockpit HUD for clean driving view (C)" : "Show cockpit controls (C)"}
+          className={cn(
+            "flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-all shadow-md",
+            hudVisible
+              ? "border-line bg-surface/90 text-ink-2 hover:bg-surface hover:text-ink"
+              : "border-accent bg-accent text-surface shadow-[0_0_12px_rgba(138,180,248,0.35)]",
+          )}
+        >
+          {hudVisible ? <EyeOff size={13} /> : <Eye size={13} />}
+          <span>{hudVisible ? "Hide HUD" : "Show Controls"}</span>
+        </button>
+      </div>
+
+      {/* ---------------- LEFT DOCK: Unified Vehicle & Environment Capsule ---------------- */}
       <div
         className={cn(
-          "pointer-events-auto absolute left-4 top-[72px] flex w-[224px] flex-col gap-2.5 transition-opacity duration-300",
-          reflexBusy && "pointer-events-none opacity-30",
+          "pointer-events-auto absolute left-4 top-14 flex w-[214px] flex-col gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-xl transition-all duration-300",
+          (!hudVisible || reflexBusy) && "pointer-events-none -translate-x-4 opacity-0",
         )}
       >
-        {/* 3-Way Headlight & Glare Physics */}
-        <div className="rounded-xl border border-line bg-surface p-3 shadow-lg">
-          <div className="overline mb-2">Headlights</div>
-          <div className="space-y-1">
-            {HEADLIGHT_MODES.map((m) => {
+        {/* Row 1: Vehicle Class Segmented Bar */}
+        <div>
+          <div className="mb-1 flex items-center justify-between px-0.5 text-[10px] text-ink-3">
+            <span>Vehicle class</span>
+            <span className="font-mono text-ink-2">{activeSpec.shortLabel}</span>
+          </div>
+          <div className="grid grid-cols-4 gap-0.5 rounded-lg border border-line bg-surface-2 p-0.5">
+            {VEHICLE_OPTIONS.map((vc) => {
+              const active = vehicleClass === vc.id;
+              return (
+                <button
+                  key={vc.id}
+                  type="button"
+                  onClick={() => setVehicleClass(vc.id)}
+                  title={`${vc.label} · Eye ${VEHICLE_SPECS[vc.id].eyeHeightM.toFixed(1)}m`}
+                  className={cn(
+                    "flex h-7 items-center justify-center rounded-md text-xs transition-colors",
+                    active
+                      ? "bg-accent font-semibold text-surface"
+                      : "text-ink-2 hover:bg-surface-3 hover:text-ink",
+                  )}
+                >
+                  {vc.icon}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Row 2: 3-Way Headlights Segmented Bar */}
+        <div>
+          <div className="mb-1 flex items-center justify-between px-0.5 text-[10px] text-ink-3">
+            <span>Headlights</span>
+            <span className="font-mono text-[10px] text-ink-2">
+              {headlightMode === "high" ? "6000K" : headlightMode === "fog" ? "3000K" : "Std"}
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-0.5 rounded-lg border border-line bg-surface-2 p-0.5">
+            {HEADLIGHT_OPTIONS.map((m) => {
               const active = headlightMode === m.id;
               return (
                 <button
@@ -129,219 +212,225 @@ export function CockpitHUD() {
                   type="button"
                   onClick={() => setHeadlightMode(m.id)}
                   className={cn(
-                    "flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors",
+                    "flex h-7 items-center justify-center gap-1 rounded-md text-[11px] font-medium transition-colors",
                     active
-                      ? "border-accent bg-surface-3 font-medium text-ink"
-                      : "border-line bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink",
+                      ? "bg-surface-3 text-ink font-semibold shadow-sm"
+                      : "text-ink-2 hover:bg-surface-3 hover:text-ink",
                   )}
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <span
-                      className="h-2 w-2 rounded-full border border-black/30"
-                      style={{ background: m.swatch }}
-                    />
-                    {m.label}
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-mono text-[10px] text-ink-3">
-                    {m.temp}
-                    {m.icon}
-                  </span>
+                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: m.swatch }} />
+                  {m.label}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* North India Real-World Hazard Mode */}
-        <div className="rounded-xl border border-line bg-surface p-3 shadow-lg">
-          <div className="overline mb-2">Hazard scenario</div>
-          <div className="grid grid-cols-1 gap-1">
+        {/* Row 3: Hazard Vehicle Toggle Pill */}
+        <div>
+          <div className="mb-1 px-0.5 text-[10px] text-ink-3">Lead hazard</div>
+          <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-line bg-surface-2 p-0.5">
             <button
               type="button"
               onClick={() => setHazardMode("car")}
               className={cn(
-                "flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors",
+                "flex h-7 items-center justify-center gap-1 rounded-md text-[11px] font-medium transition-colors",
                 hazardMode === "car"
-                  ? "border-accent bg-surface-3 font-medium text-ink"
-                  : "border-line bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink",
+                  ? "bg-surface-3 text-ink font-semibold"
+                  : "text-ink-2 hover:bg-surface-3 hover:text-ink",
               )}
             >
-              <span className="inline-flex items-center gap-1.5">
-                <Car size={13} /> Standard Car
-              </span>
-              <span className="text-[10px] text-ink-3">LED tail</span>
+              <Car size={12} /> Car
             </button>
             <button
               type="button"
               onClick={() => setHazardMode("parked_truck")}
               className={cn(
-                "flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors",
+                "flex h-7 items-center justify-center gap-1 rounded-md text-[11px] font-medium transition-colors",
                 hazardMode === "parked_truck"
-                  ? "border-warn bg-[#3A2F10] font-medium text-ink"
-                  : "border-line bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink",
+                  ? "bg-[#3A2F10] text-warn font-semibold"
+                  : "text-ink-2 hover:bg-surface-3 hover:text-ink",
               )}
             >
-              <span className="inline-flex items-center gap-1.5">
-                <Truck size={13} /> Unlit Parked Truck
-              </span>
-              <span className="text-[10px] text-ink-3">Strip only</span>
+              <Truck size={12} /> Unlit Truck
             </button>
           </div>
         </div>
 
-        {/* Dewpoint Windshield Mist · Defogger / Wipers */}
+        {/* Row 4: Defogger / Wipers Toggle */}
         <button
           type="button"
           onClick={() => setDefoggerOn(!defoggerOn)}
           disabled={vehicleClass === "two_wheeler"}
-          title={
-            vehicleClass === "two_wheeler"
-              ? "Windshield defogger applies to enclosed vehicles"
-              : "Toggle windshield defogger & wipers when humidity ≥ 88%"
-          }
           className={cn(
-            "flex items-center justify-between rounded-xl border px-3 py-2.5 text-left shadow-lg transition-colors disabled:cursor-not-allowed disabled:opacity-45",
+            "flex h-8 items-center justify-between rounded-lg border px-2 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-40",
             defoggerOn
-              ? "border-accent bg-surface-3 text-ink"
+              ? "border-accent/60 bg-surface-2 text-ink font-medium"
               : highHumidity
-                ? "border-warn bg-[#3A2F10] text-ink"
-                : "border-line bg-surface text-ink-2 hover:bg-surface-3 hover:text-ink",
+                ? "border-warn/60 bg-[#3A2F10] text-warn"
+                : "border-line bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink",
           )}
         >
-          <span className="flex items-center gap-2">
-            <Droplets size={14} className={defoggerOn ? "text-accent" : highHumidity ? "text-warn" : "text-ink-2"} />
-            <span className="leading-tight">
-              <span className="block text-xs font-medium text-ink">Defogger / Wipers</span>
-              <span className="block font-mono tnum text-[10px] text-ink-2">
-                {t ? `RH ${t.humidity.toFixed(0)}%${highHumidity && !defoggerOn ? " · misting" : ""}` : "RH —"}
-              </span>
-            </span>
+          <span className="inline-flex items-center gap-1.5 text-[11px]">
+            <Droplets size={13} className={defoggerOn ? "text-accent" : highHumidity ? "text-warn" : "text-ink-3"} />
+            <span>Defogger</span>
+            {t && <span className="text-[10px] text-ink-3 font-mono">{t.humidity.toFixed(0)}% RH</span>}
           </span>
           <span
             className={cn(
-              "rounded px-1.5 py-0.5 text-[10px] font-medium",
-              defoggerOn ? "bg-accent text-surface" : "bg-surface-2 text-ink-3",
+              "rounded px-1.5 py-0.2 text-[10px] font-semibold",
+              defoggerOn ? "bg-accent text-surface" : "bg-surface-3 text-ink-3",
             )}
           >
-            {defoggerOn ? "On" : "Off"}
+            {defoggerOn ? "ON" : "OFF"}
           </span>
         </button>
       </div>
 
-      {/* ---------------- Right Dock: AR Braking, Reflex Test, Audio / Voice ---------------- */}
+      {/* ---------------- RIGHT DOCK: Unified Safety, Telemetry & Co-Pilot Capsule ---------------- */}
       <div
         className={cn(
-          "pointer-events-auto absolute right-4 top-[72px] flex w-[268px] flex-col gap-2.5 transition-opacity duration-300",
-          reflexBusy && "pointer-events-none opacity-30",
+          "pointer-events-auto absolute right-4 top-14 flex w-[246px] flex-col gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-xl transition-all duration-300",
+          (!hudVisible || reflexBusy) && "pointer-events-none translate-x-4 opacity-0",
         )}
       >
-        {/* AR Braking-Distance Overlay */}
+        {/* Section 1: Compact Time & Solar Header */}
+        {solarInfo && (
+          <div className="rounded-xl border border-line bg-surface-2 p-2">
+            <button
+              type="button"
+              onClick={() => setTimeExpanded((v) => !v)}
+              className="flex w-full items-center justify-between text-left text-xs"
+            >
+              <div className="flex items-center gap-1.5">
+                {sunIcon(solarInfo.sun.elevationDeg)}
+                <span className="font-mono tnum font-semibold text-ink">
+                  {formatIST(solarInfo.timeMs)}
+                </span>
+                <span className="text-[10px] text-ink-3">
+                  {PHASE_LABEL[solarInfo.sun.phase].split(" ")[0]}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 text-[10px] text-ink-2">
+                <span>{Math.round(solarInfo.model.smogFraction * 100)}% smog</span>
+                {timeExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+              </div>
+            </button>
+
+            {timeExpanded && (
+              <div className="mt-2 border-t border-line/60 pt-1.5 font-mono tnum text-[10px] leading-tight text-ink-3">
+                <div className="text-ink-2">{describeAtmosphere(solarInfo.model)}</div>
+                <div className="mt-1">
+                  Sun elevation: {solarInfo.sun.elevationDeg.toFixed(0)}° ·{" "}
+                  {solarInfo.sun.streetlightsOn ? "Streetlights on" : "Daylight"}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Section 2: AR Braking Distance Simulation */}
         <div
           className={cn(
-            "rounded-xl border border-line bg-surface p-3 shadow-lg",
-            collision && "border-danger alert-pulse",
-            !collision && unsafeSim && "border-safe",
+            "rounded-xl border p-2 transition-colors",
+            collision
+              ? "border-danger bg-[#3C1F1C]"
+              : unsafeSim
+                ? "border-safe/60 bg-[#1B2E20]"
+                : "border-line bg-surface-2",
           )}
         >
-          <div className="overline mb-2">AR braking overlay</div>
-          <button
-            type="button"
-            disabled={!analysis}
-            onClick={() => setUnsafeSim(!unsafeSim)}
-            className={cn(
-              "flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:text-ink-3",
-              unsafeSim ? "border-danger bg-[#3C1F1C]" : "border-line bg-surface-2 hover:bg-surface-3",
-            )}
-          >
-            <div className="flex items-center gap-2">
-              <Zap size={14} className={unsafeSim ? "text-danger" : "text-ink-2"} />
-              <div>
-                <div className="text-xs font-medium text-ink">Simulate 100 km/h</div>
-                <div className="font-mono text-[10px] text-ink-3">d = v·t_r + v²/2μg</div>
-              </div>
-            </div>
-            <span
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              disabled={!analysis}
+              onClick={() => setUnsafeSim(!unsafeSim)}
+              className="flex items-center gap-1.5 text-left text-xs font-medium text-ink hover:text-accent disabled:opacity-40"
+            >
+              <Zap size={13} className={unsafeSim ? (collision ? "text-danger" : "text-safe") : "text-ink-3"} />
+              <span>Simulate 100 km/h</span>
+            </button>
+            <button
+              type="button"
+              disabled={!analysis}
+              onClick={() => setUnsafeSim(!unsafeSim)}
+              aria-label="Toggle 100 km/h simulation"
               className={cn(
-                "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-                unsafeSim ? "bg-danger" : "bg-surface-3",
+                "relative h-4 w-7 rounded-full transition-colors",
+                unsafeSim ? (collision ? "bg-danger" : "bg-safe") : "bg-surface-3",
               )}
             >
               <span
                 className={cn(
-                  "absolute top-0.5 h-4 w-4 rounded-full bg-ink transition-all",
-                  unsafeSim ? "left-[18px]" : "left-0.5",
+                  "absolute top-0.5 h-3 w-3 rounded-full bg-ink transition-all",
+                  unsafeSim ? "left-[14px]" : "left-0.5",
                 )}
               />
-            </span>
-          </button>
+            </button>
+          </div>
 
+          {/* Metric pair */}
           {t && (
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <div className="rounded-lg border border-line bg-surface-2 px-2.5 py-1.5">
-                <div className="text-[10px] text-ink-2">Stop @100</div>
-                <div className="flex items-baseline gap-1">
-                  <CountUp
-                    value={stop100}
-                    className={cn("text-base font-semibold", collision ? "text-danger" : "text-ink")}
-                  />
-                  <span className="text-[10px] text-ink-2">m</span>
-                </div>
+            <div className="mt-1.5 flex items-center justify-between border-t border-line/50 pt-1.5 font-mono tnum text-[11px]">
+              <div>
+                <span className="text-ink-3">Stop: </span>
+                <span className={cn("font-semibold", collision ? "text-danger" : "text-ink")}>
+                  {stop100.toFixed(0)}m
+                </span>
               </div>
-              <div className="rounded-lg border border-line bg-surface-2 px-2.5 py-1.5">
-                <div className="text-[10px] text-ink-2">Visible</div>
-                <div className="flex items-baseline gap-1">
-                  <CountUp value={Math.min(t.visibility, 9999)} className="text-base font-semibold text-ink" />
-                  <span className="text-[10px] text-ink-2">m</span>
-                </div>
+              <div className="h-3 w-px bg-line" />
+              <div>
+                <span className="text-ink-3">Visible: </span>
+                <span className="font-semibold text-ink">
+                  {Math.min(t.visibility, 9999).toFixed(0)}m
+                </span>
               </div>
             </div>
           )}
 
+          {/* Collision warning inline */}
           {t && collision && (
-            <div className="mt-2 flex items-start gap-2 rounded-lg bg-[#3C1F1C] px-2.5 py-1.5 text-[11px] text-blackspot">
-              <AlertOctagon size={14} className="mt-0.5 shrink-0 text-danger" />
-              <span>
-                Overruns sight by <strong className="font-mono tnum text-ink">{overrun.toFixed(0)} m</strong> — blind
-                impact zone.
-              </span>
+            <div className="mt-1.5 flex items-center gap-1.5 text-[10px] font-semibold text-blackspot">
+              <AlertOctagon size={12} className="shrink-0 text-danger" />
+              <span>Overrun: +{overrun.toFixed(0)}m blind zone!</span>
             </div>
           )}
           {t && !collision && unsafeSim && (
-            <div className="mt-2 flex items-start gap-2 rounded-lg bg-[#1B2E20] px-2.5 py-1.5 text-[11px] text-safe">
-              <CheckCircle2 size={14} className="mt-0.5 shrink-0" />
-              <span>
-                Stops within sight (<strong className="font-mono tnum">{(t.visibility - stop100).toFixed(0)} m</strong>{" "}
-                margin).
-              </span>
+            <div className="mt-1.5 flex items-center gap-1.5 text-[10px] font-semibold text-safe">
+              <CheckCircle2 size={12} className="shrink-0 text-safe" />
+              <span>Stops safely ({(t.visibility - stop100).toFixed(0)}m margin)</span>
             </div>
           )}
         </div>
 
-        {/* Reaction-Time Mini-Sim Trigger */}
-        <button
-          type="button"
-          disabled={!analysis}
-          onClick={() => openReactionTest()}
-          className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-accent px-3.5 text-xs font-semibold text-surface shadow-lg transition-colors hover:bg-[#AECBFA] disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
-        >
-          <Timer size={15} />
-          Test reflexes
-        </button>
+        {/* Section 3: Reflex Test & Audio/Voice Row */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={!analysis}
+            onClick={() => openReactionTest()}
+            className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-2.5 text-xs font-semibold text-surface shadow-md transition-colors hover:bg-[#AECBFA] disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-3"
+          >
+            <Timer size={13} />
+            <span>Test reflexes</span>
+          </button>
 
-        {/* Procedural Web Audio & ADAS Voice Co-Pilot (muted by default) */}
-        <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-line bg-surface p-1.5 shadow-lg">
+          {/* Audio toggle */}
           <button
             type="button"
             onClick={() => setAudioEnabled(!audioEnabled)}
-            title="Procedural Web Audio road hum & ADAS warning chime"
+            title={audioEnabled ? "Mute engine & road hum" : "Enable procedural Web Audio road hum"}
             className={cn(
-              "flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors",
-              audioEnabled ? "bg-surface-3 text-accent" : "text-ink-2 hover:bg-surface-2 hover:text-ink",
+              "flex h-8 w-8 items-center justify-center rounded-lg border text-xs transition-colors",
+              audioEnabled
+                ? "border-accent/60 bg-surface-2 text-accent"
+                : "border-line bg-surface-2 text-ink-3 hover:text-ink",
             )}
           >
             {audioEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
-            {audioEnabled ? "Audio on" : "Audio off"}
           </button>
+
+          {/* Voice Co-pilot toggle */}
           <button
             type="button"
             onClick={() => {
@@ -351,56 +440,41 @@ export function CockpitHUD() {
                 audioEngine.maybeSpeakAdvisory(t.distanceKm, t.visibility, t.safeSpeed, t.dangerScore, true);
               }
             }}
-            title="Web Speech API Voice Co-Pilot for severe visibility pockets"
+            title={voiceEnabled ? "Mute ADAS voice advisories" : "Enable Web Speech ADAS voice advisories"}
             className={cn(
-              "flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors",
-              voiceEnabled ? "bg-surface-3 text-accent" : "text-ink-2 hover:bg-surface-2 hover:text-ink",
+              "flex h-8 w-8 items-center justify-center rounded-lg border text-xs transition-colors",
+              voiceEnabled
+                ? "border-accent/60 bg-surface-2 text-accent"
+                : "border-line bg-surface-2 text-ink-3 hover:text-ink",
             )}
           >
             {voiceEnabled ? <Megaphone size={13} /> : <MegaphoneOff size={13} />}
-            {voiceEnabled ? "Co-pilot on" : "Co-pilot"}
           </button>
         </div>
-
-        {/* Live time-of-day + physically-derived fog state */}
-        <TimeOfDayCard />
       </div>
 
-      <FullscreenTelemetryStrip />
-
-      {/* ---------------- Bottom-Left Dock: Vehicle Class & Eye-Level Switcher ---------------- */}
-      <div
-        className={cn(
-          "pointer-events-auto absolute bottom-14 left-4 flex flex-col gap-1 transition-opacity duration-300",
-          reflexBusy && "pointer-events-none opacity-30",
-        )}
-      >
-        <div className="flex items-center gap-1 rounded-full border border-line bg-surface p-1 shadow-lg">
-          {VEHICLE_CLASS_LIST.map((vc) => {
-            const active = vehicleClass === vc.id;
-            return (
-              <button
-                key={vc.id}
-                type="button"
-                onClick={() => setVehicleClass(vc.id)}
-                title={`${vc.label} · Eye height ${vc.eyeHeightM.toFixed(2)} m · ${vc.massNote}`}
-                className={cn(
-                  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs transition-colors",
-                  active
-                    ? "bg-accent font-semibold text-surface"
-                    : "font-medium text-ink-2 hover:bg-surface-3 hover:text-ink",
-                )}
-              >
-                {vehicleIcon(vc.id)}
-                <span>{vc.label}</span>
-              </button>
-            );
-          })}
+      {/* Fullscreen Mode Telemetry Strip */}
+      {isFullscreen && (
+        <div className="pointer-events-none absolute left-4 top-4 z-30 flex items-center gap-3 rounded-full border border-line bg-surface/90 px-3.5 py-1.5 text-xs shadow-lg backdrop-blur-md">
+          {t && (
+            <>
+              <span className="flex items-center gap-1 font-mono tnum text-ink">
+                <Gauge size={12} className="text-accent" />
+                <strong className="font-semibold">{Math.round(t.safeSpeed)}</strong> km/h
+              </span>
+              <span className="h-3 w-px bg-line" />
+              <span className="flex items-center gap-1 font-mono tnum text-ink">
+                <Ruler size={12} className="text-accent" />
+                <strong className="font-semibold">{Math.round(t.safeHeadway)}</strong> m
+              </span>
+              <span className="h-3 w-px bg-line" />
+              <span className="font-mono tnum text-ink-2">
+                vis <strong className="text-ink">{Math.round(t.visibility)}</strong>m
+              </span>
+            </>
+          )}
         </div>
-        <div className="w-fit rounded-full border border-line bg-surface px-2.5 py-0.5 font-mono tnum text-[10px] text-ink-2">
-          Eye {activeSpec.eyeHeightM.toFixed(2)} m · {activeSpec.massNote}
-        </div>
-      </div>
+      )}
     </div>
   );
 }

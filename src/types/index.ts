@@ -20,6 +20,8 @@ export interface RoutePreset {
 
 export interface WeatherSample {
   visibility: number; // metres
+  rawModelVisibilityM?: number;
+  visSource?: string;
   humidity: number; // %
   precipitation: number; // mm
   temperature: number; // °C
@@ -31,6 +33,7 @@ export interface AirSample {
   pm2_5: number; // µg/m³
   pm10: number; // µg/m³
   usAqi: number;
+  airSource?: string;
 }
 
 export type RoadSource = "osm" | "interpolated" | "inferred";
@@ -155,6 +158,7 @@ export interface ActiveTelemetry {
   waypointIndex: number; // nearest waypoint
   segmentT: number;
   visibility: number;
+  rawModelVisibilityM?: number;
   humidity: number;
   precipitation: number;
   temperature: number;
@@ -223,6 +227,9 @@ export interface ReactionTestState {
 export interface LandingAnchorTelemetry {
   status: "loading" | "ok" | "partial" | "error";
   visibility: number | null;
+  rawModelVisibilityM?: number | null;
+  visSource?: string;
+  airSource?: string;
   humidity: number | null;
   temperature: number | null;
   pm2_5: number | null;

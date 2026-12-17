@@ -19,6 +19,8 @@ import type {
 } from "@/types";
 import { YAMUNA_ANCHOR } from "@/services/geocode";
 import { fetchLandingAnchor } from "@/services/openMeteo";
+import { fetchBackendAnchor } from "@/services/backendAtmosphere";
+import { effectiveVisibilityFor } from "@/utils/atmosphere";
 import { runPipeline } from "@/services/pipeline";
 import { buildRouteSnapshot } from "@/utils/forecastOptimizer";
 
@@ -86,9 +88,13 @@ interface DrishtiState {
   reactionTestState: ReactionTestState;
   /** True while the simulation stage root is displayed through the Fullscreen API. */
   isFullscreen: boolean;
+  /** Whether the floating HUD control capsules in the 3D cockpit view are visible. */
+  cockpitHudVisible: boolean;
 
   // Actions
   setFullscreen: (v: boolean) => void;
+  setCockpitHudVisible: (v: boolean) => void;
+  toggleCockpitHud: () => void;
   setAppStage: (stage: AppStage) => void;
   setActiveTab: (tab: WorkspaceTab) => void;
   loadLandingAnchor: () => Promise<void>;
@@ -168,7 +174,10 @@ export const useDrishtiStore = create<DrishtiState>()(
     voiceEnabled: false,
     reactionTestState: initialReactionState(),
     isFullscreen: false,
+    cockpitHudVisible: true,
     setFullscreen: (isFullscreen) => set({ isFullscreen }),
+    setCockpitHudVisible: (cockpitHudVisible) => set({ cockpitHudVisible }),
+    toggleCockpitHud: () => set((s) => ({ cockpitHudVisible: !s.cockpitHudVisible })),
 
     setAppStage: (appStage) => {
       if (appStage === "landing") {
@@ -192,7 +201,12 @@ export const useDrishtiStore = create<DrishtiState>()(
       anchorAbort = ctrl;
       set({ landingAnchor: initialLandingAnchor() });
       try {
-        const res = await fetchLandingAnchor(YAMUNA_ANCHOR, ctrl.signal);
+        const res = await fetchBackendAnchor(ctrl.signal).catch((error) => {
+          if (ctrl.signal.aborted) throw error;
+          return fetchLandingAnchor(YAMUNA_ANCHOR, ctrl.signal).then((direct) => direct.visibility != null && direct.pm2_5 != null
+            ? { ...direct, rawModelVisibilityM: direct.visibility, visibility: effectiveVisibilityFor(direct.visibility, direct.pm2_5, direct.pm10 ?? 0), visSource: "cams_visual_estimate" }
+            : direct);
+        });
         if (!ctrl.signal.aborted) set({ landingAnchor: res });
       } catch (e) {
         if (ctrl.signal.aborted) return;

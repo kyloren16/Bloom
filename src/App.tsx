@@ -177,6 +177,8 @@ function useKeyboardShortcuts() {
         if (!s.analysis) return;
         s.setActiveTab("cockpit");
         s.openReactionTest();
+      } else if (e.key === "c" || e.key === "C") {
+        s.toggleCockpitHud();
       } else if (e.key === "f" || e.key === "F") {
         const el = document.querySelector<HTMLElement>("[data-stage-root]");
         if (!el) return;

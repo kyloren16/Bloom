@@ -4,6 +4,15 @@ import type { SunState } from "@/utils/solar";
 
 /** Maximum point lights evaluated by the volumetric pass (nearest street lamps + vehicle lamps). */
 export const MAX_POINT_LIGHTS = 12;
+
+/**
+ * Scene-level lighting configuration.
+ * `skyglowFloor` models urban light pollution (Delhi NCR is Bortle 8–9): at night the smog itself glows
+ * faintly from city light, so dense fog reads as a luminous haze rather than a black void.
+ */
+export const lightingConfig = {
+  skyglowFloor: 0,
+};
 /** Scales luminaire candela into the road shader's radiance units (calibrated against the night sky palette). */
 export const LAMP_ROAD_GAIN = 0.006;
 const MAX_STEPS = 24;
@@ -60,6 +69,7 @@ export interface SpotLightEntry {
 }
 
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const horizonTint = new THREE.Vector3();
 const rgb = (c: RGB, k = 1) => v3(c[0] * k, c[1] * k, c[2] * k);
 
 const makeTargets = (): LightingTargets => ({
@@ -310,7 +320,7 @@ function palette(e: number) {
  * Heavy aerosol layers dim the sky light reaching the road (absorption through the boundary layer)
  * and diffuse direct sunlight — the gloomy, shadowless look of a severe smog day.
  */
-export function setAtmosphereTarget(model: AtmosphereModel, sun: SunState) {
+export function setAtmosphereTarget(model: AtmosphereModel, sun: SunState, haze?: THREE.Color) {
   const p = palette(sun.elevationDeg);
   const T = lightState.t;
 
@@ -324,7 +334,12 @@ export function setAtmosphereTarget(model: AtmosphereModel, sun: SunState) {
   // Aerosol layer above the road attenuates sky radiance reaching the driver (min 30 %)
   const skyThroughSmog = Math.max(0.3, Math.exp(-model.betaAerosol * 350));
   const ambientScale = p.ambient * skyThroughSmog;
-  T.ambient.set(model.hazeTint[0] * ambientScale, model.hazeTint[1] * ambientScale, model.hazeTint[2] * ambientScale);
+  const glow = Math.max(0, lightingConfig.skyglowFloor);
+  T.ambient.set(
+    Math.max(model.hazeTint[0] * ambientScale, model.hazeTint[0] * glow),
+    Math.max(model.hazeTint[1] * ambientScale, model.hazeTint[1] * glow),
+    Math.max(model.hazeTint[2] * ambientScale, model.hazeTint[2] * glow),
+  );
 
   // Direct sun diffused by the aerosol layer along its slant path
   const sinEl = Math.max(0.08, Math.sin(Math.max(0.1, sun.elevationDeg) * (Math.PI / 180)));
@@ -335,6 +350,12 @@ export function setAtmosphereTarget(model: AtmosphereModel, sun: SunState) {
 
   T.zenith.set(p.zenith[0], p.zenith[1], p.zenith[2]);
   T.horizon.set(p.horizon[0], p.horizon[1], p.horizon[2]);
+  if (haze) {
+    const weight = 1 - Math.exp(-model.betaTotal * 250);
+    const skyLight = 0.09 + sun.daylight * 1.35;
+    T.horizon.lerp(horizonTint.set(haze.r, haze.g, haze.b).multiplyScalar(skyLight), weight);
+    T.zenith.lerp(horizonTint, weight * 0.3);
+  }
   T.ground.set(p.ground[0], p.ground[1], p.ground[2]);
   T.hemiSky.set(p.hemiSky[0] * skyThroughSmog, p.hemiSky[1] * skyThroughSmog, p.hemiSky[2] * skyThroughSmog);
   T.hemiGround.set(p.hemiGround[0], p.hemiGround[1], p.hemiGround[2]);

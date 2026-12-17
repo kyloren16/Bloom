@@ -10,6 +10,7 @@ export interface PlaceInputProps {
   value: Place | null;
   onSelect: (p: Place | null) => void;
   size?: "sm" | "md";
+  borderless?: boolean;
   className?: string;
   inputId?: string;
 }
@@ -24,6 +25,7 @@ export function PlaceInput({
   value,
   onSelect,
   size = "sm",
+  borderless = false,
   className,
   inputId,
 }: PlaceInputProps) {
@@ -86,8 +88,13 @@ export function PlaceInput({
     <div ref={wrapRef} className={cn("relative min-w-[180px] flex-1", className)}>
       <div
         className={cn(
-          "flex items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 transition-colors focus-within:border-accent",
-          size === "md" ? "h-11" : "h-10",
+          "flex items-center gap-2 transition-colors",
+          borderless
+            ? "h-9 rounded-lg bg-transparent px-2.5 focus-within:bg-surface-3/40"
+            : cn(
+                "rounded-lg border border-line bg-surface-2 px-3 focus-within:border-accent",
+                size === "md" ? "h-11" : "h-10",
+              ),
         )}
       >
         <span className="shrink-0 text-ink-2">{icon}</span>

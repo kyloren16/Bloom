@@ -1,0 +1,64 @@
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: 3000
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-redpanda:9092}
+      REDIS_URL: ${REDIS_URL:-redis://valkey:6379}
+      OPENSEARCH_NODE: ${OPENSEARCH_NODE:-http://opensearch:9200}
+    restart: unless-stopped
+    depends_on:
+      - redpanda
+    networks: [drishti]
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.3.8
+    command: ["redpanda","start","--smp","1","--memory","512M","--reserve-memory","0M","--overprovisioned","--node-id","0","--check=false","--kafka-addr","internal://0.0.0.0:9092","--advertise-kafka-addr","internal://redpanda:9092"]
+    restart: unless-stopped
+    mem_limit: 512m
+    volumes: [redpanda_data:/var/lib/redpanda/data]
+    networks: [drishti]
+  grafana:
+    image: grafana/grafana-oss:11.5.2
+    environment:
+      GF_INSTALL_PLUGINS: grafana-opensearch-datasource
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me}
+    volumes: [grafana_data:/var/lib/grafana]
+    restart: unless-stopped
+    networks: [drishti]
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80","443:443"]
+    environment:
+      API_DOMAIN: ${API_DOMAIN:-localhost}
+      GRAFANA_DOMAIN: ${GRAFANA_DOMAIN:-grafana.localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    networks: [drishti]
+  valkey:
+    image: valkey/valkey:8-alpine
+    profiles: [local]
+    networks: [drishti]
+  opensearch:
+    image: opensearchproject/opensearch:2.19.1
+    profiles: [local]
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: 'true'
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    mem_limit: 1g
+    networks: [drishti]
+networks:
+  drishti: {}
+volumes:
+  redpanda_data: {}
+  grafana_data: {}
+  caddy_data: {}
+  caddy_config: {}

@@ -1,0 +1,16 @@
+import { Client } from '@opensearch-project/opensearch';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { config } from '../config.js';
+import { distanceKm } from '../geo.js';
+const client=config.opensearchNode?new Client({node:config.opensearchNode,requestTimeout:2500,...(config.opensearchUsername?{auth:{username:config.opensearchUsername,password:config.opensearchPassword}}:{})}):null;
+const mappings={'morth-blackspots':{properties:{location:{type:'geo_point'},id:{type:'keyword'},name:{type:'text'},state:{type:'keyword'},nh:{type:'keyword'}}},'corridor-telemetry-history':{properties:{location:{type:'geo_point'},h3:{type:'keyword'},timestamp:{type:'date'}}},'verified-danger-alerts':{properties:{location:{type:'geo_point'},h3:{type:'keyword'},timestamp:{type:'date'}}}};
+export async function ensureIndices(){if(!client)return false;for(const [index,mapping] of Object.entries(mappings)){const exists=await client.indices.exists({index});if(!exists.body)await client.indices.create({index,body:{mappings:{...mapping,dynamic:true}}});}return true;}
+export async function osStatus(){if(!client)return 'disabled';try{await client.ping();return 'ok';}catch{return 'offline';}}
+const dataPath=fileURLToPath(new URL('../../src/data/morth_blackspots.json',import.meta.url));
+async function readBlackspots(path,accuracy){const j=JSON.parse(await readFile(path,'utf8'));if(j.type!=='FeatureCollection'||!Array.isArray(j.features))throw new Error('Expected a GeoJSON FeatureCollection');return j.features.map(f=>{const [lng,lat]=f.geometry?.coordinates||[];if(!Number.isFinite(lat)||!Number.isFinite(lng)||!f.properties?.id)throw new Error('Blackspot requires id and point coordinates');return {...f.properties,lat,lng,location:{lat,lon:lng},locationAccuracy:accuracy};});}
+export async function localBlackspots(){return readBlackspots(dataPath,'approximate_centroid');}
+export async function seedBlackspots(path=dataPath){if(!client)throw new Error('OPENSEARCH_NODE is required');await ensureIndices();const spots=await readBlackspots(path,path===dataPath?'approximate_centroid':'source_coordinate'),body=spots.flatMap(s=>[{index:{_index:'morth-blackspots',_id:s.id}},s]);const result=await client.bulk({body,refresh:true});if(result.body.errors)throw new Error('OpenSearch bulk seed contained errors');return spots.length;}
+export async function findBlackspots(points){if(client)try{const body={size:1000,query:{bool:{should:points.map(p=>({geo_distance:{distance:'10km',location:{lat:p.lat,lon:p.lng}}})),minimum_should_match:1}}};const r=await client.search({index:'morth-blackspots',body});return r.body.hits.hits.map(h=>h._source);}catch(e){console.warn('OpenSearch query unavailable:',e.message);}return localBlackspots();}
+export async function bulkIndex(index,events){if(!client||!events.length)return;const body=events.flatMap(e=>[{index:{_index:index}}, {...e,location:{lat:e.lat,lon:e.lng}}]);await client.bulk({body});}
+export function nearbySpots(points,spots){const hits=[];for(const s of spots){const d=Math.min(...points.map(p=>distanceKm(p,s)));if(d<=10)hits.push({spot:s,distanceKm:d});}return hits.sort((a,b)=>a.distanceKm-b.distanceKm);}

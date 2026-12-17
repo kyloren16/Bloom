@@ -55,6 +55,9 @@ export function telemetryAt(
     waypointIndex: nearest.index,
     segmentT: t,
     visibility: lerp(wa.visibility, wb.visibility, t),
+    rawModelVisibilityM: wa.rawModelVisibilityM != null && wb.rawModelVisibilityM != null
+      ? lerp(wa.rawModelVisibilityM, wb.rawModelVisibilityM, t)
+      : undefined,
     humidity: lerp(wa.humidity, wb.humidity, t),
     precipitation: lerp(wa.precipitation, wb.precipitation, t),
     temperature: lerp(wa.temperature, wb.temperature, t),

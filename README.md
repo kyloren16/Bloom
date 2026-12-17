@@ -16,20 +16,6 @@ npm install
 npm run dev
 ```
 
-## Express backend
-
-Express runs separately from Vite. In another terminal, run:
-
-```bash
-npm run dev:server
-```
-
-The API listens on port `3000` by default. Check `http://localhost:3000/api/health` for
-`{"status":"ok"}`. During development, Vite forwards browser requests to `/api/*` to the
-Express server, so frontend code can use paths such as `fetch('/api/health')`.
-For a non-watching server, use `npm start`. You can override the API port with the `PORT`
-environment variable; update the Vite proxy target in `vite.config.ts` if you do.
-
 Without a Google Maps key the app stays 100% live via OSRM routing (with `steps=true` highway classification),
 Photon (OSM) geocoding, and MapLibre + OpenFreeMap dark vector tiles (no CARTO watermarks). Check live API
 health anytime from the `?` button in the Top Bar.
@@ -88,11 +74,22 @@ Zero glassmorphism, zero backdrop blur, zero neon glows.
 The 3D scenes no longer use Three.js's distance fog. Every pixel is fogged by a custom ray-marched
 **single-scattering** post-process (`SmogVolumeEffect.ts`, Hillaire-style energy-conserving integration):
 
-- **Extinction is pinned to live data.** `β_total = ln(50) / MOR` (WMO Koschmieder, ε = 0.02) with the
-  Meteorological Optical Range taken from the Open-Meteo hourly visibility of the simulated hour.
+- **Cockpit optical range** is the lesser of the hourly weather visibility and an estimated dry-aerosol cap.
+  For `load = PM2.5 + 0.25 * PM10` above 35, the cap is `clamp(180000 / max(1, load - 10), 140, 6000)` metres.
+  At or below 35 there is no cap. Extinction uses `ln(50) / opticalRange` once, not an additional fog overlay.
+  This is a visualization heuristic, not a measured sight distance. Weather readings and braking calculations
+  continue to use the reported visibility.
 - **Aerosol vs droplet partition** (`src/utils/atmosphere.ts`): the aerosol share comes from live PM2.5
   (`β = 4.5 m²/g × C × f(RH)`, hygroscopic growth `f(RH) = (1 − a_w)^−0.45`), the remainder is droplet fog.
   Aerosol extinction is wavelength dependent (blue extinguished more → brown haze), droplets are neutral.
+- **Suspended particles** (`SmogParticulates.tsx`): one static 700-point buffer; the GPU wraps positions
+  with road travel and adds slow turbulent drift. Fine/coarse scattering follows both PM readings, and the
+  points share the real headlight aim, cut-line and colour. The depth-tested overlay is composited after fog
+  and before bloom so nearby dust is not extinguished at the distance of the sky behind it. The points represent
+  visible scattering, not individual PM2.5 grains to scale. Clean air skips this draw entirely.
+- **Preview parity:** the map's 200-by-112 preview presents the same composited cockpit frames, capped at
+  24 fps while the map is open. There is no parallel particle simulation or additional WebGL context.
+  Its range badge identifies the optical estimate; the tooltip also gives the original weather visibility.
 - **Medium structure**: uniform boundary-layer haze (420 m) + an exponential ground-fog layer whose
   e-folding height shrinks as fog thickens (9–40 m), with slow drifting patchiness advected past the camera.
 - **Scattering**: Henyey–Greenstein forward lobe (g = 0.55–0.62 by species) plus a retro-reflection lobe —
@@ -100,6 +97,12 @@ The 3D scenes no longer use Three.js's distance fog. Every pixel is fogged by a 
 - **Lights**: sun (analytic along the ray, forward-scatter glare toward the sun), sky ambient, up to 12 point lights
   (sodium street lamps, tail lamps, hazards) and one spot (the player's headlamps with a low-beam cut-line).
   Bayer-dithered sampling, analytic per-segment integration, adaptive step count for 60 fps.
+- **Interactive smog parting (landing)**: pointer movement places a world-space cleared-air volume
+  (`uClearPos/uClearRadius/uClearAmount`) plus a soft screen-space window so dragging the cursor through the
+  landing scene opens a real pocket in the smoke — complete with parallax as the volume sits inside the haze.
+  The landing establishing shot amplifies the live-derived extinction (`densityScale`) and thickens the
+  ground layer for a genuinely smothered corridor, and adds an urban skyglow ambient floor at night
+  (Delhi NCR is Bortle 8–9) so dense smog glows faintly instead of rendering black.
 - **Time of day** (`src/utils/solar.ts`): solar elevation/azimuth from the simulated timestamp and waypoint
   coordinate (NOAA algorithm). Day → directional sun, bright sky dome, lamps off; twilight → warm horizon;
   night → dark starry sky, high-pressure sodium street lamps along the median and headlamp-dominated lighting.
@@ -134,9 +137,20 @@ src/
   components/hud/                TopBar · PlaceInput · TelemetrySidebar · ViewSwitcher · CockpitHUD · RouteScrubber · CountUp
   components/map/                MapCanvas · RouteMap · TacticalMap · PiP3DPreview · mapStyle · maplibreWorker
   components/three/              CockpitScene · HeadlightRig · HazardVehicle · ReactionTestOverlay · PiPMinimap ·
-                                 Highway · LightCone · ARBrakingOverlay · WorldLabel · sceneState · shaders
+                                 Highway · SmogParticulates · ARBrakingOverlay · WorldLabel · sceneState · shaders
   components/brief/              TripBriefView · DepartureOptimizer · DangerZoneCards
   data/                          morth_blackspots.json (54 spots incl. Agra–Lucknow Expy) · toll_plazas.json
 ```
 
-Shortcuts (also in Top Bar `?` menu): `Space` play/pause (or brake) · `V` cycle tab · `1/2/3` jump tab · `W` worst segment · `U` unsafe 100 km/h · `H` cycle headlights · `R` reflex test.
+Shortcuts (also in Top Bar `?` menu): `Space` play/pause (or brake) · `V` cycle tab · `1/2/3` jump tab · `W` worst segment · `U` unsafe 100 km/h · `H` cycle headlights · `C` toggle clean HUD · `R` reflex test · `F` fullscreen.
+
+### Optical regression checks
+
+Run `node --test tests/smog-optics.test.mjs`, `npx tsc --noEmit`, and `npm run build`.
+For a dry waypoint with 6000 m weather visibility, PM2.5 = 180 and PM10 = 210 micrograms/m³, expect
+809 m simulated optical range, an amber-grey horizon, and drifting headlight-lit motes in the cockpit and
+map preview. High-beam glare increases, but the warning only appears below 450 m. With PM2.5 = 10 and
+PM10 = 40 at the same weather visibility, expect 6000 m and no motes.
+
+[Captured PiP comparison: clean air on the left, dry smog on the right](docs/optical-range-check.png).
+Both frames use the same dry weather and route in a controlled browser test; neither is used by the app.
