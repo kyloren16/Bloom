@@ -55,7 +55,11 @@ function RouteSearchOverlay() {
 
   if (!loading && !mounted) return null;
   return (
-    <div ref={overlayRef} className="pointer-events-none absolute inset-0 z-20 overflow-hidden bg-canvas" aria-label="Searching for a route">
+    <div
+      ref={overlayRef}
+      className={`absolute inset-0 z-20 overflow-hidden bg-canvas ${loading ? "pointer-events-auto" : "pointer-events-none"}`}
+      aria-label="Searching for a route"
+    >
       <LandingFogCanvas motionRef={motionRef} searching />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-canvas to-transparent" />
     </div>

@@ -1,6 +1,6 @@
 import gsap from "gsap";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
 export interface LandingMotionRef {
@@ -8,6 +8,29 @@ export interface LandingMotionRef {
   pointerY: number;
   dive: number;
   routeProgress: number;
+}
+
+interface OrbitRef {
+  azimuth: number;
+  polar: number;
+  distance: number;
+  targetAzimuth: number;
+  targetPolar: number;
+  targetDistance: number;
+  dragging: boolean;
+  lastX: number;
+  lastY: number;
+}
+
+interface BuildingSpec {
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+  h: number;
+  z0?: number;
+  tone: number;
+  tint: [number, number, number];
 }
 
 const ANGLE = (35 * Math.PI) / 180;
@@ -26,91 +49,311 @@ function seededRandom() {
   };
 }
 
-function buildStreetGeometry() {
-  const random = seededRandom();
-  const positions: number[] = [];
-  const tones: number[] = [];
-  const uLines = [-22];
-  const vLines = [-17];
-  while (uLines[uLines.length - 1] < 22) uLines.push(uLines[uLines.length - 1] + 0.72 + random() * 0.5);
-  while (vLines[vLines.length - 1] < 17) vLines.push(vLines[vLines.length - 1] + 0.64 + random() * 0.6);
+function riverCenterV(u: number): number {
+  return -5.8 + 1.35 * Math.sin(u * 0.21) + 0.45 * Math.cos(u * 0.43);
+}
 
-  const inCity = (u: number, v: number) =>
-    (Math.abs((u - 1.5) / 11.5) ** 4 + Math.abs((v - 0.5) / 7.5) ** 4) < 1;
-  const rawSegment = (u1: number, v1: number, u2: number, v2: number, tone: number) => {
+const RIVER_HALF_W = 0.82;
+
+const PLAZAS: Array<{ u: number; v: number; r: number }> = [
+  { u: 1.8, v: 0.8, r: 1.55 },
+  { u: -7.5, v: 3.4, r: 1.35 },
+  { u: 9.2, v: -2.4, r: 1.25 },
+];
+
+function isInCity(u: number, v: number): boolean {
+  return Math.abs((u - 1.0) / 18.5) ** 4 + Math.abs((v - 0.3) / 12.5) ** 4 < 1;
+}
+
+function isInRiver(u: number, v: number, pad = 0): boolean {
+  return Math.abs(v - riverCenterV(u)) < RIVER_HALF_W + pad;
+}
+
+function isInPlaza(u: number, v: number): boolean {
+  return PLAZAS.some((p) => Math.hypot(u - p.u, v - p.v) < p.r);
+}
+
+function pushLine(
+  positions: number[],
+  tones: number[],
+  x1: number,
+  y1: number,
+  z1: number,
+  x2: number,
+  y2: number,
+  z2: number,
+  tone: number,
+) {
+  positions.push(x1, y1, z1, x2, y2, z2);
+  tones.push(tone, tone);
+}
+
+function pushBoxWireframe(
+  positions: number[],
+  tones: number[],
+  cx: number,
+  cy: number,
+  w: number,
+  d: number,
+  z0: number,
+  z1: number,
+  toneBase: number,
+  toneTop: number,
+) {
+  const hw = w / 2;
+  const hd = d / 2;
+  const local: Array<[number, number]> = [
+    [-hw, -hd],
+    [hw, -hd],
+    [hw, hd],
+    [-hw, hd],
+  ];
+  const world = local.map(([lu, lv]) => {
+    const [dx, dy] = cartesian(lu, lv);
+    return [cx + dx, cy + dy] as const;
+  });
+
+  for (let i = 0; i < 4; i++) {
+    const [ax, ay] = world[i];
+    const [bx, by] = world[(i + 1) % 4];
+    pushLine(positions, tones, ax, ay, z0, bx, by, z0, toneBase * 0.55);
+    pushLine(positions, tones, ax, ay, z1, bx, by, z1, toneTop);
+    pushLine(positions, tones, ax, ay, z0, ax, ay, z1, toneBase * 0.78);
+  }
+}
+
+function createCityData() {
+  const random = seededRandom();
+  const streetPositions: number[] = [];
+  const streetTones: number[] = [];
+  const bldgEdgePositions: number[] = [];
+  const bldgEdgeTones: number[] = [];
+  const buildings: BuildingSpec[] = [];
+
+  const uLines = [-24];
+  const vLines = [-18];
+  while (uLines[uLines.length - 1] < 26) uLines.push(uLines[uLines.length - 1] + 0.78 + random() * 0.52);
+  while (vLines[vLines.length - 1] < 19) vLines.push(vLines[vLines.length - 1] + 0.72 + random() * 0.52);
+
+  const rawSegment = (u1: number, v1: number, u2: number, v2: number, tone: number, z = 0.01) => {
     const [x1, y1] = cartesian(u1, v1);
     const [x2, y2] = cartesian(u2, v2);
-    positions.push(x1, y1, 0, x2, y2, 0);
-    tones.push(tone, tone);
+    pushLine(streetPositions, streetTones, x1, y1, z, x2, y2, z, tone);
   };
-  const segment = (u1: number, v1: number, u2: number, v2: number, tone: number) => {
-    if (!inCity((u1 + u2) / 2, (v1 + v2) / 2)) return;
-    rawSegment(u1, v1, u2, v2, tone);
+  const segment = (u1: number, v1: number, u2: number, v2: number, tone: number, z = 0.01) => {
+    const mu = (u1 + u2) / 2;
+    const mv = (v1 + v2) / 2;
+    if (!isInCity(mu, mv)) return;
+    rawSegment(u1, v1, u2, v2, tone, z);
   };
 
+  // Secondary street grid
   for (let i = 0; i < uLines.length; i++) {
     for (let j = 0; j < vLines.length - 1; j++) {
       const u = uLines[i];
       const v = (vLines[j] + vLines[j + 1]) / 2;
-      const density = Math.exp(-((u - 2) ** 2 / 340 + (v - 1) ** 2 / 210));
-      if (random() < 0.23 * density + 0.04) continue;
-      segment(u, vLines[j], u, vLines[j + 1], 0.38 + random() * 0.36);
+      const density = Math.exp(-((u - 1.5) ** 2 / 420 + (v - 0.5) ** 2 / 260));
+      if (random() < 0.16 * density + 0.03) continue;
+      const bridge = isInRiver(u, v, 0.15);
+      segment(u, vLines[j], u, vLines[j + 1], bridge ? 0.62 : 0.36 + random() * 0.34, bridge ? 0.07 : 0.01);
     }
   }
   for (let j = 0; j < vLines.length; j++) {
     for (let i = 0; i < uLines.length - 1; i++) {
       const u = (uLines[i] + uLines[i + 1]) / 2;
       const v = vLines[j];
-      const density = Math.exp(-((u - 2) ** 2 / 340 + (v - 1) ** 2 / 210));
-      if (random() < 0.21 * density + 0.04) continue;
-      segment(uLines[i], v, uLines[i + 1], v, 0.38 + random() * 0.36);
+      const density = Math.exp(-((u - 1.5) ** 2 / 420 + (v - 0.5) ** 2 / 260));
+      if (random() < 0.16 * density + 0.03) continue;
+      if (isInRiver(u, v, -0.15)) continue;
+      segment(uLines[i], v, uLines[i + 1], v, 0.36 + random() * 0.34);
     }
   }
 
-  // Slightly irregular block footprints make the network read as a mapped city.
+  // City blocks + extruded 3D skyline buildings
   for (let i = 0; i < uLines.length - 1; i++) {
     for (let j = 0; j < vLines.length - 1; j++) {
-      const u = (uLines[i] + uLines[i + 1]) / 2;
-      const v = (vLines[j] + vLines[j + 1]) / 2;
-      const density = Math.exp(-((u - 3) ** 2 / 190 + (v - 1) ** 2 / 130));
-      if (random() > 0.76 * density) continue;
-      const marginU = 0.12 + random() * 0.1;
-      const marginV = 0.12 + random() * 0.1;
+      const bu = (uLines[i] + uLines[i + 1]) / 2;
+      const bv = (vLines[j] + vLines[j + 1]) / 2;
+      if (!isInCity(bu, bv)) continue;
+      if (isInRiver(bu, bv, 0.25)) continue;
+
+      const blockW = uLines[i + 1] - uLines[i];
+      const blockD = vLines[j + 1] - vLines[j];
+      const marginU = 0.09 + random() * 0.06;
+      const marginV = 0.09 + random() * 0.06;
       const left = uLines[i] + marginU;
       const right = uLines[i + 1] - marginU;
       const bottom = vLines[j] + marginV;
       const top = vLines[j + 1] - marginV;
-      if (right <= left || top <= bottom) continue;
-      const tone = 0.25 + random() * 0.2;
-      segment(left, bottom, right, bottom, tone);
-      segment(right, bottom, right, top, tone);
-      segment(right, top, left, top, tone);
-      segment(left, top, left, bottom, tone);
-      if (random() < 0.18) segment((left + right) / 2, bottom, (left + right) / 2, top, tone * 0.7);
+      if (right <= left + 0.12 || top <= bottom + 0.12) continue;
+
+      // Ground parcel outline
+      const parcelTone = 0.24 + random() * 0.18;
+      segment(left, bottom, right, bottom, parcelTone);
+      segment(right, bottom, right, top, parcelTone);
+      segment(right, top, left, top, parcelTone);
+      segment(left, top, left, bottom, parcelTone);
+
+      if (isInPlaza(bu, bv)) continue;
+
+      // Two skyline hubs: downtown core near (1.5, 1.0) and secondary financial hub near (-6.8, -1.2)
+      const cbdPrimary = Math.exp(-((bu - 1.5) ** 2 / 34 + (bv - 1.0) ** 2 / 24));
+      const cbdSecondary = Math.exp(-((bu + 6.8) ** 2 / 26 + (bv + 1.2) ** 2 / 20));
+      const urbanDensity = Math.max(cbdPrimary, cbdSecondary * 0.82);
+
+      if (random() > 0.34 + 0.62 * Math.exp(-((bu - 1) ** 2 / 260 + (bv - 0.5) ** 2 / 140))) continue;
+
+      // Subdivide larger blocks into 1–2 distinct parcels for realistic city massing
+      const splitU = blockW > 1.02 && random() < 0.58;
+      const splitV = !splitU && blockD > 1.02 && random() < 0.55;
+      const subBlocks: Array<[number, number, number, number]> = splitU
+        ? [
+            [left, (left + right) / 2 - 0.04, bottom, top],
+            [(left + right) / 2 + 0.04, right, bottom, top],
+          ]
+        : splitV
+          ? [
+              [left, right, bottom, (bottom + top) / 2 - 0.04],
+              [left, right, (bottom + top) / 2 + 0.04, top],
+            ]
+          : [[left, right, bottom, top]];
+
+      for (const [l, r, b, t] of subBlocks) {
+        const w = r - l;
+        const d = t - b;
+        if (w < 0.16 || d < 0.16) continue;
+        if (random() < 0.12) continue; // open courtyard
+
+        const cu = (l + r) / 2;
+        const cv = (b + t) / 2;
+        const [cx, cy] = cartesian(cu, cv);
+
+        const baseH = 0.22 + random() * 0.55;
+        const towerBoost = urbanDensity * (0.9 + random() * 2.9);
+        const landmarkSpike = urbanDensity > 0.55 && random() < 0.24 ? 1.1 + random() * 1.45 : 0;
+        const h = baseH + towerBoost + landmarkSpike;
+
+        const isTall = h > 1.8;
+        const shade = 0.075 + Math.min(0.06, h * 0.012) + random() * 0.025;
+        const warmTint = isTall ? 0.014 : 0.004;
+        buildings.push({
+          x: cx,
+          y: cy,
+          w,
+          d,
+          h,
+          tone: 0.42 + Math.min(0.5, h * 0.14),
+          tint: [shade + warmTint, shade + warmTint * 0.6, shade + 0.012],
+        });
+
+        const edgeTone = Math.min(0.95, 0.38 + h * 0.14);
+        pushBoxWireframe(bldgEdgePositions, bldgEdgeTones, cx, cy, w, d, 0, h, edgeTone, Math.min(1, edgeTone + 0.2));
+
+        // Architectural horizontal floor bands + stepped crown/spire on taller towers
+        if (h > 1.55) {
+          const tiers = Math.min(4, Math.floor(h / 0.85));
+          for (let k = 1; k < tiers; k++) {
+            const zTier = (h * k) / tiers;
+            const hw = w / 2;
+            const hd = d / 2;
+            const pts: Array<[number, number]> = [
+              [-hw, -hd],
+              [hw, -hd],
+              [hw, hd],
+              [-hw, hd],
+            ];
+            for (let p = 0; p < 4; p++) {
+              const [dx1, dy1] = cartesian(pts[p][0], pts[p][1]);
+              const [dx2, dy2] = cartesian(pts[(p + 1) % 4][0], pts[(p + 1) % 4][1]);
+              pushLine(bldgEdgePositions, bldgEdgeTones, cx + dx1, cy + dy1, zTier, cx + dx2, cy + dy2, zTier, edgeTone * 0.42);
+            }
+          }
+        }
+        if (h > 2.45 && random() < 0.65) {
+          const crownH = 0.28 + random() * 0.35;
+          const cw = w * 0.58;
+          const cd = d * 0.58;
+          buildings.push({
+            x: cx,
+            y: cy,
+            w: cw,
+            d: cd,
+            h: crownH,
+            z0: h,
+            tone: 0.85,
+            tint: [0.13, 0.125, 0.14],
+          });
+          pushBoxWireframe(bldgEdgePositions, bldgEdgeTones, cx, cy, cw, cd, h, h + crownH, 0.72, 0.96);
+          if (h > 3.2 && random() < 0.6) {
+            pushLine(bldgEdgePositions, bldgEdgeTones, cx, cy, h + crownH, cx, cy, h + crownH + 0.55, 0.98);
+          }
+        }
+      }
     }
   }
 
-  // Parallel arterials supply the long diagonal strokes visible in the opening.
-  for (const v of [-8.4, -3.1, 3.2, 9.1]) {
-    for (let u = -22; u < 22; u += 0.8) {
-      segment(u, v - 0.055, u + 0.8, v - 0.055, 0.86);
-      segment(u, v + 0.055, u + 0.8, v + 0.055, 0.86);
+  // Major dual-carriageway arterials + bridges over the river
+  for (const v of [-9.2, -3.1, 3.0, 9.0]) {
+    for (let u = -24; u < 26; u += 0.8) {
+      const bridge = isInRiver(u + 0.4, v, 0.25);
+      const z = bridge ? 0.09 : 0.02;
+      segment(u, v - 0.065, u + 0.8, v - 0.065, 0.88, z);
+      segment(u, v + 0.065, u + 0.8, v + 0.065, 0.88, z);
     }
   }
-  for (const u of [-11.1, 0.6, 10.8]) {
-    for (let v = -17; v < 17; v += 0.8) {
-      segment(u - 0.055, v, u - 0.055, v + 0.8, 0.78);
-      segment(u + 0.055, v, u + 0.055, v + 0.8, 0.78);
+  for (const u of [-11.2, -0.4, 9.8]) {
+    for (let v = -18; v < 19; v += 0.8) {
+      const bridge = isInRiver(u, v + 0.4, 0.25);
+      const z = bridge ? 0.09 : 0.02;
+      segment(u - 0.065, v, u - 0.065, v + 0.8, 0.82, z);
+      segment(u + 0.065, v, u + 0.065, v + 0.8, 0.82, z);
     }
   }
 
-  // An irregular cartographic edge keeps the clipped street ends intentional.
+  // River shorelines + water channel mesh
+  const waterPositions: number[] = [];
+  const uSamples = 96;
+  for (let s = 0; s < uSamples; s++) {
+    const u1 = -24 + (s / uSamples) * 50;
+    const u2 = -24 + ((s + 1) / uSamples) * 50;
+    const um = (u1 + u2) / 2;
+    const v1 = riverCenterV(u1);
+    const v2 = riverCenterV(u2);
+    if (!isInCity(um, (v1 + v2) / 2)) continue;
+    const [ax1, ay1] = cartesian(u1, v1 - RIVER_HALF_W);
+    const [bx1, by1] = cartesian(u1, v1 + RIVER_HALF_W);
+    const [ax2, ay2] = cartesian(u2, v2 - RIVER_HALF_W);
+    const [bx2, by2] = cartesian(u2, v2 + RIVER_HALF_W);
+    pushLine(streetPositions, streetTones, ax1, ay1, 0.015, ax2, ay2, 0.015, 0.48);
+    pushLine(streetPositions, streetTones, bx1, by1, 0.015, bx2, by2, 0.015, 0.48);
+    waterPositions.push(ax1, ay1, -0.02, bx1, by1, -0.02, ax2, ay2, -0.02);
+    waterPositions.push(bx1, by1, -0.02, bx2, by2, -0.02, ax2, ay2, -0.02);
+  }
+
+  // Plaza / park border rings
+  for (const plaza of PLAZAS) {
+    const segs = 32;
+    for (let s = 0; s < segs; s++) {
+      const a1 = (s / segs) * Math.PI * 2;
+      const a2 = ((s + 1) / segs) * Math.PI * 2;
+      segment(
+        plaza.u + Math.cos(a1) * plaza.r * 0.72,
+        plaza.v + Math.sin(a1) * plaza.r * 0.72,
+        plaza.u + Math.cos(a2) * plaza.r * 0.72,
+        plaza.v + Math.sin(a2) * plaza.r * 0.72,
+        0.52,
+        0.02,
+      );
+    }
+  }
+
+  // Cartographic city perimeter
   const perimeter = (index: number): [number, number] => {
     const angle = (index / 256) * Math.PI * 2;
-    const radial = 0.96 + 0.016 * Math.sin(angle * 7) + 0.012 * Math.sin(angle * 13 + 1.4);
+    const radial = 0.97 + 0.015 * Math.sin(angle * 7) + 0.01 * Math.sin(angle * 13 + 1.4);
     return [
-      1.5 + 11.5 * Math.sign(Math.cos(angle)) * Math.sqrt(Math.abs(Math.cos(angle))) * radial,
-      0.5 + 7.5 * Math.sign(Math.sin(angle)) * Math.sqrt(Math.abs(Math.sin(angle))) * radial,
+      1.0 + 18.5 * Math.sign(Math.cos(angle)) * Math.sqrt(Math.abs(Math.cos(angle))) * radial,
+      0.3 + 12.5 * Math.sign(Math.sin(angle)) * Math.sqrt(Math.abs(Math.sin(angle))) * radial,
     ];
   };
   for (let index = 0; index < 256; index++) {
@@ -119,32 +362,42 @@ function buildStreetGeometry() {
     rawSegment(u1, v1, u2, v2, 0.36);
   }
 
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("aTone", new THREE.Float32BufferAttribute(tones, 1));
-  geometry.computeBoundingSphere();
-  return geometry;
+  const streetGeometry = new THREE.BufferGeometry();
+  streetGeometry.setAttribute("position", new THREE.Float32BufferAttribute(streetPositions, 3));
+  streetGeometry.setAttribute("aTone", new THREE.Float32BufferAttribute(streetTones, 1));
+  streetGeometry.computeBoundingSphere();
+
+  const buildingEdgesGeometry = new THREE.BufferGeometry();
+  buildingEdgesGeometry.setAttribute("position", new THREE.Float32BufferAttribute(bldgEdgePositions, 3));
+  buildingEdgesGeometry.setAttribute("aTone", new THREE.Float32BufferAttribute(bldgEdgeTones, 1));
+  buildingEdgesGeometry.computeBoundingSphere();
+
+  const waterGeometry = new THREE.BufferGeometry();
+  waterGeometry.setAttribute("position", new THREE.Float32BufferAttribute(waterPositions, 3));
+  waterGeometry.computeBoundingSphere();
+
+  return { streetGeometry, buildingEdgesGeometry, waterGeometry, buildings, uLines, vLines };
 }
 
 function buildContourGeometry() {
   const charcoal: number[] = [];
   const warm: number[] = [];
   const clusters = [
-    { x: 21, y: 2, aspect: 1.05, phase: 0.2 },
-    { x: -22, y: -3, aspect: 1.28, phase: 1.7 },
-    { x: 14, y: -17, aspect: 1.56, phase: 2.8 },
-    { x: -6, y: 18, aspect: 1.32, phase: 4.1 },
+    { x: 28, y: 3, aspect: 1.08, phase: 0.2 },
+    { x: -29, y: -4, aspect: 1.28, phase: 1.7 },
+    { x: 18, y: -23, aspect: 1.56, phase: 2.8 },
+    { x: -8, y: 24, aspect: 1.32, phase: 4.1 },
   ];
   for (const cluster of clusters) {
-    for (let ring = 0; ring < 36; ring++) {
-      const radius = 0.8 + ring * 0.38;
+    for (let ring = 0; ring < 42; ring++) {
+      const radius = 1.0 + ring * 0.45;
       const target = ring % 8 === 0 ? warm : charcoal;
       for (let step = 0; step < 144; step++) {
         const point = (index: number) => {
           const angle = (index / 144) * Math.PI * 2;
           const ripple = 1 + 0.085 * Math.sin(angle * 3 + cluster.phase) + 0.038 * Math.sin(angle * 7 - cluster.phase);
           const r = radius * ripple;
-          return [cluster.x + Math.cos(angle) * r * cluster.aspect, cluster.y + Math.sin(angle) * r * 0.79, -0.18];
+          return [cluster.x + Math.cos(angle) * r * cluster.aspect, cluster.y + Math.sin(angle) * r * 0.79, -0.14];
         };
         target.push(...point(step), ...point(step + 1));
       }
@@ -159,23 +412,73 @@ function buildContourGeometry() {
   return { charcoal: make(charcoal), warm: make(warm) };
 }
 
-const ROUTE_STOPS: Array<[number, number]> = [[3, -5], [9, -5], [9, -2], [12, -2]];
+const ROUTE_STOPS: Array<[number, number]> = [
+  [-4.2, -5.2],
+  [2.4, -5.2],
+  [2.4, -1.1],
+  [7.8, -1.1],
+  [7.8, 3.6],
+  [12.4, 3.6],
+];
 const ROUTE_ORIGIN = cartesian(...ROUTE_STOPS[0]);
 const ROUTE_DESTINATION = cartesian(...ROUTE_STOPS[ROUTE_STOPS.length - 1]);
 
-function makeSearchStops(): Array<[number, number]> {
-  const stops: Array<[number, number]> = [[-7 + Math.random() * 13, -4 + Math.random() * 8]];
-  for (let index = 0; index < 9; index++) {
-    const [u, v] = stops[stops.length - 1];
-    const horizontal = Math.random() > 0.5;
-    const step = (1.2 + Math.random() * 2.2) * (Math.random() > 0.5 ? 1 : -1);
-    const next = horizontal
-      ? THREE.MathUtils.clamp(u + step, -8.5, 10)
-      : THREE.MathUtils.clamp(v + step, -5.5, 6);
-    const current = horizontal ? u : v;
-    const bounded = Math.abs(next - current) < 0.3 ? current - step : next;
-    stops.push(horizontal ? [bounded, v] : [u, bounded]);
+/**
+ * Generates a street-aligned, strictly monotonic orthogonal route across the city grid
+ * so the search animation never backtracks, reverses, or crosses over itself.
+ */
+function makeSearchStops(uLines: number[], vLines: number[]): Array<[number, number]> {
+  const validU = uLines
+    .map((u, idx) => ({ u, idx }))
+    .filter(({ u }) => u >= -14.5 && u <= 16.5);
+  const validV = vLines
+    .map((v, idx) => ({ v, idx }))
+    .filter(({ v }) => v >= -9.8 && v <= 10.2);
+
+  const dirU = Math.random() > 0.5 ? 1 : -1;
+  const dirV = Math.random() > 0.5 ? 1 : -1;
+
+  // Pick a starting intersection in the entry quadrant inside the city footprint
+  let iu = dirU > 0
+    ? Math.floor(validU.length * (0.12 + Math.random() * 0.22))
+    : Math.floor(validU.length * (0.66 + Math.random() * 0.22));
+  let iv = dirV > 0
+    ? Math.floor(validV.length * (0.12 + Math.random() * 0.22))
+    : Math.floor(validV.length * (0.66 + Math.random() * 0.22));
+
+  // Nudge inward until inside city boundary
+  for (let tries = 0; tries < 8 && !isInCity(validU[iu].u, validV[iv].v); tries++) {
+    iu = THREE.MathUtils.clamp(iu + dirU, 0, validU.length - 1);
+    iv = THREE.MathUtils.clamp(iv + dirV, 0, validV.length - 1);
   }
+
+  const stops: Array<[number, number]> = [[validU[iu].u, validV[iv].v]];
+  let moveHorizontal = Math.random() > 0.5;
+
+  for (let leg = 0; leg < 11; leg++) {
+    const stride = 1 + Math.floor(Math.random() * 3);
+    let moved = false;
+
+    for (let attempt = 0; attempt < 2 && !moved; attempt++) {
+      const tryHoriz = attempt === 0 ? moveHorizontal : !moveHorizontal;
+      for (let step = stride; step >= 1; step--) {
+        const nextU = tryHoriz ? iu + dirU * step : iu;
+        const nextV = tryHoriz ? iv : iv + dirV * step;
+        if (nextU < 0 || nextU >= validU.length || nextV < 0 || nextV >= validV.length) continue;
+        const uVal = validU[nextU].u;
+        const vVal = validV[nextV].v;
+        if (!isInCity(uVal, vVal)) continue;
+        iu = nextU;
+        iv = nextV;
+        stops.push([uVal, vVal]);
+        moveHorizontal = !tryHoriz;
+        moved = true;
+        break;
+      }
+    }
+    if (!moved) break;
+  }
+
   return stops;
 }
 
@@ -184,18 +487,18 @@ function buildRouteGeometry(stops: Array<[number, number]>) {
   const progress: number[] = [];
   const lengths = stops.slice(1).map(([u, v], index) =>
     Math.hypot(u - stops[index][0], v - stops[index][1]));
-  const total = lengths.reduce((sum, length) => sum + length, 0);
+  const total = Math.max(0.001, lengths.reduce((sum, length) => sum + length, 0));
   let distance = 0;
   stops.slice(1).forEach((stop, index) => {
     const start = cartesian(...stops[index]);
     const end = cartesian(...stop);
-    const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
-    const offsetX = -((end[1] - start[1]) / length) * 0.025;
-    const offsetY = ((end[0] - start[0]) / length) * 0.025;
-    for (const side of [-1, 1]) {
+    const length = Math.max(0.001, Math.hypot(end[0] - start[0], end[1] - start[1]));
+    const offsetX = -((end[1] - start[1]) / length) * 0.04;
+    const offsetY = ((end[0] - start[0]) / length) * 0.04;
+    for (const side of [-1, 0, 1]) {
       positions.push(
-        start[0] + offsetX * side, start[1] + offsetY * side, 0.14,
-        end[0] + offsetX * side, end[1] + offsetY * side, 0.14,
+        start[0] + offsetX * side, start[1] + offsetY * side, 0.12,
+        end[0] + offsetX * side, end[1] + offsetY * side, 0.12,
       );
       progress.push(distance / total, (distance + lengths[index]) / total);
     }
@@ -219,12 +522,13 @@ void main() {
 }`;
 const GRID_FRAGMENT = `
 uniform float uRevealRadius;
+uniform float uAlpha;
 varying float vTone;
 varying float vRadius;
 void main() {
-  float reveal = 1.0 - smoothstep(uRevealRadius - 1.1, uRevealRadius + 0.25, vRadius);
+  float reveal = 1.0 - smoothstep(uRevealRadius - 1.4, uRevealRadius + 0.35, vRadius);
   vec3 ivory = vec3(0.784, 0.761, 0.722);
-  gl_FragColor = vec4(ivory, reveal * vTone * 0.72);
+  gl_FragColor = vec4(ivory, reveal * vTone * uAlpha);
 }`;
 const ROUTE_VERTEX = `
 attribute float aRouteT;
@@ -241,113 +545,284 @@ varying float vRouteT;
 void main() {
   float progress = max(uRouteProgress, uSurge);
   float draw = 1.0 - smoothstep(progress - 0.018, progress + 0.008, vRouteT);
-  float sweep = exp(-abs(vRouteT - uSurge) * 20.0) * step(0.01, uSurge) * 0.18;
-  float pulse = 0.86 + 0.06 * sin(uTime * 1.7 - vRouteT * 10.0) + sweep;
-  gl_FragColor = vec4(0.898, 0.282, 0.302, draw * pulse);
+  float sweep = exp(-abs(vRouteT - uSurge) * 20.0) * step(0.01, uSurge) * 0.2;
+  float pulse = 0.88 + 0.08 * sin(uTime * 2.0 - vRouteT * 10.0) + sweep;
+  gl_FragColor = vec4(0.92, 0.29, 0.31, draw * pulse);
 }`;
 
-function WireframeCity({ motionRef, searching }: { motionRef: React.MutableRefObject<LandingMotionRef>; searching: boolean }) {
+function WireframeCity({
+  motionRef,
+  orbitRef,
+  searching,
+}: {
+  motionRef: React.MutableRefObject<LandingMotionRef>;
+  orbitRef: React.MutableRefObject<OrbitRef>;
+  searching: boolean;
+}) {
   const groupRef = useRef<THREE.Group>(null);
+  const instancedRef = useRef<THREE.InstancedMesh>(null);
   const routeLineRef = useRef<THREE.LineSegments>(null);
-  const originRef = useRef<THREE.Mesh>(null);
-  const destinationRef = useRef<THREE.Mesh>(null);
+  const originRef = useRef<THREE.Group>(null);
+  const destinationRef = useRef<THREE.Group>(null);
   const smooth = useRef({ x: 0, y: 0 });
   const searchElapsed = useRef(0);
-  const streetGeometry = useMemo(buildStreetGeometry, []);
+
+  const city = useMemo(createCityData, []);
   const contourGeometry = useMemo(buildContourGeometry, []);
   const initialRoute = useMemo(() => {
-    const stops = searching ? makeSearchStops() : ROUTE_STOPS;
+    const stops = searching ? makeSearchStops(city.uLines, city.vLines) : ROUTE_STOPS;
     return { stops, geometry: buildRouteGeometry(stops) };
-  }, [searching]);
+  }, [searching, city]);
   const activeRouteGeometry = useRef(initialRoute.geometry);
-  const streetMaterial = useMemo(() => new THREE.ShaderMaterial({
-    uniforms: { uRevealRadius: { value: 0 } },
-    vertexShader: GRID_VERTEX,
-    fragmentShader: GRID_FRAGMENT,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-  }), []);
-  const routeMaterial = useMemo(() => new THREE.ShaderMaterial({
-    uniforms: { uRouteProgress: { value: 0 }, uSurge: { value: 0 }, uTime: { value: 0 } },
-    vertexShader: ROUTE_VERTEX,
-    fragmentShader: ROUTE_FRAGMENT,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-  }), []);
-  const charcoalMaterial = useMemo(() => new THREE.LineBasicMaterial({ color: "#222226", transparent: true, opacity: 0.62, depthTest: false }), []);
-  const warmMaterial = useMemo(() => new THREE.LineBasicMaterial({ color: "#54514B", transparent: true, opacity: 0.74, depthTest: false }), []);
-  const originMaterial = useMemo(() => new THREE.MeshBasicMaterial({ color: "#E5484D", transparent: true, opacity: 0, depthTest: false }), []);
-  const destinationMaterial = useMemo(() => new THREE.MeshBasicMaterial({ color: "#E5484D", transparent: true, opacity: 0, depthTest: false }), []);
+
+  const boxGeometry = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
+  const buildingBodyMaterial = useMemo(
+    () =>
+      new THREE.MeshLambertMaterial({
+        color: "#ffffff",
+        polygonOffset: true,
+        polygonOffsetFactor: 1.5,
+        polygonOffsetUnits: 1.5,
+      }),
+    [],
+  );
+  const streetMaterial = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: { uRevealRadius: { value: 0 }, uAlpha: { value: 0.72 } },
+        vertexShader: GRID_VERTEX,
+        fragmentShader: GRID_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+      }),
+    [],
+  );
+  const buildingEdgeMaterial = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: { uRevealRadius: { value: 0 }, uAlpha: { value: 0.56 } },
+        vertexShader: GRID_VERTEX,
+        fragmentShader: GRID_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+      }),
+    [],
+  );
+  const routeMaterial = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: { uRouteProgress: { value: 0 }, uSurge: { value: 0 }, uTime: { value: 0 } },
+        vertexShader: ROUTE_VERTEX,
+        fragmentShader: ROUTE_FRAGMENT,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    [],
+  );
+  const waterMaterial = useMemo(
+    () => new THREE.MeshBasicMaterial({ color: "#11161F", side: THREE.DoubleSide }),
+    [],
+  );
+  const groundMaterial = useMemo(
+    () => new THREE.MeshBasicMaterial({ color: "#0D0E11" }),
+    [],
+  );
+  const charcoalMaterial = useMemo(
+    () => new THREE.LineBasicMaterial({ color: "#222226", transparent: true, opacity: 0.58 }),
+    [],
+  );
+  const warmMaterial = useMemo(
+    () => new THREE.LineBasicMaterial({ color: "#54514B", transparent: true, opacity: 0.7 }),
+    [],
+  );
+  const originMaterial = useMemo(
+    () => new THREE.MeshBasicMaterial({ color: "#E5484D", transparent: true, opacity: 0, depthTest: false }),
+    [],
+  );
+  const destinationMaterial = useMemo(
+    () => new THREE.MeshBasicMaterial({ color: "#E5484D", transparent: true, opacity: 0, depthTest: false }),
+    [],
+  );
+
+  // Populate 3D building instances once
+  useEffect(() => {
+    const mesh = instancedRef.current;
+    if (!mesh) return;
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    city.buildings.forEach((b, idx) => {
+      dummy.position.set(b.x, b.y, (b.z0 ?? 0) + b.h / 2);
+      dummy.rotation.set(0, 0, ANGLE);
+      dummy.scale.set(b.w, b.d, b.h);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+      color.setRGB(b.tint[0], b.tint[1], b.tint[2]);
+      mesh.setColorAt(idx, color);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [city]);
 
   useEffect(() => {
-    const reveal = gsap.to(streetMaterial.uniforms.uRevealRadius, { value: 38, duration: searching ? 0.65 : 1.8, ease: "power3.out" });
-    const route = searching ? null : gsap.timeline({ delay: 1.6 });
+    const revealStreet = gsap.to(streetMaterial.uniforms.uRevealRadius, {
+      value: 46,
+      duration: searching ? 0.65 : 1.7,
+      ease: "power3.out",
+    });
+    const revealEdges = gsap.to(buildingEdgeMaterial.uniforms.uRevealRadius, {
+      value: 46,
+      duration: searching ? 0.75 : 1.9,
+      ease: "power3.out",
+    });
+    const route = searching ? null : gsap.timeline({ delay: 1.4 });
     route?.to(routeMaterial.uniforms.uRouteProgress, { value: 1, duration: 1.7, ease: "power2.inOut" });
-    route?.to(routeMaterial.uniforms.uRouteProgress, { value: 0.95, duration: 2.5, repeat: -1, yoyo: true, ease: "sine.inOut" });
+    route?.to(routeMaterial.uniforms.uRouteProgress, {
+      value: 0.95,
+      duration: 2.5,
+      repeat: -1,
+      yoyo: true,
+      ease: "sine.inOut",
+    });
     return () => {
-      reveal.kill();
+      revealStreet.kill();
+      revealEdges.kill();
       route?.kill();
-      streetGeometry.dispose();
+      city.streetGeometry.dispose();
+      city.buildingEdgesGeometry.dispose();
+      city.waterGeometry.dispose();
+      boxGeometry.dispose();
       contourGeometry.charcoal.dispose();
       contourGeometry.warm.dispose();
       activeRouteGeometry.current.dispose();
+      buildingBodyMaterial.dispose();
       streetMaterial.dispose();
+      buildingEdgeMaterial.dispose();
       routeMaterial.dispose();
+      waterMaterial.dispose();
+      groundMaterial.dispose();
       charcoalMaterial.dispose();
       warmMaterial.dispose();
       originMaterial.dispose();
       destinationMaterial.dispose();
     };
-  }, [searching, streetGeometry, contourGeometry, streetMaterial, routeMaterial, charcoalMaterial, warmMaterial, originMaterial, destinationMaterial]);
+  }, [
+    searching,
+    city,
+    boxGeometry,
+    contourGeometry,
+    buildingBodyMaterial,
+    streetMaterial,
+    buildingEdgeMaterial,
+    routeMaterial,
+    waterMaterial,
+    groundMaterial,
+    charcoalMaterial,
+    warmMaterial,
+    originMaterial,
+    destinationMaterial,
+  ]);
 
   useFrame((state, delta) => {
+    const dt = Math.min(delta, 0.05);
     const motion = motionRef.current;
-    const blend = Math.min(1, delta * 5);
+    const orbit = orbitRef.current;
+    const blend = Math.min(1, dt * 7);
+
     smooth.current.x += (THREE.MathUtils.clamp(motion.pointerX, -1, 1) - smooth.current.x) * blend;
     smooth.current.y += (THREE.MathUtils.clamp(motion.pointerY, -1, 1) - smooth.current.y) * blend;
+
+    orbit.azimuth += (orbit.targetAzimuth - orbit.azimuth) * blend;
+    orbit.polar += (orbit.targetPolar - orbit.polar) * blend;
+    orbit.distance += (orbit.targetDistance - orbit.distance) * blend;
+
+    const parallaxAz = orbit.dragging ? 0 : smooth.current.x * 0.06;
+    const parallaxPol = orbit.dragging ? 0 : smooth.current.y * 0.04;
+    const az = orbit.azimuth + parallaxAz;
+    const pol = THREE.MathUtils.clamp(orbit.polar + parallaxPol - motion.dive * 0.14, 0.18, 1.32);
+    const dist = orbit.distance * (1 - motion.dive * 0.42);
+
+    const sinPol = Math.sin(pol);
+    state.camera.position.set(
+      dist * sinPol * Math.sin(az),
+      dist * Math.cos(pol) + 0.35,
+      dist * sinPol * Math.cos(az),
+    );
+    state.camera.lookAt(0, 0.35, 0);
+
     if (groupRef.current) {
-      groupRef.current.rotation.x = smooth.current.y * 0.026;
-      groupRef.current.rotation.y = smooth.current.x * 0.026;
-      groupRef.current.scale.setScalar(1 + motion.dive * 0.17);
+      groupRef.current.scale.setScalar(1 + motion.dive * 0.12);
     }
-    state.camera.position.set(smooth.current.x * 0.25, searching ? 0 : -1.35 + smooth.current.y * 0.2 + motion.dive * 1.35, searching ? 17 : 22 - motion.dive * 11);
-    state.camera.lookAt(0, 0, 0);
+
     if (searching) {
-      searchElapsed.current += delta;
-      if (searchElapsed.current >= 1.85) {
+      searchElapsed.current += dt;
+      if (searchElapsed.current >= 2.05) {
         searchElapsed.current = 0;
-        const stops = makeSearchStops();
+        const stops = makeSearchStops(city.uLines, city.vLines);
         const nextGeometry = buildRouteGeometry(stops);
         if (routeLineRef.current) routeLineRef.current.geometry = nextGeometry;
         activeRouteGeometry.current.dispose();
         activeRouteGeometry.current = nextGeometry;
         const origin = cartesian(...stops[0]);
         const destination = cartesian(...stops[stops.length - 1]);
-        originRef.current?.position.set(origin[0], origin[1], 0.18);
-        destinationRef.current?.position.set(destination[0], destination[1], 0.18);
+        originRef.current?.position.set(origin[0], origin[1], 0.12);
+        destinationRef.current?.position.set(destination[0], destination[1], 0.12);
       }
-      routeMaterial.uniforms.uRouteProgress.value = Math.min(1, searchElapsed.current / 1.5);
+      routeMaterial.uniforms.uRouteProgress.value = Math.min(1, searchElapsed.current / 1.55);
     }
+
     routeMaterial.uniforms.uSurge.value = searching ? 0 : motion.routeProgress;
     routeMaterial.uniforms.uTime.value = state.clock.elapsedTime;
-    originMaterial.opacity = Math.min(1, Math.max(routeMaterial.uniforms.uRouteProgress.value, motion.routeProgress) * 5);
-    destinationMaterial.opacity = THREE.MathUtils.clamp((Math.max(routeMaterial.uniforms.uRouteProgress.value, motion.routeProgress) - 0.94) * 16, 0, 1);
+    const prog = Math.max(routeMaterial.uniforms.uRouteProgress.value, motion.routeProgress);
+    originMaterial.opacity = Math.min(1, prog * 5);
+    destinationMaterial.opacity = THREE.MathUtils.clamp((prog - 0.92) * 12, 0, 1);
   });
 
+  const initOrig = searching ? cartesian(...initialRoute.stops[0]) : ROUTE_ORIGIN;
+  const initDest = searching ? cartesian(...initialRoute.stops[initialRoute.stops.length - 1]) : ROUTE_DESTINATION;
+
   return (
-    <group ref={groupRef}>
+    <group ref={groupRef} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh position={[0, 0, -0.18]} material={groundMaterial}>
+        <planeGeometry args={[120, 120]} />
+      </mesh>
       <lineSegments geometry={contourGeometry.charcoal} material={charcoalMaterial} frustumCulled={false} />
       <lineSegments geometry={contourGeometry.warm} material={warmMaterial} frustumCulled={false} />
-      <lineSegments geometry={streetGeometry} material={streetMaterial} frustumCulled={false} />
+      <mesh geometry={city.waterGeometry} material={waterMaterial} frustumCulled={false} />
+      <lineSegments geometry={city.streetGeometry} material={streetMaterial} frustumCulled={false} />
+      <instancedMesh
+        ref={instancedRef}
+        args={[boxGeometry, buildingBodyMaterial, city.buildings.length]}
+        frustumCulled={false}
+      />
+      <lineSegments geometry={city.buildingEdgesGeometry} material={buildingEdgeMaterial} frustumCulled={false} />
       <lineSegments ref={routeLineRef} geometry={initialRoute.geometry} material={routeMaterial} frustumCulled={false} />
-      <mesh ref={originRef} position={searching ? [...cartesian(...initialRoute.stops[0]), 0.18] : [ROUTE_ORIGIN[0], ROUTE_ORIGIN[1], 0.18]} material={originMaterial}>
-        <planeGeometry args={[0.27, 0.35]} />
-      </mesh>
-      <mesh ref={destinationRef} position={searching ? [...cartesian(...initialRoute.stops[initialRoute.stops.length - 1]), 0.18] : [ROUTE_DESTINATION[0], ROUTE_DESTINATION[1], 0.18]} material={destinationMaterial}>
-        <circleGeometry args={[0.075, 20]} />
-      </mesh>
+
+      {/* 3D Origin Beacon */}
+      <group ref={originRef} position={[initOrig[0], initOrig[1], 0.12]}>
+        <mesh material={originMaterial}>
+          <ringGeometry args={[0.16, 0.26, 24]} />
+        </mesh>
+        <mesh position={[0, 0, 0.35]} rotation={[Math.PI / 2, 0, 0]} material={originMaterial}>
+          <cylinderGeometry args={[0.03, 0.03, 0.7, 8]} />
+        </mesh>
+        <mesh position={[0, 0, 0.75]} material={originMaterial}>
+          <octahedronGeometry args={[0.15, 0]} />
+        </mesh>
+      </group>
+
+      {/* 3D Destination Beacon */}
+      <group ref={destinationRef} position={[initDest[0], initDest[1], 0.12]}>
+        <mesh material={destinationMaterial}>
+          <ringGeometry args={[0.2, 0.32, 24]} />
+        </mesh>
+        <mesh position={[0, 0, 0.4]} rotation={[Math.PI / 2, 0, 0]} material={destinationMaterial}>
+          <cylinderGeometry args={[0.03, 0.03, 0.8, 8]} />
+        </mesh>
+        <mesh position={[0, 0, 0.85]} material={destinationMaterial}>
+          <sphereGeometry args={[0.14, 16, 12]} />
+        </mesh>
+      </group>
     </group>
   );
 }
@@ -357,19 +832,96 @@ interface LandingFogCanvasProps {
   searching?: boolean;
 }
 
-/** Full-bleed procedural cartography; only uniforms and the camera change each frame. */
+/** Full-bleed interactive 3D procedural city cartography with orbit, zoom, and non-backtracking route search. */
 export function LandingFogCanvas({ motionRef, searching = false }: LandingFogCanvasProps) {
+  const defaultAz = searching ? -0.45 : -0.35;
+  const defaultPol = searching ? 0.84 : 0.72;
+  const defaultDist = searching ? 16.5 : 19.0;
+
+  const orbitRef = useRef<OrbitRef>({
+    azimuth: defaultAz,
+    polar: defaultPol,
+    distance: defaultDist,
+    targetAzimuth: defaultAz,
+    targetPolar: defaultPol,
+    targetDistance: defaultDist,
+    dragging: false,
+    lastX: 0,
+    lastY: 0,
+  });
+  const [dragging, setDragging] = useState(false);
+
   return (
-    <div className="absolute inset-0 bg-canvas">
+    <div
+      className={`absolute inset-0 bg-canvas ${dragging ? "cursor-grabbing" : "cursor-grab"}`}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        orbitRef.current.dragging = true;
+        orbitRef.current.lastX = event.clientX;
+        orbitRef.current.lastY = event.clientY;
+        setDragging(true);
+        (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        motionRef.current.pointerX = (event.clientX / window.innerWidth) * 2 - 1;
+        motionRef.current.pointerY = (event.clientY / window.innerHeight) * 2 - 1;
+        if (!orbitRef.current.dragging) return;
+        const dx = event.clientX - orbitRef.current.lastX;
+        const dy = event.clientY - orbitRef.current.lastY;
+        orbitRef.current.lastX = event.clientX;
+        orbitRef.current.lastY = event.clientY;
+        orbitRef.current.targetAzimuth -= dx * 0.0075;
+        orbitRef.current.targetPolar = THREE.MathUtils.clamp(
+          orbitRef.current.targetPolar - dy * 0.0065,
+          0.18,
+          1.32,
+        );
+      }}
+      onPointerUp={(event) => {
+        if (!orbitRef.current.dragging) return;
+        orbitRef.current.dragging = false;
+        setDragging(false);
+        if ((event.currentTarget as HTMLElement).hasPointerCapture(event.pointerId)) {
+          (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
+        }
+      }}
+      onPointerCancel={() => {
+        orbitRef.current.dragging = false;
+        setDragging(false);
+      }}
+      onWheel={(event) => {
+        orbitRef.current.targetDistance = THREE.MathUtils.clamp(
+          orbitRef.current.targetDistance + event.deltaY * 0.015,
+          8,
+          34,
+        );
+      }}
+      onDoubleClick={() => {
+        orbitRef.current.targetAzimuth = defaultAz;
+        orbitRef.current.targetPolar = defaultPol;
+        orbitRef.current.targetDistance = defaultDist;
+      }}
+    >
       <Canvas
         dpr={[1, 1.5]}
         gl={{ antialias: true, powerPreference: "high-performance", stencil: false }}
-        camera={{ fov: 45, near: 0.1, far: 100, position: [0, -1.35, 22] }}
+        camera={{ fov: 46, near: 0.1, far: 140, position: [0, 14, 14] }}
       >
         <color attach="background" args={["#0C0C0D"]} />
-        <WireframeCity motionRef={motionRef} searching={searching} />
+        <ambientLight intensity={0.95} color="#C4C9D4" />
+        <hemisphereLight args={["#D6DCE8", "#18191D", 1.1]} />
+        <directionalLight position={[18, 28, 16]} intensity={1.7} color="#FFEBD2" />
+        <directionalLight position={[-16, 14, -14]} intensity={0.8} color="#8FA8D6" />
+        <WireframeCity motionRef={motionRef} orbitRef={orbitRef} searching={searching} />
       </Canvas>
-      {!searching && <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_78%_88%_at_28%_69%,rgba(12,12,13,0.94)_0%,rgba(12,12,13,0.68)_45%,rgba(12,12,13,0)_85%)]" />}
+      {!searching && (
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_78%_88%_at_28%_69%,rgba(12,12,13,0.9)_0%,rgba(12,12,13,0.58)_45%,rgba(12,12,13,0)_85%)]" />
+      )}
+      {searching && (
+        <div className="pointer-events-none absolute bottom-4 right-4 z-10 rounded-full border border-line bg-surface px-3 py-1 text-[11px] text-ink-2">
+          Drag to orbit · Scroll to zoom · Double-click to reset
+        </div>
+      )}
       <div className="landing-grain pointer-events-none absolute inset-0" />
     </div>
   );

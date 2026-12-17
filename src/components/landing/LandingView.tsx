@@ -130,7 +130,7 @@ export function LandingView() {
         </div>
       </header>
 
-      <main className="relative z-10 flex h-full items-end px-6 pb-8 pt-24 sm:px-8 md:pb-[7vh]">
+      <main className="pointer-events-none relative z-10 flex h-full items-end px-6 pb-8 pt-24 sm:px-8 md:pb-[7vh]">
         <div className="mx-auto w-full max-w-[1180px]">
           <div
             ref={badgeRef}
@@ -155,7 +155,7 @@ export function LandingView() {
           <form
             ref={commandRef}
             onSubmit={handleSubmit}
-            className="mt-8 grid grid-cols-1 items-end gap-2 rounded-md border border-line bg-surface p-2.5 md:grid-cols-[minmax(0,1fr)_32px_minmax(0,1fr)_auto]"
+            className="pointer-events-auto mt-8 grid grid-cols-1 items-end gap-2 rounded-md border border-line bg-surface p-2.5 md:grid-cols-[minmax(0,1fr)_32px_minmax(0,1fr)_auto]"
           >
             <div className="min-w-0">
               <label htmlFor="landing-origin" className="mb-1.5 block px-1 text-[11px] text-ink-2">Origin / Source</label>
@@ -193,7 +193,7 @@ export function LandingView() {
             </button>
           </form>
 
-          <div ref={presetsRef} className="mt-3 flex flex-wrap items-center gap-2">
+          <div ref={presetsRef} className="pointer-events-auto mt-3 flex flex-wrap items-center gap-2">
             <span className="mr-1 font-mono text-[10px] text-ink-2">Quick corridors</span>
             {ROUTE_PRESETS.map((preset) => (
               <button
