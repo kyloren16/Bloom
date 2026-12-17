@@ -10,7 +10,7 @@ import { telemetryAt } from "@/utils/telemetry";
 export function useActiveTelemetry(fps = 20): ActiveTelemetry | null {
   const [telemetry, setTelemetry] = useState<ActiveTelemetry | null>(() => {
     const s = useDrishtiStore.getState();
-    return s.analysis ? telemetryAt(s.analysis, s.progress, s.departureHourOffset, s.vehicleClass) : null;
+    return s.analysis ? telemetryAt(s.analysis, s.progress, s.departureHourOffset, s.vehicleClass, s.demoFogOverride) : null;
   });
 
   useEffect(() => {
@@ -20,7 +20,7 @@ export function useActiveTelemetry(fps = 20): ActiveTelemetry | null {
     const compute = () => {
       const s = useDrishtiStore.getState();
       setTelemetry(
-        s.analysis ? telemetryAt(s.analysis, s.progress, s.departureHourOffset, s.vehicleClass) : null,
+        s.analysis ? telemetryAt(s.analysis, s.progress, s.departureHourOffset, s.vehicleClass, s.demoFogOverride) : null,
       );
       last = performance.now();
     };
@@ -42,6 +42,7 @@ export function useActiveTelemetry(fps = 20): ActiveTelemetry | null {
       useDrishtiStore.subscribe((s) => s.analysis, compute),
       useDrishtiStore.subscribe((s) => s.departureHourOffset, compute),
       useDrishtiStore.subscribe((s) => s.vehicleClass, compute),
+      useDrishtiStore.subscribe((s) => s.demoFogOverride, compute),
     ];
     return () => {
       unsubs.forEach((u) => u());

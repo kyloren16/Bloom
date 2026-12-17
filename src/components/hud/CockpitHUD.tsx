@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  CloudFog,
   Droplets,
   Eye,
   EyeOff,
@@ -100,6 +101,7 @@ export function CockpitHUD() {
     activeTab,
     analysis,
     departureHourOffset,
+    demoFogOverride,
     unsafeSim,
     headlightMode,
     vehicleClass,
@@ -111,6 +113,7 @@ export function CockpitHUD() {
     isFullscreen,
     hudVisible,
     setUnsafeSim,
+    setDemoFogOverride,
     setHeadlightMode,
     setVehicleClass,
     setHazardMode,
@@ -124,6 +127,7 @@ export function CockpitHUD() {
       activeTab: s.activeTab,
       analysis: s.analysis,
       departureHourOffset: s.departureHourOffset,
+      demoFogOverride: s.demoFogOverride,
       unsafeSim: s.unsafeSim,
       headlightMode: s.headlightMode,
       vehicleClass: s.vehicleClass,
@@ -135,6 +139,7 @@ export function CockpitHUD() {
       isFullscreen: s.isFullscreen,
       hudVisible: s.cockpitHudVisible,
       setUnsafeSim: s.setUnsafeSim,
+      setDemoFogOverride: s.setDemoFogOverride,
       setHeadlightMode: s.setHeadlightMode,
       setVehicleClass: s.setVehicleClass,
       setHazardMode: s.setHazardMode,
@@ -341,16 +346,22 @@ export function CockpitHUD() {
       {/* ---------------- RIGHT DOCK: Unified Safety, Telemetry & Co-Pilot Capsule ---------------- */}
       <div
         className={cn(
-          "pointer-events-auto absolute right-4 top-14 flex w-[246px] flex-col gap-2 rounded-md border border-line bg-surface p-2.5 shadow-none transition-all duration-300",
+          "pointer-events-auto absolute right-4 top-14 flex w-[258px] flex-col gap-2 rounded-md border border-line bg-surface p-2.5 shadow-none transition-all duration-300",
           (!hudVisible || reflexBusy) && "pointer-events-none translate-x-4 opacity-0",
         )}
       >
         {/* Section 1: Compact Time & Solar Header */}
         {solarInfo && (
-          <div className="rounded-md border border-line bg-surface-2 p-2">
+          <div
+            className={cn(
+              "rounded-md border p-2 transition-colors",
+              demoFogOverride ? "border-[#75532B] bg-[#1A140D]" : "border-line bg-surface-2",
+            )}
+          >
             <button
               type="button"
               onClick={() => setTimeExpanded((v) => !v)}
+              aria-expanded={timeExpanded}
               className="flex w-full items-center justify-between text-left text-xs"
             >
               <div className="flex items-center gap-1.5">
@@ -363,17 +374,60 @@ export function CockpitHUD() {
                 </span>
               </div>
               <div className="flex items-center gap-1 text-[10px] text-ink-2">
+                {demoFogOverride && (
+                  <span className="rounded-sm border border-[#75532B] bg-[#261B0F] px-1 py-0.5 font-mono text-[9px] font-semibold uppercase text-[#E6A259]">
+                    Demo
+                  </span>
+                )}
                 <span className="font-mono tnum">{Math.round(solarInfo.model.smogFraction * 100)}% smog</span>
                 {timeExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
               </div>
             </button>
 
             {timeExpanded && (
-              <div className="mt-2 border-t border-line/60 pt-1.5 font-mono tnum text-[10px] leading-tight text-ink-2">
-                <div className="text-ink-2">{describeAtmosphere(solarInfo.model)}</div>
-                <div className="mt-1">
-                  Sun elevation: {solarInfo.sun.elevationDeg.toFixed(0)}° ·{" "}
-                  {solarInfo.sun.streetlightsOn ? "Streetlights on" : "Daylight"}
+              <div className="mt-2 space-y-2 border-t border-line/60 pt-2 text-[10px] leading-tight text-ink-2">
+                <div className="font-mono tnum">
+                  <div>{describeAtmosphere(solarInfo.model)}</div>
+                  <div className="mt-1">
+                    Sun elevation: {solarInfo.sun.elevationDeg.toFixed(0)}° ·{" "}
+                    {solarInfo.sun.streetlightsOn || solarInfo.model.morM < 180 ? "Streetlights on" : "Daylight"}
+                  </div>
+                </div>
+
+                {/* Live Demo Override preset for daylight judging */}
+                <div className="space-y-1 border-t border-line/60 pt-2">
+                  <div className="flex items-center justify-between text-[9px] font-semibold uppercase tracking-[0.06em] text-[#9E9380]">
+                    <span>Atmosphere source</span>
+                    <span className="font-mono text-[#E6A259]">{demoFogOverride ? "Demo override" : "Live data"}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDemoFogOverride(false)}
+                    aria-pressed={!demoFogOverride}
+                    className={cn(
+                      "flex w-full items-center justify-between rounded-sm border px-2 py-1.5 text-left text-[11px] transition-colors",
+                      !demoFogOverride
+                        ? "border-safe/60 bg-[#12261A] font-semibold text-[#4CC38A]"
+                        : "border-line bg-surface text-ink-2 hover:bg-surface-3 hover:text-ink",
+                    )}
+                  >
+                    <span>Real Live Data (Default)</span>
+                    <span className="font-mono text-[9px]">{!demoFogOverride ? "Active" : "Use"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDemoFogOverride(true)}
+                    aria-pressed={demoFogOverride}
+                    className={cn(
+                      "flex w-full items-start gap-1.5 rounded-sm border px-2 py-1.5 text-left text-[11px] leading-snug transition-colors",
+                      demoFogOverride
+                        ? "border-[#E6A259]/80 bg-[#261B0F] font-semibold text-[#FDE68A]"
+                        : "border-line bg-surface text-ink-2 hover:bg-surface-3 hover:text-ink",
+                    )}
+                  >
+                    <CloudFog size={13} className="mt-0.5 shrink-0 text-[#E6A259]" />
+                    <span>Simulate Dense Winter Fog (60 m · 380 PM2.5)</span>
+                  </button>
                 </div>
               </div>
             )}

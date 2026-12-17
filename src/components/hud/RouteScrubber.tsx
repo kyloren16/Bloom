@@ -110,7 +110,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
       if (kmRef.current) kmRef.current.textContent = km.toFixed(1);
       if (tipKmRef.current) tipKmRef.current.textContent = `${km.toFixed(1)} km`;
       if (tipMetaRef.current || tipDotRef.current) {
-        const t = telemetryAt(s.analysis, p, s.departureHourOffset, s.vehicleClass);
+        const t = telemetryAt(s.analysis, p, s.departureHourOffset, s.vehicleClass, s.demoFogOverride);
         if (tipMetaRef.current) {
           tipMetaRef.current.textContent = `${Math.round(t.dangerScore)} / 100 · ${SEVERITY_LABEL[t.severity]}`;
         }
@@ -122,6 +122,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
       useDrishtiStore.subscribe((s) => s.progress, apply),
       useDrishtiStore.subscribe((s) => s.departureHourOffset, () => apply(useDrishtiStore.getState().progress)),
       useDrishtiStore.subscribe((s) => s.vehicleClass, () => apply(useDrishtiStore.getState().progress)),
+      useDrishtiStore.subscribe((s) => s.demoFogOverride, () => apply(useDrishtiStore.getState().progress)),
     ];
     return () => unsubs.forEach((u) => u());
   }, [analysis, chart]);

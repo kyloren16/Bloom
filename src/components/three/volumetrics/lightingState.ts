@@ -331,8 +331,9 @@ export function setAtmosphereTarget(model: AtmosphereModel, sun: SunState, haze?
   T.albedo = model.scatteringAlbedo;
   T.patchiness = model.patchiness;
 
-  // Aerosol layer above the road attenuates sky radiance reaching the driver (min 30 %)
-  const skyThroughSmog = Math.max(0.3, Math.exp(-model.betaAerosol * 350));
+  // Dense winter fog + aerosol layer attenuates sky & sun overhead (overcast gloomy midday in 60 m fog)
+  const fogDim = Math.min(1, Math.max(0.28, model.morM / 280));
+  const skyThroughSmog = Math.max(0.22, Math.exp(-model.betaAerosol * 350) * fogDim);
   const ambientScale = p.ambient * skyThroughSmog;
   const glow = Math.max(0, lightingConfig.skyglowFloor);
   T.ambient.set(
@@ -341,9 +342,10 @@ export function setAtmosphereTarget(model: AtmosphereModel, sun: SunState, haze?
     Math.max(model.hazeTint[2] * ambientScale, model.hazeTint[2] * glow),
   );
 
-  // Direct sun diffused by the aerosol layer along its slant path
+  // Direct sun diffused by the aerosol + dense fog layer along its slant path
   const sinEl = Math.max(0.08, Math.sin(Math.max(0.1, sun.elevationDeg) * (Math.PI / 180)));
-  const sunThroughSmog = sun.elevationDeg > 0 ? Math.max(0.08, Math.exp(-model.betaAerosol * model.smogHeightM / sinEl)) : 1;
+  const sunThroughSmog =
+    sun.elevationDeg > 0 ? Math.max(0.05, Math.exp(-model.betaAerosol * model.smogHeightM / sinEl) * fogDim) : 1;
   const sunI = p.sunI * sunThroughSmog;
   T.sunCol.set(p.sunCol[0] * sunI, p.sunCol[1] * sunI, p.sunCol[2] * sunI);
   T.sunDir.set(sun.dir[0], sun.dir[1], sun.dir[2]).normalize();
@@ -352,15 +354,15 @@ export function setAtmosphereTarget(model: AtmosphereModel, sun: SunState, haze?
   T.horizon.set(p.horizon[0], p.horizon[1], p.horizon[2]);
   if (haze) {
     const weight = 1 - Math.exp(-model.betaTotal * 250);
-    const skyLight = 0.09 + sun.daylight * 1.35;
+    const skyLight = 0.09 + sun.daylight * 1.35 * Math.max(0.38, fogDim);
     T.horizon.lerp(horizonTint.set(haze.r, haze.g, haze.b).multiplyScalar(skyLight), weight);
-    T.zenith.lerp(horizonTint, weight * 0.3);
+    T.zenith.lerp(horizonTint, weight * 0.35);
   }
   T.ground.set(p.ground[0], p.ground[1], p.ground[2]);
   T.hemiSky.set(p.hemiSky[0] * skyThroughSmog, p.hemiSky[1] * skyThroughSmog, p.hemiSky[2] * skyThroughSmog);
   T.hemiGround.set(p.hemiGround[0], p.hemiGround[1], p.hemiGround[2]);
-  T.hemiI = p.hemiI;
-  T.lampOn = sun.streetlightsOn ? 1 : 0;
+  T.hemiI = p.hemiI * Math.max(0.35, fogDim);
+  T.lampOn = sun.streetlightsOn || model.morM < 180 ? 1 : 0;
   T.stars = p.stars;
   T.sunDisc = sun.elevationDeg > -1 ? 1 : 0;
 

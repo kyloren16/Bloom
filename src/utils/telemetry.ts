@@ -2,15 +2,26 @@ import type { ActiveTelemetry, RouteAnalysis, VehicleClass } from "@/types";
 import { lerp, poseAtDistance } from "@/utils/geo";
 import { computePhysics, severityFor } from "@/utils/physics";
 
+export const DEMO_DENSE_FOG_PRESET = {
+  visibility: 60,
+  rawModelVisibilityM: 60,
+  humidity: 96,
+  pm2_5: 380,
+  pm10: 520,
+  usAqi: 420,
+} as const;
+
 /**
  * Interpolate live (or forecasted, via `hourOffset` 0..24) telemetry at a normalised progress (0..1)
- * along the analysed route, accounting for the active `vehicleClass` braking margin.
+ * along the analysed route, accounting for the active `vehicleClass` braking margin
+ * and optional `demoFogOverride` (60 m · 380 PM2.5 dense winter fog preset).
  */
 export function telemetryAt(
   analysis: RouteAnalysis,
   progress: number,
   hourOffset = 0,
   vehicleClass: VehicleClass = "hatchback",
+  demoFogOverride = false,
 ): ActiveTelemetry {
   const p = Math.min(1, Math.max(0, progress));
   const distanceKm = p * analysis.distanceKm;
@@ -33,12 +44,17 @@ export function telemetryAt(
   const t = span > 0 ? Math.min(1, Math.max(0, (distanceKm - a.distanceKm) / span)) : 0;
   const nearest = t < 0.5 ? a : b;
 
-  const wa = a.weatherHourly[off] ?? a.weather;
-  const wb = b.weatherHourly[off] ?? b.weather;
-  const aa = a.airHourly[off] ?? a.air;
-  const ab = b.airHourly[off] ?? b.air;
+  const rawWa = a.weatherHourly[off] ?? a.weather;
+  const rawWb = b.weatherHourly[off] ?? b.weather;
+  const rawAa = a.airHourly[off] ?? a.air;
+  const rawAb = b.airHourly[off] ?? b.air;
 
-  const useCached = off === 0 && vehicleClass === "hatchback";
+  const wa = demoFogOverride ? { ...rawWa, visibility: DEMO_DENSE_FOG_PRESET.visibility, rawModelVisibilityM: DEMO_DENSE_FOG_PRESET.rawModelVisibilityM, humidity: DEMO_DENSE_FOG_PRESET.humidity } : rawWa;
+  const wb = demoFogOverride ? { ...rawWb, visibility: DEMO_DENSE_FOG_PRESET.visibility, rawModelVisibilityM: DEMO_DENSE_FOG_PRESET.rawModelVisibilityM, humidity: DEMO_DENSE_FOG_PRESET.humidity } : rawWb;
+  const aa = demoFogOverride ? { ...rawAa, pm2_5: DEMO_DENSE_FOG_PRESET.pm2_5, pm10: DEMO_DENSE_FOG_PRESET.pm10, usAqi: DEMO_DENSE_FOG_PRESET.usAqi } : rawAa;
+  const ab = demoFogOverride ? { ...rawAb, pm2_5: DEMO_DENSE_FOG_PRESET.pm2_5, pm10: DEMO_DENSE_FOG_PRESET.pm10, usAqi: DEMO_DENSE_FOG_PRESET.usAqi } : rawAb;
+
+  const useCached = !demoFogOverride && off === 0 && vehicleClass === "hatchback";
   const pa = useCached ? a.physics : computePhysics(a.road, wa, aa, a.blackspot, vehicleClass);
   const pb = useCached ? b.physics : computePhysics(b.road, wb, ab, b.blackspot, vehicleClass);
   const pNearest = t < 0.5 ? pa : pb;

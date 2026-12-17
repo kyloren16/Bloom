@@ -21,7 +21,7 @@ export function PiP3DPreview() {
     const updateLabel = () => {
       const s = useDrishtiStore.getState();
       if (!s.analysis) return;
-      const t = telemetryAt(s.analysis, s.progress, s.departureHourOffset, s.vehicleClass);
+      const t = telemetryAt(s.analysis, s.progress, s.departureHourOffset, s.vehicleClass, s.demoFogOverride);
       const range = effectiveVisibilityFor(t.visibility, t.pm2_5, t.pm10, t.humidity);
       if (visRef.current) {
         visRef.current.textContent = range >= 1000 ? `${(range / 1000).toFixed(1)} km` : `${Math.round(range)} m`;
@@ -32,7 +32,8 @@ export function PiP3DPreview() {
     updateLabel();
     const unsubscribe = useDrishtiStore.subscribe((s, old) => {
       if (s.analysis !== old.analysis || s.progress !== old.progress ||
-          s.departureHourOffset !== old.departureHourOffset || s.vehicleClass !== old.vehicleClass) updateLabel();
+          s.departureHourOffset !== old.departureHourOffset || s.vehicleClass !== old.vehicleClass ||
+          s.demoFogOverride !== old.demoFogOverride) updateLabel();
     });
     return () => { unsubscribe(); detach(); };
   }, [hasAnalysis]);

@@ -160,7 +160,7 @@ export function useSceneDriver() {
         return;
       }
 
-      const t = telemetryAt(s.analysis, s.progress, s.departureHourOffset, s.vehicleClass);
+      const t = telemetryAt(s.analysis, s.progress, s.departureHourOffset, s.vehicleClass, s.demoFogOverride);
       sceneState.hasRoute = true;
       move("humidity", t.humidity);
       sceneState.mu = t.mu;
@@ -238,6 +238,7 @@ export function useSceneDriver() {
       useDrishtiStore.subscribe((s) => s.departureHourOffset, apply),
       useDrishtiStore.subscribe((s) => s.headlightMode, apply),
       useDrishtiStore.subscribe((s) => s.vehicleClass, apply),
+      useDrishtiStore.subscribe((s) => s.demoFogOverride, apply),
       useDrishtiStore.subscribe((s) => s.hazardMode, apply),
       useDrishtiStore.subscribe((s) => s.defoggerOn, apply),
       useDrishtiStore.subscribe((s) => s.activeTab, apply),

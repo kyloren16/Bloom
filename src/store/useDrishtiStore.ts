@@ -78,6 +78,9 @@ interface DrishtiState {
   // 24-hour forecast optimizer
   departureHourOffset: number; // 0..24
 
+  // Live Demo Override for daylight judging (defaults to false -> real live data)
+  demoFogOverride: boolean;
+
   // 3D Cockpit driving lab
   headlightMode: HeadlightMode;
   vehicleClass: VehicleClass;
@@ -117,6 +120,7 @@ interface DrishtiState {
   dismissError: () => void;
 
   setDepartureHourOffset: (offset: number) => void;
+  setDemoFogOverride: (on: boolean) => void;
   setHeadlightMode: (mode: HeadlightMode) => void;
   setVehicleClass: (vc: VehicleClass) => void;
   setHazardMode: (mode: HazardMode) => void;
@@ -165,6 +169,7 @@ export const useDrishtiStore = create<DrishtiState>()(
     followCamera: true,
 
     departureHourOffset: 0,
+    demoFogOverride: false,
 
     headlightMode: "low",
     vehicleClass: "hatchback",
@@ -250,6 +255,7 @@ export const useDrishtiStore = create<DrishtiState>()(
         error: null,
         playing: false,
         departureHourOffset: 0,
+    demoFogOverride: false,
         reactionTestState: initialReactionState(),
         health: idleHealth(),
       });
@@ -332,6 +338,7 @@ export const useDrishtiStore = create<DrishtiState>()(
       const max = analysis ? Math.max(0, analysis.hourlyTimestamps.length - 1) : 24;
       set({ departureHourOffset: Math.min(max, Math.max(0, Math.round(offset))) });
     },
+    setDemoFogOverride: (demoFogOverride) => set({ demoFogOverride }),
     setHeadlightMode: (headlightMode) => set({ headlightMode }),
     setVehicleClass: (vehicleClass) => set({ vehicleClass }),
     setHazardMode: (hazardMode) => set({ hazardMode }),
