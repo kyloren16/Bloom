@@ -1,4 +1,4 @@
-# Dyaus backend
+# Bloom backend
 
 Node.js 22 / Express 5. Run `npm install` and `npm run dev` from this directory for the local API. Without AWS settings, routes use OSRM, air and weather use Open-Meteo, the cache is in memory, and blackspots use the bundled approximate North India centroids. Bedrock briefs are intentionally deferred.
 

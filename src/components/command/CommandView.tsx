@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { LngLatBounds, Map as MapLibreMap, type ExpressionSpecification, type GeoJSONSource } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DyausLogo } from "@/components/hud/DyausLogo";
+import { BloomLogo } from "@/components/hud/BloomLogo";
 import { ensureMapLibreWorker } from "@/components/map/maplibreWorker";
 import { NIGHT_VECTOR_STYLE } from "@/components/map/mapStyle";
 import {
@@ -469,11 +469,11 @@ export function CommandView() {
             title="Return to Landing"
             className="group flex items-center gap-2 rounded-sm px-2 py-1 transition-colors hover:bg-[#131315]"
           >
-            <div className="relative flex h-7 w-7 items-center justify-center rounded-sm border border-[#242428] bg-[#131315] group-hover:border-[#3E3E46]">
-              <DyausLogo className="h-4 w-4 text-[#EDEDED] transition-opacity group-hover:opacity-0" />
+            <div className="relative flex h-11 w-11 items-center justify-center rounded-sm border border-[#242428] bg-[#131315] group-hover:border-[#3E3E46]">
+              <BloomLogo className="h-11 w-11 text-[#EDEDED] transition-opacity group-hover:opacity-0" />
               <ArrowLeft size={14} className="absolute text-[#EDEDED] opacity-0 transition-opacity group-hover:opacity-100" />
             </div>
-            <span className="text-sm font-semibold tracking-tight text-[#EDEDED]">Dyaus</span>
+            <span className="text-sm font-semibold tracking-tight text-[#EDEDED]">Bloom</span>
           </button>
 
           <div className="h-4 w-px bg-[#242428]" />

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 test('official GeoJSON import feeds the grid and the protected refresh endpoint', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'dyaus-nh-'));
+  const dir = await mkdtemp(join(tmpdir(), 'bloom-nh-'));
   const input = join(dir, 'official.geojson');
   const output = join(dir, 'prepared.geojson');
   await writeFile(input, JSON.stringify({ type: 'FeatureCollection', features: [

@@ -8,7 +8,7 @@ async function request<T>(path: string, init: RequestInit, signal?: AbortSignal)
     ...init,
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000),
   });
-  if (!response.ok) throw new Error(`Dyaus API ${path}: HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`Bloom API ${path}: HTTP ${response.status}`);
   return response.json() as Promise<T>;
 }
 
@@ -45,7 +45,7 @@ export async function fetchFusedAtmosphereBatch(points: LatLng[], signal?: Abort
       !Number.isFinite(slot.pm2_5) || !Number.isFinite(slot.pm10) || !Number.isFinite(slot.timestampMs),
     ),
   )) {
-    throw new Error("Dyaus API returned an incomplete atmosphere batch");
+    throw new Error("Bloom API returned an incomplete atmosphere batch");
   }
   const toWeather = (slot: FusedSlot): WeatherSample => ({
     visibility: Math.min(
@@ -75,7 +75,7 @@ export async function fetchFusedAtmosphereBatch(points: LatLng[], signal?: Abort
 export async function fetchBackendAnchor(signal?: AbortSignal): Promise<LandingAnchorTelemetry> {
   const result = await request<LandingAnchorTelemetry>("/anchor", {}, signal);
   if (result.status !== "ok" || result.visibility == null || !Number.isFinite(result.visibility)) {
-    throw new Error("Dyaus API returned an incomplete anchor snapshot");
+    throw new Error("Bloom API returned an incomplete anchor snapshot");
   }
   return result;
 }

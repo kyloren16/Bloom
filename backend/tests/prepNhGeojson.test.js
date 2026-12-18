@@ -8,7 +8,7 @@ import { distanceKm } from '../geo.js';
 import { prepareNhGeojson } from '../scripts/prepNhGeojson.js';
 
 test('NH importer splits long official lines into bounded H3-tagged segments', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'dyaus-prep-'));
+  const dir = await mkdtemp(join(tmpdir(), 'bloom-prep-'));
   const input = join(dir, 'source.geojson');
   const output = join(dir, 'prepared.geojson');
   try {

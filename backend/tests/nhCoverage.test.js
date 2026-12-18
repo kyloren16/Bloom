@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 test('strict nationwide mode rejects undersized geometry on every attempt', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'dyaus-nh-coverage-'));
+  const dir = await mkdtemp(join(tmpdir(), 'bloom-nh-coverage-'));
   const path = join(dir, 'tiny.geojson');
   await writeFile(path, JSON.stringify({ type: 'FeatureCollection', features: [{
     type: 'Feature', properties: { id: 'one', nh: 'NH-1', midLat: 28.6, midLng: 77.2 },

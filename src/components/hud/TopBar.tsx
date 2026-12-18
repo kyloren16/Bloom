@@ -14,7 +14,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { ApiName } from "@/types";
-import { DyausLogo } from "@/components/hud/DyausLogo";
+import { BloomLogo } from "@/components/hud/BloomLogo";
 import { PlaceInput } from "@/components/hud/PlaceInput";
 import { ROUTE_PRESETS } from "@/services/geocode";
 import { hasGoogleKey } from "@/services/routing";
@@ -143,15 +143,15 @@ export function TopBar() {
           title="Return to landing"
           className="group flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-surface-2"
         >
-          <div className="relative flex h-8 w-8 items-center justify-center rounded-sm border border-line bg-surface-2 transition-colors group-hover:border-accent">
-            <DyausLogo className="h-5 w-5 text-accent transition-opacity group-hover:opacity-0" />
+          <div className="relative flex h-11 w-11 items-center justify-center rounded-sm border border-line bg-surface-2 transition-colors group-hover:border-accent">
+            <BloomLogo className="h-11 w-11 text-accent transition-opacity group-hover:opacity-0" />
             <ArrowLeft
               size={15}
               className="absolute text-accent opacity-0 transition-opacity group-hover:opacity-100"
             />
           </div>
           <div className="flex items-center gap-2">
-            <span className="brand-title text-base font-semibold text-ink">Dyaus</span>
+            <span className="brand-title text-base font-semibold text-ink">Bloom</span>
             <span
               className="h-2 w-2 rounded-full transition-transform group-hover:scale-125"
               style={{ background: statusColor }}

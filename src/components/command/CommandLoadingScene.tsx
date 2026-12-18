@@ -11,7 +11,7 @@ import {
   createLandmarkMaterials,
 } from "@/components/command/landmarkWireframes";
 
-const INTRO_SESSION_KEY = "dyaus_command_intro_done";
+const INTRO_SESSION_KEY = "bloom_command_intro_done";
 const PASS_DURATION_SEC = 6.0;
 const Z_START = 18;
 const Z_END = -442; // Just past Landmark #5 (Charminar at -400)

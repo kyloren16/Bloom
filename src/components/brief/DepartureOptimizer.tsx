@@ -1,5 +1,5 @@
 import { CalendarClock, CheckCircle2, Clock, Sparkles } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { DepartureAnalysis } from "@/utils/forecastOptimizer";
 import { cn } from "@/utils/cn";
 import { dangerColor } from "@/utils/physics";
@@ -17,6 +17,7 @@ interface Props {
  * Dragging the slider or clicking any hourly bar updates the entire app's route danger, ETA, and 3D fog.
  */
 export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, baselineDurationSec }: Props) {
+  const [chartMetric, setChartMetric] = useState<"mean" | "peak">("mean");
   const active = curve.hours[selectedOffset] ?? curve.now;
   const maxOffset = Math.max(0, curve.hours.length - 1);
   const isNowOptimal = curve.optimal.offset === 0 || (curve.dangerDrop < 2 && curve.timeSavedMin < 2);
@@ -114,16 +115,44 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
 
       {/* Clickable 24-hour risk bar chart */}
       <div className="mt-5 rounded-sm border border-line bg-surface-2 p-3.5">
-        <div className="mb-2 flex items-center justify-between text-[11px] text-ink-2">
-          <span>Hourly peak segment danger score (0–100)</span>
-          <span className="flex items-center gap-3 font-mono tnum text-[10px]">
-            <span className="inline-flex items-center gap-1">
-              <i className="h-2 w-2 rounded-full bg-safe" /> Optimal (+{curve.optimal.offset}h)
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <i className="h-2 w-2 rounded-full bg-accent" /> Selected (+{selectedOffset}h)
-            </span>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-2">
+          <span>
+            {chartMetric === "mean"
+              ? "Hourly mean route danger score (0–100)"
+              : "Hourly peak segment danger score (0–100)"}
           </span>
+          <div className="flex items-center gap-3">
+            <div className="inline-flex rounded-sm border border-line bg-surface p-0.5 text-[10px] font-medium">
+              <button
+                type="button"
+                onClick={() => setChartMetric("mean")}
+                className={cn(
+                  "rounded-[2px] px-2 py-0.5 transition-colors",
+                  chartMetric === "mean" ? "bg-surface-3 text-ink" : "text-ink-2 hover:text-ink",
+                )}
+              >
+                Mean
+              </button>
+              <button
+                type="button"
+                onClick={() => setChartMetric("peak")}
+                className={cn(
+                  "rounded-[2px] px-2 py-0.5 transition-colors",
+                  chartMetric === "peak" ? "bg-surface-3 text-ink" : "text-ink-2 hover:text-ink",
+                )}
+              >
+                Peak
+              </button>
+            </div>
+            <span className="flex items-center gap-3 font-mono tnum text-[10px]">
+              <span className="inline-flex items-center gap-1">
+                <i className="h-2 w-2 rounded-full bg-safe" /> Optimal (+{curve.optimal.offset}h)
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <i className="h-2 w-2 rounded-full bg-accent" /> Selected (+{selectedOffset}h)
+              </span>
+            </span>
+          </div>
         </div>
 
         <div className="relative flex h-[112px] items-end gap-1 pt-5">
@@ -139,8 +168,9 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
           {curve.hours.map((h) => {
             const isSel = h.offset === selectedOffset;
             const isOpt = h.offset === curve.optimal.offset;
-            const barH = Math.max(6, Math.round((h.worstDanger / 100) * 86));
-            const color = dangerColor(h.worstDanger);
+            const score = chartMetric === "mean" ? h.meanDanger : h.worstDanger;
+            const barH = Math.max(6, Math.round((score / 100) * 86));
+            const color = dangerColor(score);
             return (
               <button
                 key={h.offset}

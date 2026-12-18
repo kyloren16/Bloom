@@ -282,7 +282,8 @@ export function computePhysics(
   const infraPeak = Math.max(
     breakdown.geometry * 0.42,
     breakdown.surface * 0.58,
-    breakdown.blackspot * 0.72,
+    // Modulate blackspot risk by live atmosphere so clear hours drop below 72 and foggy hours rise above it
+    breakdown.blackspot * (0.42 + 0.34 * breakdown.atmosphere),
   );
   const overdriveRisk = clamp01((posted - safeSpeed) / Math.max(20, posted)) * 0.82;
 

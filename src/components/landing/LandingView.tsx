@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUpRight, ChevronsRight, Loader2, MapPin, Navigation, Ro
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { HeadlightMode, RoutePreset } from "@/types";
-import { DyausLogo } from "@/components/hud/DyausLogo";
+import { BloomLogo } from "@/components/hud/BloomLogo";
 import { PlaceInput } from "@/components/hud/PlaceInput";
 import { LandingEditorial } from "@/components/landing/LandingEditorial";
 import { LandingFogCanvas, type LandingMotionRef } from "@/components/landing/LandingFogCanvas";
@@ -15,7 +15,6 @@ export function LandingView() {
     origin,
     destination,
     analysis,
-    landingAnchor,
     setOrigin,
     setDestination,
     setRoute,
@@ -29,7 +28,6 @@ export function LandingView() {
       origin: s.origin,
       destination: s.destination,
       analysis: s.analysis,
-      landingAnchor: s.landingAnchor,
       setOrigin: s.setOrigin,
       setDestination: s.setDestination,
       setRoute: s.setRoute,
@@ -90,15 +88,15 @@ export function LandingView() {
       // Hero still visible: keep sp inside [0, 0.52] so city fades out before the car enters
       const heroLeave = Math.min(1, Math.max(0, el.scrollTop / (vh * 0.55)));
       sp = heroLeave * 0.52;
-    } else if (!cards1Rect || cards1Rect.bottom > vh * 0.06) {
+    } else if (!cards1Rect || cards1Rect.bottom > vh * 0.45) {
       // Stopping-Distance Physics cards are on screen (or approaching): show ONLY the big 3D car (sp -> 1.0)
       const sec1Top = section1Ref.current?.getBoundingClientRect().top ?? 0;
       const enterT = Math.min(1, Math.max(0, (vh * 0.65 - sec1Top) / (vh * 0.55)));
       sp = 0.55 + enterT * 0.45;
     } else {
       // User has scrolled past the Stopping-Distance Physics cards: minimize car & reveal 3D fog (1.0 -> 2.0)
-      const pastPx = vh * 0.06 - cards1Rect.bottom;
-      const fogT = Math.min(1.05, Math.max(0, pastPx / (vh * 0.48)));
+      const pastPx = vh * 0.45 - cards1Rect.bottom;
+      const fogT = Math.min(1.05, Math.max(0, pastPx / (vh * 0.42)));
       sp = 1.0 + fogT;
     }
 
@@ -139,13 +137,6 @@ export function LandingView() {
     rootRef.current.scrollTo({ top: target.offsetTop, behavior: "smooth" });
   };
 
-  const live = landingAnchor.status === "ok" || landingAnchor.status === "partial";
-  const visibility = landingAnchor.visibility === null
-    ? null
-    : landingAnchor.visibility >= 1000
-      ? `${(landingAnchor.visibility / 1000).toFixed(1)} km`
-      : `${Math.round(landingAnchor.visibility)} m`;
-
   return (
     <div
       ref={rootRef}
@@ -165,8 +156,8 @@ export function LandingView() {
       <header className="pointer-events-none fixed inset-x-0 top-0 z-30 h-16 border-b border-[#2A2620] bg-[#0D0C0B]/95">
         <div className="mx-auto flex h-full w-full max-w-[1180px] items-center justify-between px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <DyausLogo className="h-6 w-6 shrink-0 text-[#F3EDE0]" />
-            <span className="brand-title shrink-0 text-lg font-medium text-[#F3EDE0]">Dyaus</span>
+            <BloomLogo className="h-11 w-11 shrink-0 drop-shadow-[0_0_12px_rgba(247,213,139,0.45)]" />
+            <span className="brand-title shrink-0 text-xl font-semibold tracking-tight text-[#F3EDE0]">Bloom</span>
           </div>
 
           <div className="flex items-center gap-2.5">
@@ -208,7 +199,7 @@ export function LandingView() {
               <span className="block">to chance.</span>
             </h1>
             <p ref={subtitleRef} className="mt-5 max-w-[710px] text-base leading-relaxed text-[#C2B9A8] md:text-lg">
-              Dyaus is an autonomous visibility &amp; collision-risk engine: it maps your entire highway route,
+              Bloom is an autonomous visibility &amp; collision-risk engine: it maps your entire highway route,
               evaluates ground-level smog &amp; hazard parameters, and drafts the safest path forward.
             </p>
 
