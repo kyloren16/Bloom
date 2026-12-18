@@ -11,6 +11,12 @@ const __dirname = path.dirname(__filename);
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss(), viteSingleFile()],
+  build: {
+    rollupOptions: {
+      // Prevent EMFILE (too many open files) in Linux CI containers (e.g. AWS Amplify) when tree-shaking lucide-react
+      maxParallelFileOps: 2,
+    },
+  },
   server: {
     proxy: {
       "/api": "http://localhost:3000",
