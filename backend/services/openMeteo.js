@@ -84,14 +84,15 @@ const transientGatewayStatuses = new Set([502, 503, 504]);
 async function fetchCurrentConditions(url) {
   for (const backoff of [2000, 10_000]) {
     try {
-      return await fetchJson(url);
+      return await fetchJson(url, { timeout: 20_000 });
     } catch (error) {
       const pause = Math.max(backoff, upstreamRetryDelayMs(error.upstreamRetryAfter));
-      if (!transientGatewayStatuses.has(error.upstreamStatus) || pause > 30_000) throw error;
+      const transient = error.name === 'TimeoutError' || transientGatewayStatuses.has(error.upstreamStatus);
+      if (!transient || pause > 30_000) throw error;
       await delay(pause);
     }
   }
-  return fetchJson(url);
+  return fetchJson(url, { timeout: 20_000 });
 }
 
 /** Current-only weather and CAMS readings for the nationwide H3 grid. */

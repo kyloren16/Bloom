@@ -40,7 +40,8 @@ test('official GeoJSON import feeds the grid and the protected refresh endpoint'
       if (air) airRequests++;
       else weatherRequests++;
       if (rateLimited) return { ok: false, status: 429, headers: new Headers({ 'Retry-After': '120' }) };
-      if (!air && weatherRequests === 1) return { ok: false, status: 503 };
+      if (!air && weatherRequests === 1) throw new DOMException('provider timed out', 'TimeoutError');
+      if (!air && weatherRequests === 3) return { ok: false, status: 503 };
       const current = air
         ? { time: now, pm2_5: 90, pm10: 120, us_aqi: 120 }
         : { time: now, visibility: 30, relative_humidity_2m: 95, precipitation: 0, temperature_2m: 20, weather_code: 0 };
@@ -82,6 +83,8 @@ test('official GeoJSON import feeds the grid and the protected refresh endpoint'
     assert.equal(denied.status, 403);
     const refreshed = await originalFetch(`${base}/internal/refresh-nh-grid`, { method: 'POST', headers: { 'x-prewarm-secret': 'test-secret' } });
     assert.equal(refreshed.status, 200);
+    assert.equal(weatherRequests, 4);
+    assert.equal(airRequests, 2);
     assert.equal((await refreshed.json()).pipeline.coverage, 'imported');
     assert.equal((await originalFetch(`${base}/api/health/ready`)).status, 200);
 

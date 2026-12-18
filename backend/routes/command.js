@@ -117,6 +117,7 @@ function calcDangerScore(
 
 let gridPending = null;
 let gridCooldown = null;
+let gridCheckpoint = null;
 
 /** Reuse one refresh across concurrent reads or the scheduled prewarm call. */
 export async function refreshNhGrid(force = false) {
@@ -162,15 +163,21 @@ async function buildNhGrid() {
   for (let i = 0; i < anchors.length; i += 40) {
     batches.push(anchors.slice(i, i + 40));
   }
-  const anchorAtmospheres = [];
-  for (const [index, batch] of batches.entries()) {
+  if (gridCheckpoint?.segments !== segments || Date.now() - gridCheckpoint.startedAt >= 15 * 60_000) {
+    gridCheckpoint = { segments, startedAt: Date.now(), nextBatch: 0, readings: [] };
+  }
+  const checkpoint = gridCheckpoint;
+  for (let index = checkpoint.nextBatch; index < batches.length; index++) {
     // Weather and air quality each charge for multiple locations in a batch.
     if (index > 0) await delay(10_000);
     try {
-      anchorAtmospheres.push(...await fetchCurrentAtmosphereBatch(batch));
+      checkpoint.readings.push(...await fetchCurrentAtmosphereBatch(batches[index]));
+      checkpoint.nextBatch = index + 1;
     } catch (error) {
-      if (![429, 502, 503, 504].includes(error.upstreamStatus)) throw error;
-      const unavailable = new Error(`Nationwide telemetry temporarily unavailable (${error.message})`, { cause: error });
+      const timedOut = error.name === 'TimeoutError';
+      if (!timedOut && ![429, 502, 503, 504].includes(error.upstreamStatus)) throw error;
+      const reason = timedOut ? 'Open-Meteo request timed out' : error.message;
+      const unavailable = new Error(`Nationwide telemetry temporarily unavailable (${reason})`, { cause: error });
       unavailable.status = 503;
       gridCooldown = {
         until: Date.now() + Math.max(60_000, upstreamRetryDelayMs(error.upstreamRetryAfter)),
@@ -179,6 +186,7 @@ async function buildNhGrid() {
       throw unavailable;
     }
   }
+  const anchorAtmospheres = checkpoint.readings;
   const [stations, reports, allBlackspots] = await Promise.all([
     groundStations(anchors).catch(() => []),
     metarReports().catch(() => []),
@@ -312,6 +320,7 @@ async function buildNhGrid() {
   }
 
   await set(NH_GRID_CACHE_KEY, payload, config.ttl.nhGrid);
+  gridCheckpoint = null;
   return payload;
 }
 
