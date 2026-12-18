@@ -99,7 +99,9 @@ The public HTTPS API, the SQS-to-DynamoDB writes, and an `NH-52` history query w
 
 ### Cold starts and rate limits
 
-The nationwide grid fetches weather and air quality in batches of up to 40 locations with a 10-second pause between batches. A cold refresh for the prepared dataset has about six and a half minutes of pacing delays, plus time for network calls and processing. Warm the grid before a demo, then open `/#command`. Cached results are reused for 35 minutes. Bloom retries temporary provider outages within the affected batch. If retries fail or Open-Meteo rate-limits a request, the API returns `503` during a cooldown. Check the API logs before retrying an unsuccessful refresh.
+The API refreshes the configured highway grid every eight hours. It starts a refresh on boot if no recent complete grid is available. Docker Compose stores the last complete grid on a named volume. The API keeps serving that grid while the next one builds and replaces it only after all cells are ready. The Command Map shows the update time and labels an older grid when the eight-hour window has passed.
+
+Weather and air-quality calls are made in batches of up to 40 locations with a 10-second pause between batches. A first refresh can take several minutes, and the free upstream quota still applies. If a refresh is rate-limited or a batch fails after retries, the previous grid stays available. The map shows gray geometry with an availability message if no successful grid exists yet. Use the built-in schedule alone for the nationwide grid to avoid duplicate provider traffic.
 
 ### Tests
 

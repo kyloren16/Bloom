@@ -6,6 +6,7 @@ FROM node:22-alpine
 ENV NODE_ENV=production PORT=3000
 WORKDIR /app
 RUN addgroup -S bloom && adduser -S bloom -G bloom
+RUN mkdir -p /var/lib/bloom && chown bloom:bloom /var/lib/bloom
 COPY --from=deps /app/node_modules ./node_modules
 COPY backend/ ./backend/
 COPY src/data/morth_blackspots.json ./src/data/morth_blackspots.json

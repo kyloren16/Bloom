@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { latLngToCell, cellToLatLng } from 'h3-js';
 import { config, corridors } from '../config.js';
@@ -26,7 +28,7 @@ import { loadNhSegments } from '../services/nhGeometry.js';
 
 export const router = Router();
 
-const NH_GRID_CACHE_KEY = 'bloom:nh:grid:r4:v2';
+const NH_GRID_CACHE_KEY = 'bloom:nh:grid:r4:v3';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
@@ -118,10 +120,83 @@ function calcDangerScore(
 let gridPending = null;
 let gridCooldown = null;
 let gridCheckpoint = null;
+let latestGrid = null;
+let snapshotLoad = null;
+let gridScheduled = false;
+
+function geometryFingerprint(segments) {
+  return createHash('sha256').update(JSON.stringify(segments)).digest('hex');
+}
+
+async function restoreGrid() {
+  if (!config.nhGridSnapshotPath) return;
+  try {
+    const { geometry, payload } = JSON.parse(await readFile(config.nhGridSnapshotPath, 'utf8'));
+    const { segments } = await loadNhSegments();
+    const expectedCells = new Set(segments.map((segment) => segment.h3Res4));
+    if (geometry === geometryFingerprint(segments)
+      && Number.isFinite(Date.parse(payload?.pipeline?.syncedAt))
+      && Object.keys(payload.cells).length === expectedCells.size
+      && [...expectedCells].every((cell) => Object.hasOwn(payload.cells, cell))) {
+      latestGrid = payload;
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.warn('Could not restore NH grid snapshot:', error.message);
+  }
+}
+
+async function saveGrid(segments, payload) {
+  const path = config.nhGridSnapshotPath;
+  if (!path) return;
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, JSON.stringify({ geometry: geometryFingerprint(segments), payload }), { flag: 'wx' });
+    await rename(temporary, path);
+  } catch (error) {
+    await unlink(temporary).catch(() => {});
+    throw error;
+  }
+}
+
+/** The single-instance API refreshes on startup if needed, then every eight hours. */
+export function startNhGridSchedule() {
+  if (!config.requireNationwide && !config.nhGeojsonPath && !config.nhGeojsonUrl) return () => {};
+  gridScheduled = true;
+  const intervalMs = config.ttl.nhGrid * 1000;
+  let stopped = false;
+  let timer;
+  const tick = async () => {
+    snapshotLoad ??= restoreGrid();
+    await snapshotLoad;
+    if (stopped) return;
+    const lastStart = Date.parse(latestGrid?.pipeline.refreshStartedAt) || Date.parse(latestGrid?.pipeline.syncedAt);
+    const ageMs = Number.isFinite(lastStart) ? Date.now() - lastStart : intervalMs;
+    let nextIn = intervalMs - ageMs;
+    if (nextIn <= 0) {
+      const startedAt = Date.now();
+      try {
+        await refreshNhGrid(true);
+      } catch (error) {
+        console.warn('Scheduled NH grid refresh failed:', error.message);
+      }
+      nextIn = Math.max(1000, startedAt + intervalMs - Date.now(), (gridCooldown?.until ?? 0) - Date.now());
+    }
+    if (!stopped) timer = setTimeout(tick, nextIn).unref();
+  };
+  void tick();
+  return () => {
+    stopped = true;
+    gridScheduled = false;
+    clearTimeout(timer);
+  };
+}
 
 /** Reuse one refresh across concurrent reads or the scheduled prewarm call. */
 export async function refreshNhGrid(force = false) {
-  const cached = force ? null : await get(NH_GRID_CACHE_KEY);
+  snapshotLoad ??= restoreGrid();
+  await snapshotLoad;
+  const sharedGrid = force ? null : await get(NH_GRID_CACHE_KEY);
+  const cached = force ? null : latestGrid ?? sharedGrid;
   if (cached) {
     const cs = cacheStats();
     return {
@@ -131,11 +206,17 @@ export async function refreshNhGrid(force = false) {
         cacheBackend: cs.backend,
         cacheHitRate: cs.hitRate,
         fromCache: true,
+        stale: Date.now() - Date.parse(cached.pipeline.syncedAt) >= config.ttl.nhGrid * 1000,
       },
     };
   }
   if (!gridPending) {
     if (gridCooldown && Date.now() < gridCooldown.until) throw gridCooldown.error;
+    if (gridScheduled && !force) {
+      const error = new Error('Waiting for the first scheduled nationwide grid');
+      error.status = 503;
+      throw error;
+    }
     gridPending = buildNhGrid().finally(() => {
       gridPending = null;
     });
@@ -301,6 +382,7 @@ async function buildNhGrid() {
       dynamodbStatus,
       h3Resolution: 4,
       cellCount: Object.keys(cells).length,
+      refreshStartedAt: new Date(checkpoint.startedAt).toISOString(),
       syncedAt: new Date().toISOString(),
       fromCache: false,
       coverage,
@@ -319,6 +401,8 @@ async function buildNhGrid() {
     }
   }
 
+  await saveGrid(segments, payload);
+  latestGrid = payload;
   await set(NH_GRID_CACHE_KEY, payload, config.ttl.nhGrid);
   gridCheckpoint = null;
   return payload;
@@ -398,7 +482,9 @@ router.get('/overview', async (req, res) => {
     }
   }
 
-  const grid = await get(NH_GRID_CACHE_KEY);
+  snapshotLoad ??= restoreGrid();
+  await snapshotLoad;
+  const grid = latestGrid ?? await get(NH_GRID_CACHE_KEY);
   res.json({
     status: 'history_unavailable',
     totalTelemetry: 0,

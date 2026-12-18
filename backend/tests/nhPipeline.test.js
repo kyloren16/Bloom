@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +15,7 @@ test('official GeoJSON import feeds the grid and the protected refresh endpoint'
     { type: 'Feature', id: 'south', properties: { NH_Number: 'NH-16', lanes: 4 }, geometry: { type: 'LineString', coordinates: [[80.2, 19.6], [80.21, 19.61]] } },
   ] }));
   process.env.NH_GEOJSON_PATH = output;
+  process.env.NH_GRID_SNAPSHOT_PATH = join(dir, 'grid.json');
   process.env.NH_SOURCE_REQUIRED = 'true';
   process.env.NH_MIN_SEGMENTS = '2';
   process.env.NH_MIN_CELLS = '2';
@@ -30,6 +33,8 @@ test('official GeoJSON import feeds the grid and the protected refresh endpoint'
   let currentRequests = 0;
   let weatherRequests = 0;
   let airRequests = 0;
+  let pauseWeather;
+  let weatherStarted;
   globalThis.fetch = async (url, options) => {
     const address = String(url);
     if (address.startsWith('http://127.0.0.1:')) return originalFetch(url, options);
@@ -39,6 +44,10 @@ test('official GeoJSON import feeds the grid and the protected refresh endpoint'
       currentRequests++;
       if (air) airRequests++;
       else weatherRequests++;
+      if (!air && pauseWeather) {
+        weatherStarted();
+        await pauseWeather;
+      }
       if (rateLimited) return { ok: false, status: 429, headers: new Headers({ 'Retry-After': '120' }) };
       if (!air && weatherRequests === 1) throw new DOMException('provider timed out', 'TimeoutError');
       if (!air && weatherRequests === 3) return { ok: false, status: 503 };
@@ -76,16 +85,36 @@ test('official GeoJSON import feeds the grid and the protected refresh endpoint'
       assert.equal(alert.safeSpeedKmh, grid.cells[alert.h3Res4].safeSpeedKmh);
     }
     assert.deepEqual(grid.segmentH3Map, {});
+    const snapshotPath = process.env.NH_GRID_SNAPSHOT_PATH;
+    const originalSnapshot = await readFile(snapshotPath, 'utf8');
+    assert.deepEqual(JSON.parse(originalSnapshot).payload.cells, grid.cells);
     const cachedResponse = await originalFetch(`${base}/api/command/nh-grid`);
     assert.match(cachedResponse.headers.get('x-cache-stats'), /^hits=1;misses=0;/);
 
     const denied = await originalFetch(`${base}/internal/refresh-nh-grid`, { method: 'POST' });
     assert.equal(denied.status, 403);
-    const refreshed = await originalFetch(`${base}/internal/refresh-nh-grid`, { method: 'POST', headers: { 'x-prewarm-secret': 'test-secret' } });
+    let releaseWeather;
+    const started = new Promise(resolve => { weatherStarted = resolve; });
+    pauseWeather = new Promise(resolve => { releaseWeather = resolve; });
+    const refreshPending = originalFetch(`${base}/internal/refresh-nh-grid`, { method: 'POST', headers: { 'x-prewarm-secret': 'test-secret' } });
+    await started;
+    try {
+      const duringRefresh = await originalFetch(`${base}/api/command/nh-grid`);
+      assert.equal((await duringRefresh.json()).pipeline.syncedAt, grid.pipeline.syncedAt);
+      assert.equal(await readFile(snapshotPath, 'utf8'), originalSnapshot);
+    } finally {
+      pauseWeather = null;
+      releaseWeather();
+    }
+    const refreshed = await refreshPending;
     assert.equal(refreshed.status, 200);
     assert.equal(weatherRequests, 4);
     assert.equal(airRequests, 2);
-    assert.equal((await refreshed.json()).pipeline.coverage, 'imported');
+    const newGrid = await refreshed.json();
+    assert.equal(newGrid.pipeline.coverage, 'imported');
+    const updatedSnapshot = await readFile(snapshotPath, 'utf8');
+    assert.equal(JSON.parse(updatedSnapshot).payload.pipeline.syncedAt, newGrid.pipeline.syncedAt);
+    assert.notEqual(updatedSnapshot, originalSnapshot);
     assert.equal((await originalFetch(`${base}/api/health/ready`)).status, 200);
 
     rateLimited = true;
@@ -96,7 +125,17 @@ test('official GeoJSON import feeds the grid and the protected refresh endpoint'
     const requestsAfterLimit = currentRequests;
     assert.equal((await refresh()).status, 503);
     assert.equal(currentRequests, requestsAfterLimit);
+    assert.equal(await readFile(snapshotPath, 'utf8'), updatedSnapshot);
     assert.equal((await originalFetch(`${base}/api/command/nh-grid`)).status, 200);
+
+    const commandModule = new URL('../routes/command.js', import.meta.url).href;
+    const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+      globalThis.fetch = () => { throw new Error('Unexpected network request'); };
+      const { refreshNhGrid } = await import(${JSON.stringify(commandModule)});
+      const recovered = await refreshNhGrid();
+      console.log(recovered.pipeline.syncedAt);
+    `]);
+    assert.equal(stdout.trim(), newGrid.pipeline.syncedAt);
   } finally {
     globalThis.fetch = originalFetch;
     await new Promise(resolve => server.close(resolve));

@@ -108,7 +108,8 @@ function formatSyncTime(iso: string | undefined): string {
   if (!iso) return "--:--";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "--:--";
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const date = d.toDateString() === new Date().toDateString() ? {} : { month: "short", day: "numeric" } as const;
+  return d.toLocaleString([], { ...date, hour: "2-digit", minute: "2-digit" });
 }
 
 /**
@@ -863,7 +864,7 @@ export function CommandView() {
             OpenSearch Blackspots
           </span>
           <span className="rounded-sm border border-[#242428] bg-[#0C0C0D] px-2 py-0.5 text-[#8B8B93]">
-            Sync {formatSyncTime(pipeline?.syncedAt)}
+            {pipeline?.stale ? "Older grid · " : "Updated "}{formatSyncTime(pipeline?.syncedAt)}
           </span>
           <button
             type="button"

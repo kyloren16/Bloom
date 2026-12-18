@@ -54,6 +54,7 @@ export interface NhCommandPipeline {
   cellCount: number;
   syncedAt: string;
   fromCache?: boolean;
+  stale?: boolean;
   coverage?: "imported" | "sample_corridors";
   sourceUrl?: string;
   segmentCount?: number;

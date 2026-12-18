@@ -55,6 +55,7 @@ export const config = {
     process.env.BEDROCK_MODEL_ID || 'apac.amazon.nova-lite-v1:0',
   nhGeojsonUrl: process.env.NH_GEOJSON_URL || '',
   nhGeojsonPath: process.env.NH_GEOJSON_PATH || '',
+  nhGridSnapshotPath: process.env.NH_GRID_SNAPSHOT_PATH || '',
   requireNationwide: process.env.NH_SOURCE_REQUIRED === 'true',
   nhMinSegments: Number(process.env.NH_MIN_SEGMENTS || 1000),
   nhMinCells: Number(process.env.NH_MIN_CELLS || 250),
@@ -67,7 +68,7 @@ export const config = {
     sensors: 900,
     route: 86400,
     corridors: 1200,
-    nhGrid: 2100,
+    nhGrid: 8 * 60 * 60,
   },
 };
 

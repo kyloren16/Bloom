@@ -8,6 +8,9 @@ services:
         required: false
     environment:
       PORT: 3000
+      NH_GRID_SNAPSHOT_PATH: /var/lib/bloom/nh-grid.json
+    volumes:
+      - nh_grid_data:/var/lib/bloom
     restart: unless-stopped
     networks: [bloom]
 
@@ -35,5 +38,6 @@ networks:
   bloom: {}
 
 volumes:
+  nh_grid_data: {}
   caddy_data: {}
   caddy_config: {}

@@ -22,7 +22,7 @@ import { router as roads } from './routes/roads.js';
 import { router as blackspots } from './routes/blackspots.js';
 import { router as corridors } from './routes/corridors.js';
 import { router as prewarm } from './routes/prewarm.js';
-import { router as command } from './routes/command.js';
+import { router as command, startNhGridSchedule } from './routes/command.js';
 import { router as brief } from './routes/brief.js';
 
 export const app = express();
@@ -107,10 +107,12 @@ if (
   const server = app.listen(config.port, () =>
     console.log(`Bloom API listening on ${config.port}`)
   );
+  const stopNhGridSchedule = startNhGridSchedule();
   let stopping = false;
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
+    stopNhGridSchedule();
     server.close();
     await Promise.allSettled([closeEvents(), closeCache()]);
   };
