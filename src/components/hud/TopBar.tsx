@@ -152,11 +152,6 @@ export function TopBar() {
           </div>
           <div className="flex items-center gap-2">
             <span className="brand-title text-base font-semibold text-ink">Bloom</span>
-            <span
-              className="h-2 w-2 rounded-full transition-transform group-hover:scale-125"
-              style={{ background: statusColor }}
-              title={`Status: ${statusLabel}`}
-            />
           </div>
         </button>
       </div>

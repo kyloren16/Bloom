@@ -31,14 +31,18 @@ const HEADLIGHT_ORDER: HeadlightMode[] = ["off", "low", "fog", "high"];
 const SCRUBBER_ZONE = 100;
 
 /** Keep the map mounted under the search scene so route tiles are ready for the reveal. */
-function RouteSearchOverlay() {
+function RouteSearchOverlay({ onFadedOut }: { onFadedOut?: () => void }) {
   const loading = useDrishtiStore(selectIsLoading);
   const [mounted, setMounted] = useState(loading);
   const overlayRef = useRef<HTMLDivElement>(null);
   const motionRef = useRef<LandingMotionRef>({ pointerX: 0, pointerY: 0, dive: 0, routeProgress: 0 });
+  const onFadedOutRef = useRef(onFadedOut);
+  onFadedOutRef.current = onFadedOut;
 
   useEffect(() => {
     const overlay = overlayRef.current;
+    let raf1 = 0;
+    let raf2 = 0;
     if (loading) {
       setMounted(true);
       if (overlay) {
@@ -46,14 +50,26 @@ function RouteSearchOverlay() {
         gsap.set(overlay, { opacity: 1 });
       }
     } else if (overlay) {
-      gsap.to(overlay, {
-        opacity: 0,
-        duration: 0.8,
-        ease: "power2.inOut",
-        onComplete: () => setMounted(false),
+      // Wait two frames so MapCanvas/fitBounds settles behind the opaque overlay before fading
+      raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => {
+          gsap.to(overlay, {
+            opacity: 0,
+            duration: 0.65,
+            ease: "power2.out",
+            onComplete: () => {
+              setMounted(false);
+              onFadedOutRef.current?.();
+            },
+          });
+        });
       });
+    } else {
+      onFadedOutRef.current?.();
     }
     return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
       if (overlay) gsap.killTweensOf(overlay);
     };
   }, [loading]);
@@ -62,10 +78,10 @@ function RouteSearchOverlay() {
   return (
     <div
       ref={overlayRef}
-      className={`absolute inset-0 z-20 overflow-hidden bg-canvas ${loading ? "pointer-events-auto" : "pointer-events-none"}`}
+      className={`absolute inset-0 z-20 overflow-hidden bg-canvas will-change-[opacity] ${loading ? "pointer-events-auto" : "pointer-events-none"}`}
       aria-label="Searching for a route"
     >
-      <LandingFogCanvas motionRef={motionRef} searching />
+      <LandingFogCanvas motionRef={motionRef} searching paused={!loading} />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-canvas to-transparent" />
     </div>
   );
@@ -74,10 +90,31 @@ function RouteSearchOverlay() {
 /** 3-Tab stage: 2D Route Map ⇄ 3D Cockpit Sim ⇄ Trip Brief with smooth GSAP crossfade transitions. */
 function ViewStage() {
   const activeTab = useDrishtiStore((s) => s.activeTab);
+  const hasAnalysis = useDrishtiStore((s) => s.analysis !== null);
+  const loading = useDrishtiStore(selectIsLoading);
+  const [cockpitReady, setCockpitReady] = useState(false);
   const mapRef = useRef<HTMLDivElement>(null);
   const cockpitRef = useRef<HTMLDivElement>(null);
   const briefRef = useRef<HTMLDivElement>(null);
   const first = useRef(true);
+
+  useEffect(() => {
+    if (activeTab === "cockpit") {
+      setCockpitReady(true);
+    }
+  }, [activeTab]);
+
+  const scheduleCockpitWarmup = () => {
+    if (cockpitReady || !useDrishtiStore.getState().analysis) return;
+    window.setTimeout(() => setCockpitReady(true), 120);
+  };
+
+  useEffect(() => {
+    if (hasAnalysis && !loading && !cockpitReady) {
+      const id = window.setTimeout(() => setCockpitReady(true), 900);
+      return () => window.clearTimeout(id);
+    }
+  }, [hasAnalysis, loading, cockpitReady]);
 
   useGSAP(
     () => {
@@ -128,10 +165,10 @@ function ViewStage() {
     <>
       <div ref={mapRef} className="absolute inset-x-0 top-0 will-change-[opacity,transform]" style={{ bottom: SCRUBBER_ZONE }}>
         <MapCanvas />
-        <RouteSearchOverlay />
+        <RouteSearchOverlay onFadedOut={scheduleCockpitWarmup} />
       </div>
       <div ref={cockpitRef} className="absolute inset-x-0 top-0 will-change-[opacity,transform]" style={{ bottom: SCRUBBER_ZONE }}>
-        <CockpitScene active={activeTab === "cockpit"} />
+        {(cockpitReady || activeTab === "cockpit") && <CockpitScene active={activeTab === "cockpit"} />}
       </div>
       <div ref={briefRef} className="absolute inset-x-0 top-0 will-change-[opacity,transform]" style={{ bottom: SCRUBBER_ZONE }}>
         <TripBriefView />

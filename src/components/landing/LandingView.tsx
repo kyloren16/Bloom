@@ -12,6 +12,7 @@ import { useDrishtiStore } from "@/store/useDrishtiStore";
 
 export function LandingView() {
   const {
+    appStage,
     origin,
     destination,
     analysis,
@@ -25,6 +26,7 @@ export function LandingView() {
     loadLandingAnchor,
   } = useDrishtiStore(
     useShallow((s) => ({
+      appStage: s.appStage,
       origin: s.origin,
       destination: s.destination,
       analysis: s.analysis,
@@ -149,7 +151,11 @@ export function LandingView() {
     >
       {/* Sticky full-viewport 3D stage (City -> Blueprint Car -> Minimized Car + Fog Flow) */}
       <div className="sticky top-0 z-0 h-screen w-full">
-        <LandingFogCanvas motionRef={motionRef} showOrbitControls={activeStage >= 1} />
+        <LandingFogCanvas
+          motionRef={motionRef}
+          showOrbitControls={activeStage >= 1}
+          paused={appStage !== "landing"}
+        />
       </div>
 
       {/* Fixed Top Bar */}
@@ -191,13 +197,13 @@ export function LandingView() {
           className="pointer-events-none relative flex h-screen items-end px-6 pb-8 pt-24 sm:px-8 md:pb-[7vh]"
         >
           <div className="mx-auto w-full max-w-[1180px]">
-            <h1
-              ref={headlineRef}
-              className="font-display max-w-[850px] text-[clamp(3.5rem,6.7vw,7rem)] leading-[1.02] tracking-[-0.035em] text-[#F4EFE4]"
-            >
-              <span className="block">Leave no route</span>{" "}
-              <span className="block">to chance.</span>
-            </h1>
+            <div ref={headlineRef} className="flex items-center gap-4 sm:gap-6">
+              <BloomLogo className="h-16 w-16 shrink-0 text-[#E8DEC8] drop-shadow-[0_0_20px_rgba(247,213,139,0.28)] sm:h-24 sm:w-24" />
+              <h1 className="font-display max-w-[850px] text-[clamp(3.25rem,6.7vw,7rem)] leading-[1.02] tracking-[-0.035em] text-[#F4EFE4]">
+                <span className="block">Leave no route</span>{" "}
+                <span className="block">to chance.</span>
+              </h1>
+            </div>
             <p ref={subtitleRef} className="mt-5 max-w-[710px] text-base leading-relaxed text-[#C2B9A8] md:text-lg">
               Bloom is an autonomous visibility &amp; collision-risk engine: it maps your entire highway route,
               evaluates ground-level smog &amp; hazard parameters, and drafts the safest path forward.

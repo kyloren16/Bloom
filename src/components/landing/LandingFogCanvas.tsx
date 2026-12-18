@@ -906,10 +906,16 @@ interface LandingFogCanvasProps {
   motionRef: React.MutableRefObject<LandingMotionRef>;
   searching?: boolean;
   showOrbitControls?: boolean;
+  paused?: boolean;
 }
 
 /** Full-bleed interactive 3D procedural cartography, CAD car, and atmospheric fog stage. */
-export function LandingFogCanvas({ motionRef, searching = false, showOrbitControls = false }: LandingFogCanvasProps) {
+export function LandingFogCanvas({
+  motionRef,
+  searching = false,
+  showOrbitControls = false,
+  paused = false,
+}: LandingFogCanvasProps) {
   const orbitRef = useRef<OrbitRef>({
     azimuthOffset: 0,
     polarOffset: 0,
@@ -981,8 +987,9 @@ export function LandingFogCanvas({ motionRef, searching = false, showOrbitContro
       onDoubleClick={resetOrbit}
     >
       <Canvas
+        frameloop={paused ? "never" : "always"}
         dpr={[1, 1.5]}
-        gl={{ antialias: true, powerPreference: "high-performance", stencil: false }}
+        gl={{ antialias: true, powerPreference: "high-performance", stencil: false, preserveDrawingBuffer: true }}
         camera={{ fov: 46, near: 0.1, far: 140, position: [0, 14, 14] }}
       >
         <color attach="background" args={["#0C0C0D"]} />
