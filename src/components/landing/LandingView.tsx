@@ -167,15 +167,6 @@ export function LandingView() {
           <div className="flex min-w-0 items-center gap-3">
             <DyausLogo className="h-6 w-6 shrink-0 text-[#F3EDE0]" />
             <span className="brand-title shrink-0 text-lg font-medium text-[#F3EDE0]">Dyaus</span>
-            <div className="ml-2 flex min-w-0 items-center gap-2 rounded-sm border border-[#363128] bg-[#141210] px-2.5 py-1 text-[11px] text-[#CFC6B4]">
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: live ? "#34A853" : "#5E5E66" }} />
-              <span className="whitespace-nowrap">{live ? "Live telemetry" : landingAnchor.status === "loading" ? "Connecting telemetry" : "Telemetry unavailable"}</span>
-              {live && visibility && landingAnchor.pm2_5 !== null && (
-                <span className="hidden whitespace-nowrap border-l border-[#363128] pl-2 font-mono tnum text-[#F3EDE0] lg:inline">
-                  {visibility} vis · {landingAnchor.pm2_5.toFixed(0)} PM2.5
-                </span>
-              )}
-            </div>
           </div>
 
           <div className="flex items-center gap-2.5">
@@ -201,20 +192,6 @@ export function LandingView() {
         </div>
       </header>
 
-      {/* Top-Right CAD Spec Table on Hero Stage */}
-      {activeStage === 0 && (
-        <div className="pointer-events-none fixed right-6 top-20 z-20 hidden rounded-sm border border-[#3E382E] bg-[#0F0E0C]/88 px-3 py-2 font-mono tnum text-[10px] leading-relaxed text-[#C9BA9B] sm:block">
-          <div className="grid grid-cols-2 gap-x-4">
-            <span className="text-[#8E836E]">SCALE</span>
-            <span className="text-right text-[#E8DEC8]">1:2500</span>
-            <span className="text-[#8E836E]">VERTICES</span>
-            <span className="text-right text-[#E8DEC8]">142,840</span>
-            <span className="text-[#8E836E]">VISIBILITY</span>
-            <span className="text-right text-[#E6A259]">{visibility ?? "LIVE"}</span>
-          </div>
-        </div>
-      )}
-
       {/* Scroll Content overlaid cleanly over the sticky 3D stage */}
       <div className="pointer-events-none relative z-20 -mt-[100vh]">
         {/* Section 0: 100vh Hero (unchanged layout; Analyze route jumps straight to map) */}
@@ -223,14 +200,6 @@ export function LandingView() {
           className="pointer-events-none relative flex h-screen items-end px-6 pb-8 pt-24 sm:px-8 md:pb-[7vh]"
         >
           <div className="mx-auto w-full max-w-[1180px]">
-            <div
-              ref={badgeRef}
-              className="mb-6 inline-flex max-w-full items-center gap-2 rounded-sm border border-[#75532B] bg-[#1B140C]/90 px-3 py-1.5 font-mono tnum text-[11px] font-medium uppercase tracking-[0.08em] text-[#E6A259]"
-            >
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E6A259]" />
-              <span>Real-time highway telemetry · live from North India</span>
-            </div>
-
             <h1
               ref={headlineRef}
               className="font-display max-w-[850px] text-[clamp(3.5rem,6.7vw,7rem)] leading-[1.02] tracking-[-0.035em] text-[#F4EFE4]"
