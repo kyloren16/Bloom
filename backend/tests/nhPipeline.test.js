@@ -26,12 +26,16 @@ test('official GeoJSON import feeds the grid and the protected refresh endpoint'
 
   const originalFetch = globalThis.fetch;
   const now = Math.round(Date.now() / 3_600_000) * 3600;
+  let rateLimited = false;
+  let currentRequests = 0;
   globalThis.fetch = async (url, options) => {
     const address = String(url);
     if (address.startsWith('http://127.0.0.1:')) return originalFetch(url, options);
     if (address.includes('aviationweather')) return { ok: true, json: async () => [] };
     const air = address.includes('air-quality');
     if (address.includes('&current=')) {
+      currentRequests++;
+      if (rateLimited) return { ok: false, status: 429, headers: new Headers({ 'Retry-After': '120' }) };
       const current = air
         ? { time: now, pm2_5: 90, pm10: 120, us_aqi: 120 }
         : { time: now, visibility: 30, relative_humidity_2m: 95, precipitation: 0, temperature_2m: 20, weather_code: 0 };
@@ -73,6 +77,16 @@ test('official GeoJSON import feeds the grid and the protected refresh endpoint'
     assert.equal(refreshed.status, 200);
     assert.equal((await refreshed.json()).pipeline.coverage, 'imported');
     assert.equal((await originalFetch(`${base}/api/health/ready`)).status, 200);
+
+    rateLimited = true;
+    const refresh = () => originalFetch(`${base}/internal/refresh-nh-grid`, {
+      method: 'POST', headers: { 'x-prewarm-secret': 'test-secret' },
+    });
+    assert.equal((await refresh()).status, 503);
+    const requestsAfterLimit = currentRequests;
+    assert.equal((await refresh()).status, 503);
+    assert.equal(currentRequests, requestsAfterLimit);
+    assert.equal((await originalFetch(`${base}/api/command/nh-grid`)).status, 200);
   } finally {
     globalThis.fetch = originalFetch;
     await new Promise(resolve => server.close(resolve));

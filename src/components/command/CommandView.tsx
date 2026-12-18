@@ -53,6 +53,11 @@ interface InspectedPoint {
 const INDIA_BOUNDS = new LngLatBounds([68.1, 7.6], [95.2, 35.4]);
 
 function lineColorExpression(mode: CommandMetricMode): ExpressionSpecification {
+  const field = { visibility: "visibilityM", pm25: "pm2_5", danger: "dangerScore" }[mode];
+  return ["case", ["has", field], telemetryColorExpression(mode), "#777780"];
+}
+
+function telemetryColorExpression(mode: CommandMetricMode): ExpressionSpecification {
   if (mode === "visibility") {
     return [
       "step",
@@ -133,6 +138,10 @@ export function CommandView() {
       if (signal?.aborted) return;
       dataRef.current = hydrated.geojson;
       setGridData(hydrated);
+      if (hydrated.pipeline.cacheBackend === "unavailable") {
+        pointAbortRef.current?.abort();
+        setInspected(null);
+      }
       const map = mapRef.current;
       const src = map?.getSource("command-nh") as GeoJSONSource | undefined;
       src?.setData(hydrated.geojson);
@@ -318,6 +327,7 @@ export function CommandView() {
         const hits = map.queryRenderedFeatures(bbox, { layers: ["command-nh-lines"] });
         if (hits.length > 0) {
           const props = hits[0].properties as unknown as NhSegmentProperties;
+          if (!Number.isFinite(props.visibilityM)) return;
           inspectPoint(e.lngLat.lat, e.lngLat.lng, {
             ...props,
             divided: Boolean(props.divided),
@@ -579,7 +589,12 @@ export function CommandView() {
         </div>
 
         {/* Helper hint when no corridor segment selected yet */}
-        {!inspected && (
+        {pipeline?.cacheBackend === "unavailable" && (
+          <div role="status" className="absolute right-4 top-14 z-20 max-w-[240px] rounded-sm border border-[#242428] bg-[#131315] px-3 py-2 text-xs text-[#EDEDED] sm:top-4">
+            Live telemetry unavailable. The highway network is shown in gray.
+          </div>
+        )}
+        {!inspected && pipeline?.cacheBackend !== "unavailable" && (
           <div className="pointer-events-none absolute right-4 top-4 z-20 hidden max-w-[270px] rounded-sm border border-[#242428] bg-[#131315]/95 px-3.5 py-2.5 sm:block">
             <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
               <MapPin size={13} className="text-[#8B8B93]" />

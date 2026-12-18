@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { setTimeout as delay } from 'node:timers/promises';
 import { latLngToCell, cellToLatLng } from 'h3-js';
 import { config, corridors } from '../config.js';
 import { get, set, cacheStats } from '../cache.js';
@@ -115,6 +116,13 @@ function calcDangerScore(
 }
 
 let gridPending = null;
+let retryGridAt = 0;
+
+function gridRateLimitError() {
+  const error = new Error('Nationwide telemetry temporarily unavailable: Open-Meteo rate limit');
+  error.status = 503;
+  return error;
+}
 
 /** Reuse one refresh across concurrent reads or the scheduled prewarm call. */
 export async function refreshNhGrid(force = false) {
@@ -132,6 +140,7 @@ export async function refreshNhGrid(force = false) {
     };
   }
   if (!gridPending) {
+    if (Date.now() < retryGridAt) throw gridRateLimitError();
     gridPending = buildNhGrid().finally(() => {
       gridPending = null;
     });
@@ -160,11 +169,20 @@ async function buildNhGrid() {
     batches.push(anchors.slice(i, i + 40));
   }
   const anchorAtmospheres = [];
-  for (let i = 0; i < batches.length; i += 3) {
-    const wave = await Promise.all(
-      batches.slice(i, i + 3).map(fetchCurrentAtmosphereBatch)
-    );
-    anchorAtmospheres.push(...wave.flat());
+  for (const [index, batch] of batches.entries()) {
+    // Weather and air quality each charge for multiple locations in a batch.
+    if (index > 0) await delay(10_000);
+    try {
+      anchorAtmospheres.push(...await fetchCurrentAtmosphereBatch(batch));
+    } catch (error) {
+      if (error.upstreamStatus !== 429) throw error;
+      const retrySeconds = Number(error.upstreamRetryAfter);
+      const retryDelay = Number.isFinite(retrySeconds)
+        ? retrySeconds * 1000
+        : Date.parse(error.upstreamRetryAfter) - Date.now();
+      retryGridAt = Date.now() + Math.max(60_000, retryDelay || 0);
+      throw gridRateLimitError();
+    }
   }
   const [stations, reports, allBlackspots] = await Promise.all([
     groundStations(anchors).catch(() => []),

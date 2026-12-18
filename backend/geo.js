@@ -6,4 +6,15 @@ export function distanceKm(a,b) { const r=Math.PI/180, dLat=(b.lat-a.lat)*r, dLn
 export function decodePolyline(encoded) { let i=0,lat=0,lng=0; const out=[]; while(i<encoded.length){for(const axis of ['lat','lng']){let shift=0,n=0,b;do{if(i>=encoded.length) throw new Error('Invalid polyline');b=encoded.charCodeAt(i++)-63;n|=(b&31)<<shift;shift+=5;}while(b>=32);if(axis==='lat')lat+=(n&1)?~(n>>1):n>>1;else lng+=(n&1)?~(n>>1):n>>1;}out.push({lat:lat/1e5,lng:lng/1e5});}return out; }
 export function sampleRoute(polyline,stepKm=5){if(!polyline.length)return[];const out=[{...polyline[0],distanceKm:0}];let total=0,next=stepKm;for(let i=1;i<polyline.length;i++){const a=polyline[i-1],b=polyline[i],seg=distanceKm(a,b);while(seg>0&&next<=total+seg){const t=(next-total)/seg;out.push({lat:a.lat+(b.lat-a.lat)*t,lng:a.lng+(b.lng-a.lng)*t,distanceKm:next});next+=stepKm;}total+=seg;}if(total>out.at(-1).distanceKm+0.1)out.push({...polyline.at(-1),distanceKm:total});return out;}
 export function bounds(points,pad=.2){return {south:Math.max(-90,Math.min(...points.map(p=>p.lat))-pad),west:Math.max(-180,Math.min(...points.map(p=>p.lng))-pad),north:Math.min(90,Math.max(...points.map(p=>p.lat))+pad),east:Math.min(180,Math.max(...points.map(p=>p.lng))+pad)};}
-export async function fetchJson(url,options={}){const {timeout=10000,...rest}=options;const response=await fetch(url,{...rest,signal:AbortSignal.any([AbortSignal.timeout(timeout),...(rest.signal?[rest.signal]:[])])});if(!response.ok)throw new Error(`${new URL(url).host} HTTP ${response.status}`);return response.json();}
+export async function fetchJson(url, options = {}) {
+  const { timeout = 10000, ...rest } = options;
+  const signal = AbortSignal.any([AbortSignal.timeout(timeout), ...(rest.signal ? [rest.signal] : [])]);
+  const response = await fetch(url, { ...rest, signal });
+  if (!response.ok) {
+    const error = new Error(`${new URL(url).host} HTTP ${response.status}`);
+    error.upstreamStatus = response.status;
+    error.upstreamRetryAfter = response.headers?.get('retry-after');
+    throw error;
+  }
+  return response.json();
+}

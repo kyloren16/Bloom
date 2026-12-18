@@ -26,7 +26,7 @@ export async function handler(event) {
   const response = await fetch(`${base.replace(/\/$/, '')}${path}`, {
     method: 'POST',
     headers: { 'x-prewarm-secret': await secret() },
-    signal: AbortSignal.timeout(120_000),
+    signal: AbortSignal.timeout(480_000),
   });
   if (!response.ok) throw new Error(`Refresh ${action} failed with HTTP ${response.status}`);
   return { action, status: response.status };

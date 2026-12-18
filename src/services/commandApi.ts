@@ -148,8 +148,7 @@ export async function fetchNhCommandGrid(signal?: AbortSignal): Promise<NhHydrat
           Boolean(payload.cells[payload.segmentH3Map?.[feature.properties.id] ?? feature.properties.h3Res4]),
         ).length;
         if (matched < baseGeoJson.features.length * 0.9) {
-          if (payload.pipeline?.coverage === "sample_corridors") baseGeoJson = sampleGeoJson;
-          else throw new Error("NH geometry and telemetry grid use different source versions");
+          throw new Error("NH geometry and telemetry grid use different source versions");
         }
         return {
           geojson: hydrateGeoJson(baseGeoJson, payload),
@@ -162,8 +161,23 @@ export async function fetchNhCommandGrid(signal?: AbortSignal): Promise<NhHydrat
     if (signal?.aborted) throw err;
   }
 
-  // Fallback: direct live Open-Meteo weather + air quality across representative NH anchors
-  baseGeoJson = sampleGeoJson;
+  if (baseGeoJson !== sampleGeoJson) {
+    return {
+      geojson: baseGeoJson,
+      alerts: [],
+      pipeline: {
+        cacheBackend: "unavailable",
+        openSearchStatus: "unavailable",
+        h3Resolution: 4,
+        cellCount: 0,
+        syncedAt: "",
+        coverage: "imported",
+        segmentCount: baseGeoJson.features.length,
+      },
+    };
+  }
+
+  // Without imported geometry, sample representative corridors directly.
   const anchors = getNhSampleAnchors();
   try {
     const [weather, air] = await Promise.all([
