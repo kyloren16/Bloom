@@ -13,7 +13,8 @@ const HIGHWAY_FILTER =
 
 const SEARCH_RADIUS_M = 120;
 const MAX_MATCH_KM = 0.18;
-const MIRROR_TIMEOUT_MS = 14_000;
+const MIRROR_TIMEOUT_MS = 2_000;
+export const OVERPASS_BUDGET_MS = 6_500;
 
 const CLASS_SPEED: Record<string, number> = {
   motorway: 100,
@@ -173,14 +174,13 @@ export function inferRoadFromHint(distanceKm: number, hints: RouteStepHint[]): R
 async function queryOverpass(ql: string, signal?: AbortSignal): Promise<OverpassWay[]> {
   let lastErr: Error | null = null;
   for (const mirror of MIRRORS) {
-    const ctrl = new AbortController();
-    const onAbort = () => ctrl.abort();
-    signal?.addEventListener("abort", onAbort, { once: true });
-    const timer = window.setTimeout(() => ctrl.abort(), MIRROR_TIMEOUT_MS);
+    if (signal?.aborted) throw signal.reason;
+    const mirrorTimeout = AbortSignal.timeout(MIRROR_TIMEOUT_MS);
+    const requestSignal = signal ? AbortSignal.any([signal, mirrorTimeout]) : mirrorTimeout;
     try {
       const res = await fetch(mirror, {
         method: "POST",
-        signal: ctrl.signal,
+        signal: requestSignal,
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: `data=${encodeURIComponent(ql)}`,
       });
@@ -191,9 +191,6 @@ async function queryOverpass(ql: string, signal?: AbortSignal): Promise<Overpass
     } catch (e) {
       if (signal?.aborted) throw e;
       lastErr = e as Error;
-    } finally {
-      window.clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
     }
   }
   throw lastErr ?? new Error("Overpass unavailable");
@@ -213,6 +210,7 @@ export async function fetchRoadMetaBatch(
   stepHints: RouteStepHint[],
   onProgress?: (done: number, total: number) => void,
   signal?: AbortSignal,
+  budgetMs = OVERPASS_BUDGET_MS,
 ): Promise<RoadMeta[]> {
   const CHUNK = 24;
   const chunks: SampleWithDist[][] = [];
@@ -221,8 +219,12 @@ export async function fetchRoadMetaBatch(
   const results: Array<RoadMeta | null> = new Array(points.length).fill(null);
   let done = 0;
   onProgress?.(0, chunks.length);
+  const budgetSignal = AbortSignal.timeout(budgetMs);
+  const requestSignal = signal ? AbortSignal.any([signal, budgetSignal]) : budgetSignal;
 
   for (let c = 0; c < chunks.length; c++) {
+    if (signal?.aborted) throw signal.reason;
+    if (budgetSignal.aborted) break;
     const chunk = chunks[c];
     const ql =
       `[out:json][timeout:30];(` +
@@ -231,7 +233,7 @@ export async function fetchRoadMetaBatch(
         .join("") +
       `);out tags geom qt;`;
     try {
-      const ways = await queryOverpass(ql, signal);
+      const ways = await queryOverpass(ql, requestSignal);
       const geoms = ways.map((w) => (w.geometry ?? []).map((g) => ({ lat: g.lat, lng: g.lon })));
 
       chunk.forEach((p, k) => {
@@ -257,6 +259,7 @@ export async function fetchRoadMetaBatch(
 
     done++;
     onProgress?.(done, chunks.length);
+    if (budgetSignal.aborted) break;
   }
 
   // Fill gaps: first interpolate from a nearby live OSM match (≤ 3 waypoints / 15 km),

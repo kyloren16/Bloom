@@ -34,6 +34,8 @@ export interface AirSample {
   pm10: number; // µg/m³
   usAqi: number;
   airSource?: string;
+  pm25Source?: string;
+  rawCamsPm25?: number;
 }
 
 export type RoadSource = "osm" | "interpolated" | "inferred";
@@ -165,6 +167,7 @@ export interface ActiveTelemetry {
   pm2_5: number;
   pm10: number;
   usAqi: number;
+  pm25Source?: string;
   road: RoadMeta;
   blackspot: BlackspotHit | null;
   mu: number;

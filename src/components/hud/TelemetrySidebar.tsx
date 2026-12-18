@@ -25,7 +25,7 @@ import { selectIsLoading, useDrishtiStore } from "@/store/useDrishtiStore";
 import { cn } from "@/utils/cn";
 import { buildRouteSnapshot, formatHourClock } from "@/utils/forecastOptimizer";
 import { GAP, SIDEBAR_W, TOPBAR_H } from "@/utils/layout";
-import { dangerColor, severityBadge, VEHICLE_SPECS } from "@/utils/physics";
+import { dangerColor, severityBadge, sightDistanceM, VEHICLE_SPECS } from "@/utils/physics";
 import { formatDuration, titleCase } from "@/utils/telemetry";
 
 const STAGES: Array<{ id: PipelineStage; label: string }> = [
@@ -332,13 +332,13 @@ export function TelemetrySidebar() {
               <ul className="mt-1 divide-y divide-line">
                 <ConditionRow
                   icon={<Eye size={16} />}
-                  label="Visibility"
+                  label="MOR visibility"
                   value={
                     <>
                       <span className="font-mono tnum">{Math.round(t.visibility).toLocaleString("en-IN")}</span> m
                     </>
                   }
-                  sub={`Humidity ${t.humidity.toFixed(0)}% · ${t.temperature.toFixed(0)}°C · precipitation ${t.precipitation.toFixed(1)} mm`}
+                  sub={`D_sight ${Math.round(sightDistanceM(t.visibility))} m · Humidity ${t.humidity.toFixed(0)}% · ${t.temperature.toFixed(0)}°C · precipitation ${t.precipitation.toFixed(1)} mm`}
                   accent={dangerColor((1 - Math.min(1, t.visibility / 5000)) * 100)}
                 />
                 <ConditionRow
@@ -349,7 +349,7 @@ export function TelemetrySidebar() {
                       <span className="font-mono tnum">{t.pm2_5.toFixed(1)}</span> µg/m³
                     </>
                   }
-                  sub={`PM10 ${t.pm10.toFixed(1)} µg/m³ · US AQI ${t.usAqi.toFixed(0)}`}
+                  sub={`PM10 ${t.pm10.toFixed(1)} µg/m³ · US AQI ${t.usAqi.toFixed(0)}${t.pm25Source?.includes("inferred") ? " · PM2.5 AQI-derived" : ""}`}
                   accent={dangerColor(Math.min(100, (t.pm2_5 / 400) * 100))}
                 />
                 <ConditionRow

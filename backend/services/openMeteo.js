@@ -1,7 +1,79 @@
 import { fetchJson } from '../geo.js';
-const weatherUrl='https://api.open-meteo.com/v1/forecast',airUrl='https://air-quality-api.open-meteo.com/v1/air-quality';
-const arr=x=>Array.isArray(x)?x:[x];
-const number=(x,fallback)=>Number.isFinite(x)?x:fallback;
-function nearest(times,now){let best=0;for(let i=1;i<times.length;i++)if(Math.abs(times[i]-now)<Math.abs(times[best]-now))best=i;return best;}
-/** Fetch 25 hourly weather and CAMS air slots for cache-miss H3 cells only. */
-export async function fetchAtmosphereBatch(points){if(!points.length)return[];const result=[];for(let start=0;start<points.length;start+=40){const chunk=points.slice(start,start+40),coords=`latitude=${chunk.map(p=>p.lat.toFixed(4)).join(',')}&longitude=${chunk.map(p=>p.lng.toFixed(4)).join(',')}`;const [w,a]=await Promise.all([fetchJson(`${weatherUrl}?${coords}&hourly=visibility,relative_humidity_2m,dew_point_2m,precipitation,temperature_2m,weather_code&forecast_days=2&timeformat=unixtime&timezone=Asia%2FKolkata`),fetchJson(`${airUrl}?${coords}&hourly=pm2_5,pm10,us_aqi&forecast_days=2&timeformat=unixtime&timezone=Asia%2FKolkata`)]);const ws=arr(w),as=arr(a);if(ws.length!==chunk.length||as.length!==chunk.length)throw new Error('Open-Meteo location count mismatch');for(let i=0;i<chunk.length;i++){const wh=ws[i].hourly,ah=as[i].hourly;if(!wh?.time?.length||!ah?.time?.length)throw new Error('Open-Meteo hourly series missing');const wi=nearest(wh.time,Date.now()/1000),ai=nearest(ah.time,Date.now()/1000);const hourly=Array.from({length:25},(_,n)=>{const x=Math.min(wi+n,wh.time.length-1),y=Math.min(ai+n,ah.time.length-1);return {timestampMs:wh.time[x]*1000,visibility:number(wh.visibility?.[x],10000),humidity:number(wh.relative_humidity_2m?.[x],50),dewpoint:number(wh.dew_point_2m?.[x],0),precipitation:number(wh.precipitation?.[x],0),temperature:number(wh.temperature_2m?.[x],20),weatherCode:number(wh.weather_code?.[x],0),pm2_5:number(ah.pm2_5?.[y],0),pm10:number(ah.pm10?.[y],0),usAqi:number(ah.us_aqi?.[y],0)};});result.push({current:hourly[0],hourly});}}return result;}
+import { aqiToPm25 } from './groundSensors.js';
+
+const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast';
+const AIR_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
+const asArray = value => Array.isArray(value) ? value : [value];
+const finiteOr = (value, fallback) => Number.isFinite(value) ? value : fallback;
+
+function nearest(times, now) {
+  let best = 0;
+  for (let i = 1; i < times.length; i++) {
+    if (Math.abs(times[i] - now) < Math.abs(times[best] - now)) best = i;
+  }
+  return best;
+}
+
+/**
+ * US AQI may reflect pollutants other than PM2.5. Apply an explicitly marked
+ * PM2.5-equivalent floor only when the AQI signal strongly contradicts CAMS.
+ */
+export function floorCamsPm25(pm25, pm10, usAqi) {
+  const rawCamsPm25 = Math.max(0, finiteOr(pm25, 0));
+  const rawCamsPm10 = Math.max(0, finiteOr(pm10, 0));
+  const aqi = Math.max(0, finiteOr(usAqi, 0));
+  const aqiEquivalent = aqiToPm25(aqi);
+  const shouldFloor = aqi >= 100 && aqiEquivalent >= Math.max(25, rawCamsPm25 * 1.8);
+  const adjustedPm25 = shouldFloor ? Math.max(rawCamsPm25, aqiEquivalent) : rawCamsPm25;
+  return {
+    pm2_5: adjustedPm25,
+    pm10: Math.max(rawCamsPm10, adjustedPm25),
+    usAqi: aqi,
+    rawCamsPm25,
+    rawCamsPm10,
+    pm25Source: shouldFloor ? 'aqi_inferred_floor' : 'cams_model',
+    pm10AdjustedToPm25: adjustedPm25 > rawCamsPm10,
+  };
+}
+
+/** Fetch current plus 24 hourly weather/CAMS slots for H3 cache misses. */
+export async function fetchAtmosphereBatch(points) {
+  if (!points.length) return [];
+  const result = [];
+  for (let start = 0; start < points.length; start += 40) {
+    const chunk = points.slice(start, start + 40);
+    const coords = `latitude=${chunk.map(p => p.lat.toFixed(4)).join(',')}&longitude=${chunk.map(p => p.lng.toFixed(4)).join(',')}`;
+    const [weather, air] = await Promise.all([
+      fetchJson(`${WEATHER_URL}?${coords}&hourly=visibility,relative_humidity_2m,dew_point_2m,precipitation,temperature_2m,weather_code&forecast_days=2&timeformat=unixtime&timezone=Asia%2FKolkata`),
+      fetchJson(`${AIR_URL}?${coords}&hourly=pm2_5,pm10,us_aqi&forecast_days=2&timeformat=unixtime&timezone=Asia%2FKolkata`),
+    ]);
+    const weatherLocations = asArray(weather);
+    const airLocations = asArray(air);
+    if (weatherLocations.length !== chunk.length || airLocations.length !== chunk.length) {
+      throw new Error('Open-Meteo location count mismatch');
+    }
+    for (let i = 0; i < chunk.length; i++) {
+      const wh = weatherLocations[i].hourly;
+      const ah = airLocations[i].hourly;
+      if (!wh?.time?.length || !ah?.time?.length) throw new Error('Open-Meteo hourly series missing');
+      const wi = nearest(wh.time, Date.now() / 1000);
+      const ai = nearest(ah.time, Date.now() / 1000);
+      const hourly = Array.from({ length: 25 }, (_, offset) => {
+        const weatherIndex = Math.min(wi + offset, wh.time.length - 1);
+        const airIndex = Math.min(ai + offset, ah.time.length - 1);
+        return {
+          timestampMs: wh.time[weatherIndex] * 1000,
+          visibility: finiteOr(wh.visibility?.[weatherIndex], 10000),
+          humidity: finiteOr(wh.relative_humidity_2m?.[weatherIndex], 50),
+          dewpoint: finiteOr(wh.dew_point_2m?.[weatherIndex], 0),
+          precipitation: finiteOr(wh.precipitation?.[weatherIndex], 0),
+          temperature: finiteOr(wh.temperature_2m?.[weatherIndex], 20),
+          weatherCode: finiteOr(wh.weather_code?.[weatherIndex], 0),
+          ...floorCamsPm25(ah.pm2_5?.[airIndex], ah.pm10?.[airIndex], ah.us_aqi?.[airIndex]),
+        };
+      });
+      result.push({ current: hourly[0], hourly });
+    }
+  }
+  return result;
+}

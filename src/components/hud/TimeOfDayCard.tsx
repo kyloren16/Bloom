@@ -4,6 +4,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useActiveTelemetry } from "@/hooks/useActiveTelemetry";
 import { useDrishtiStore } from "@/store/useDrishtiStore";
 import { describeAtmosphere, modelAtmosphere } from "@/utils/atmosphere";
+import { sightDistanceM } from "@/utils/physics";
 import { cn } from "@/utils/cn";
 import { formatIST, PHASE_LABEL, sunPosition } from "@/utils/solar";
 
@@ -65,7 +66,7 @@ export function TimeOfDayCard() {
         {expanded ? <ChevronUp size={14} className="text-ink-2" /> : <ChevronDown size={14} className="text-ink-2" />}
       </button>
 
-      <div className="flex items-center justify-between border-t border-line px-3 py-1.5 font-mono tnum text-[10px] text-ink-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line px-3 py-1.5 font-mono tnum text-[10px] text-ink-2">
         <span className="inline-flex items-center gap-1.5">
           <i className="h-2 w-2 rounded-full bg-warn" /> smog {smogPct}%
         </span>
@@ -73,6 +74,7 @@ export function TimeOfDayCard() {
           <i className="h-2 w-2 rounded-full bg-[#9E9E9E]" /> fog {100 - smogPct}%
         </span>
         <span className="font-mono tnum text-ink">MOR {model.morM >= 1000 ? `${(model.morM / 1000).toFixed(1)} km` : `${Math.round(model.morM)} m`}</span>
+        <span className="font-mono tnum font-semibold text-[#E6A259]" title="Practical obstacle-recognition distance: max(8 m, 0.35 × MOR − 10 m)">D_sight {Math.round(sightDistanceM(model.morM))} m</span>
       </div>
 
       {expanded && (
@@ -83,7 +85,7 @@ export function TimeOfDayCard() {
             {model.hygroscopicGrowth.toFixed(2)}
           </div>
           <div className="mt-1 text-ink-2">
-            Koschmieder β = ln(50)/MOR · HG phase g · patchiness {(model.patchiness * 100).toFixed(0)}%
+            Koschmieder β ≈ ln(20)/MOR · HG phase g · patchiness {(model.patchiness * 100).toFixed(0)}%
           </div>
         </div>
       )}
@@ -109,7 +111,11 @@ export function FullscreenTelemetryStrip() {
       </span>
       <span className="h-4 w-px bg-line" />
       <span className="text-ink-2">
-        vis <span className="font-mono tnum font-semibold text-ink">{Math.round(t.visibility)}</span> m
+        MOR <span className="font-mono tnum font-semibold text-ink">{Math.round(t.visibility)}</span> m
+      </span>
+      <span className={cn("h-4 w-px bg-line")} />
+      <span className="text-ink-2">
+        D_sight <span className="font-mono tnum font-semibold text-ink">{Math.round(sightDistanceM(t.visibility))}</span> m
       </span>
       <span className={cn("h-4 w-px bg-line")} />
       <span className="text-ink-2">

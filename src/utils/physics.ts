@@ -16,7 +16,7 @@ export const MU_DRY = 0.7;
 export const MU_WET = 0.45;
 export const MU_POOR = 0.3;
 
-/** Practical obstacle-recognition fraction of Koschmieder MOR (2% contrast sky limit). */
+/** Practical obstacle-recognition fraction of Koschmieder MOR (5% daylight contrast). */
 export const SIGHT_CONTRAST_RATIO = 0.35;
 /** Minimum stopping clearance buffer (m) ahead of a detected hazard. */
 export const SIGHT_CLEARANCE_M = 10;

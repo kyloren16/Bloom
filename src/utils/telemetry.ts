@@ -80,6 +80,7 @@ export function telemetryAt(
     pm2_5: lerp(aa.pm2_5, ab.pm2_5, t),
     pm10: lerp(aa.pm10, ab.pm10, t),
     usAqi: lerp(aa.usAqi, ab.usAqi, t),
+    pm25Source: (t < 0.5 ? aa : ab).pm25Source,
     road: nearest.road,
     blackspot: nearest.blackspot,
     mu: pNearest.mu,

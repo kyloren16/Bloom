@@ -2,10 +2,10 @@
  * Physically-grounded extinction model for North Indian winter smog + radiation fog.
  *
  *  - Total extinction is derived from optical range (weather visibility, optionally aerosol-capped):
- *        β_total = ln(1/ε) / range, ε = 0.02 (renderer contrast convention)
+ *        β_total = ln(1/ε) / range, ε = 0.05 (daylight contrast convention)
  *  - The aerosol share is derived from live PM2.5 mass concentration with hygroscopic growth:
  *        β_aerosol = MEE · C_PM2.5 · f(RH),   f(RH) = (1 − a_w)^(−γ)
- *    (MEE ≈ 4.5 m²/g accumulation-mode aerosol; γ ≈ 0.45 κ-Köhler-style growth, Delhi winter)
+ *    (MEE ≈ 8.5 m²/g urban winter aerosol; γ ≈ 0.45 κ-Köhler-style growth)
  *  - The remainder is attributed to droplet fog, which forms a ground-hugging layer with an
  *    e-folding height that shrinks as the fog thickens.
  *  - Aerosol extinction is wavelength dependent (blue extinguished more than red → brown haze);
@@ -13,7 +13,7 @@
  *    and the Henyey–Greenstein asymmetry is taken from Mie theory for each species.
  */
 
-export const KOSCHMIEDER_K = 3.912; // ln(1 / 0.02)
+export const KOSCHMIEDER_K = 3.0; // approximately ln(1 / 0.05)
 export const MEE_PM25_M2_PER_UG = 8.5e-6; // 8.5 m²/g urban winter smog (BC + OC + nitrate); 1 g = 1,000,000 µg
 export const HYGRO_GAMMA = 0.45;
 
@@ -92,7 +92,7 @@ export function modelAtmosphere(inp: AtmosphereInput): AtmosphereModel {
   const aw = clamp(inp.humidityPct / 100, 0, 0.97);
   const growth = clamp(Math.pow(1 - aw, -HYGRO_GAMMA), 1, 4.5);
   const coarseMass = Math.max(0, (inp.pm10 ?? inp.pm2_5) - inp.pm2_5);
-  const betaPm = MEE_PM25_M2_PER_UG * Math.max(0, inp.pm2_5) * growth + coarseMass * 1.2e-6;
+  const betaPm = MEE_PM25_M2_PER_UG * Math.max(0, inp.pm2_5) * growth + coarseMass * 1.6e-6;
   // Extinction introduced by the PM cap belongs to haze, not to a fictitious wet fog layer.
   const capExtinction = betaTotal - fogDensityFor(inp.weatherVisibilityM ?? mor);
   const betaAerosol = Math.min(betaTotal, Math.max(betaPm, capExtinction));

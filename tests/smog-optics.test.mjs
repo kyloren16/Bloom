@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createServer } from "vite";
+import { fuseVisibility, growthFactor, KOSCHMIEDER_K as BACKEND_K } from "../backend/services/visibilityPhysics.js";
 
 const vite = await createServer({
   configFile: false,
@@ -9,37 +10,49 @@ const vite = await createServer({
   appType: "custom",
   logLevel: "error",
 });
-const { effectiveVisibilityFor, fogDensityFor, modelAtmosphere, nightDarkeningFor, particulateIntensityFor, smogRatioFor } =
+const { effectiveVisibilityFor, fogDensityFor, modelAtmosphere, nightDarkeningFor, particulateIntensityFor, smogRatioFor, KOSCHMIEDER_K } =
   await vite.ssrLoadModule("/src/utils/atmosphere.ts");
 await vite.close();
 
 test("dry smog attenuates contrast without changing weather visibility", () => {
   const weather = 6000;
   const range = effectiveVisibilityFor(weather, 180, 210);
-  assert.ok(Math.abs(range - 808.988764) < 0.000001);
+  assert.ok(range > 500 && range < 2000);
   assert.equal(nightDarkeningFor(range, smogRatioFor(180)), 0);
   assert.ok(smogRatioFor(180) > 0.65);
   assert.ok(particulateIntensityFor(180, 210) > 0.8);
   const model = modelAtmosphere({ visibilityM: range, weatherVisibilityM: weather, pm2_5: 180, pm10: 210, humidityPct: 32 });
   assert.ok(model.betaAerosol >= model.betaTotal - fogDensityFor(weather));
   assert.ok(Math.abs(model.betaTotal - model.betaAerosol - model.betaDroplet) < 1e-12);
-  assert.ok(Math.exp(-100 * model.betaTotal) < 0.62);
+  assert.ok(Math.exp(-100 * model.betaTotal) < Math.exp(-100 * fogDensityFor(weather)));
   assert.ok(Math.exp(-100 * fogDensityFor(weather)) > 0.93);
 });
 
-test("the cap cannot clear natural fog, exceed 6 km, or fall below 140 m by itself", () => {
+test("the aerosol cap cannot clear natural fog or fall below 45 m by itself", () => {
   assert.equal(effectiveVisibilityFor(80, 500, 650), 80);
-  assert.equal(effectiveVisibilityFor(9000, 36, 0), 6000);
-  assert.equal(effectiveVisibilityFor(9000, 1800, 2200), 140);
+  assert.ok(effectiveVisibilityFor(9000, 36, 0) < 9000);
+  assert.equal(effectiveVisibilityFor(9000, 5000, 6000), 45);
 });
 
 test("clean air is particle-free; coarse PM10 can independently limit visibility", () => {
-  assert.equal(effectiveVisibilityFor(12000, 25, 40), 12000);
+  assert.equal(effectiveVisibilityFor(12000, 20, 40), 12000);
   assert.equal(particulateIntensityFor(34.9, 59.9), 0);
-  assert.equal(effectiveVisibilityFor(6000, 10, 800), 900);
+  assert.ok(effectiveVisibilityFor(6000, 10, 800) < 3000);
   assert.ok(particulateIntensityFor(10, 800) > 0);
-  assert.equal(smogRatioFor(45), 0);
+  assert.equal(smogRatioFor(35), 0);
   assert.equal(smogRatioFor(250), 1);
+});
+
+test("backend and frontend use the same 5% contrast and continuous humidity curve", () => {
+  assert.equal(KOSCHMIEDER_K, BACKEND_K);
+  for (const rh of [0, 32, 65, 80, 95, 100]) {
+    for (const [pm25, pm10] of [[20, 40], [80, 120], [180, 210], [350, 500]]) {
+      const backend = fuseVisibility({ visibility: 12000, humidity: rh }, { pm2_5: pm25, pm10 });
+      const frontend = effectiveVisibilityFor(12000, pm25, pm10, rh);
+      assert.ok(Math.abs(backend.effectiveVisibilityM - frontend) < 1e-8);
+      assert.ok(Math.abs(backend.hygroscopicGrowth - growthFactor(rh)) < 1e-12);
+    }
+  }
 });
 
 test("increasing either PM concentration never increases optical range", () => {

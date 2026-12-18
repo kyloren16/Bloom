@@ -24,6 +24,8 @@ interface FusedSlot {
   pm10: number;
   usAqi: number;
   airSource: string;
+  pm25Source?: string;
+  rawCamsPm25?: number;
   visSource: string;
 }
 
@@ -59,7 +61,8 @@ export async function fetchFusedAtmosphereBatch(points: LatLng[], signal?: Abort
     observedAt: new Date(slot.timestampMs).toISOString(),
   });
   const toAir = (slot: FusedSlot): AirSample => ({
-    pm2_5: slot.pm2_5, pm10: slot.pm10, usAqi: slot.usAqi, airSource: slot.airSource,
+    pm2_5: slot.pm2_5, pm10: slot.pm10, usAqi: slot.usAqi,
+    airSource: slot.airSource, pm25Source: slot.pm25Source, rawCamsPm25: slot.rawCamsPm25,
   });
   const hourlyWeather = payload.waypoints.map((w) => w.hourly.map(toWeather));
   const hourlyAir = payload.waypoints.map((w) => w.hourly.map(toAir));

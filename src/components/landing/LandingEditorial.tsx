@@ -364,7 +364,7 @@ export function LandingEditorial({
                     <span className="text-ink">
                       <i className="font-serif">β</i>
                       <sub className="text-[9px]">total</sub> ={" "}
-                      <Fraction num="ln(50)" den="MOR" />
+                      <Fraction num="ln(20)" den="MOR" />
                     </span>
                   </div>
                   <div className="flex items-center justify-between border-b border-line/60 pb-1.5">
