@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import { fuseVisibility, growthFactor, KOSCHMIEDER_K as BACKEND_K } from "../backend/services/visibilityPhysics.js";
 
 const vite = await createServer({
   configFile: false,
+  resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } },
   server: { middlewareMode: true, hmr: false, watch: null },
   optimizeDeps: { noDiscovery: true, include: [] },
   appType: "custom",
@@ -12,7 +14,21 @@ const vite = await createServer({
 });
 const { effectiveVisibilityFor, fogDensityFor, modelAtmosphere, nightDarkeningFor, particulateIntensityFor, smogRatioFor, KOSCHMIEDER_K } =
   await vite.ssrLoadModule("/src/utils/atmosphere.ts");
+const { computePhysics, safeSpeedKmh, sightDistanceM, stoppingDistanceM, CRUISE_BRAKE_UTILIZATION } =
+  await vite.ssrLoadModule("/src/utils/physics.ts");
 await vite.close();
+
+test("browser speed ceilings respect the stopping envelope and low posted limits", () => {
+  const weather = { visibility: 30, humidity: 95, precipitation: 1 };
+  const air = { pm2_5: 30, pm10: 45 };
+  const road = { maxspeed: 80, surface: "gravel", smoothness: "bad", width: 7, lanes: 2, divided: false };
+  const physics = computePhysics(road, weather, air, { distanceKm: 0 }, "heavy_truck");
+  assert.ok(physics.safeSpeed < 10);
+  assert.ok(stoppingDistanceM(Math.floor(physics.safeSpeed), physics.mu * CRUISE_BRAKE_UTILIZATION)
+    <= sightDistanceM(weather.visibility));
+  assert.equal(safeSpeedKmh(0.45, 30, 5), 5);
+  assert.equal(computePhysics({ ...road, maxspeed: 5 }, weather, air, null).safeSpeed, 5);
+});
 
 test("dry smog attenuates contrast without changing weather visibility", () => {
   const weather = 6000;

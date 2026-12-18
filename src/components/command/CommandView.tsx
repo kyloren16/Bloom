@@ -445,7 +445,7 @@ export function CommandView() {
     const score = Math.round(computed.dangerScore);
     return {
       road,
-      safeSpeed: Math.round(computed.safeSpeed),
+      safeSpeed: Math.floor(computed.safeSpeed),
       score,
       severity: severityFor(score, bsHit),
       badge: severityBadge(score),
@@ -657,7 +657,7 @@ export function CommandView() {
               <div className="bg-[#131315] p-3.5">
                 <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-[#8B8B93]">
                   <Gauge size={11} />
-                  Safe Speed
+                  Estimated Speed Ceiling
                 </div>
                 <div className="mt-1 font-mono text-lg font-semibold text-[#EDEDED]">
                   {drawerStats.safeSpeed} <span className="text-xs font-normal text-[#8B8B93]">km/h</span>

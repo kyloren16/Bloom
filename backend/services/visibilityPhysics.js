@@ -24,6 +24,14 @@ export function drivingSightRange(morM) {
   return Math.max(8, 0.35 * Math.max(0, morM) - 10);
 }
 
+/** Speed ceiling from practical sight distance, with a 25% braking reserve. */
+export function stoppingSpeedKmh(mu, visibilityM, postedKmh) {
+  const deceleration = mu * 0.75 * 9.81;
+  const reactionTerm = deceleration * 1.8;
+  const speedMs = Math.sqrt(reactionTerm ** 2 + 2 * deceleration * drivingSightRange(visibilityM)) - reactionTerm;
+  return Math.min(postedKmh, 3.6 * speedMs);
+}
+
 /** Fuse weather MOR, PM extinction, and an optional fresh METAR reading. */
 export function fuseVisibility(sample, air, metar = null) {
   const rawModelVisibilityM = Math.max(0, sample.visibility ?? 10000);

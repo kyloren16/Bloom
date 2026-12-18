@@ -33,13 +33,23 @@ export async function analyzeAtmosphere(waypoints) {
   }
   const cells = waypoints.map(cell);
   const unique = [...new Set(cells)];
-  const cached = await getMany(unique.map(h3 => `atmo:h3:${h3}`));
-  const misses = unique.flatMap((h3, i) => cached[i] === null
-    ? [{ h3, point: waypoints[cells.indexOf(h3)] }] : []);
+  const cached = await getMany(unique.map((h3) => `bloom:atmo:h3:${h3}`));
+  const misses = unique.flatMap((h3, i) =>
+    cached[i] === null
+      ? [{ h3, point: waypoints[cells.indexOf(h3)] }]
+      : []
+  );
   if (misses.length) {
-    const batches = await fetchAtmosphereBatch(misses.map(entry => entry.point));
-    await setMany(misses.map((entry, i) => [`atmo:h3:${entry.h3}`, batches[i]]), config.ttl.atmosphere);
-    misses.forEach((entry, i) => { cached[unique.indexOf(entry.h3)] = batches[i]; });
+    const batches = await fetchAtmosphereBatch(
+      misses.map((entry) => entry.point)
+    );
+    await setMany(
+      misses.map((entry, i) => [`bloom:atmo:h3:${entry.h3}`, batches[i]]),
+      config.ttl.atmosphere
+    );
+    misses.forEach((entry, i) => {
+      cached[unique.indexOf(entry.h3)] = batches[i];
+    });
   }
 
   const [stations, reports] = await Promise.all([groundStations(waypoints), metarReports()]);

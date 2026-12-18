@@ -29,3 +29,34 @@ test('NH importer splits long official lines into bounded H3-tagged segments', a
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('GatiShakti export keeps numbered, existing routes and deduplicates repeated geometry', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bloom-gatishakti-'));
+  const input = join(dir, 'source.geojson');
+  const output = join(dir, 'prepared.geojson');
+  const row = (id, road_name, status, lane_statu) => ({
+    type: 'Feature',
+    properties: { id, road_name, status, lane_statu, road_type: 'National Highway' },
+    geometry: { type: 'LineString', coordinates: [[77.2, 28.6], [77.2, 28.7]] },
+  });
+  try {
+    await writeFile(input, JSON.stringify({ type: 'FeatureCollection', features: [
+      row('1', 'NH-130 CD', 'EXISTING', '2L'),
+      row('2', 'NH-130 CD', 'EXISTING', '2L'),
+      row('3', 'NH-44', 'PRAPOSED', '6L'),
+      row('4', 'NE4', 'UNDER CONSTRUCTION', '6L'),
+      row('5', 'Delete', 'EXISTING', null),
+    ] }));
+    const metadata = await prepareNhGeojson(input, output);
+    assert.equal(metadata.segmentCount, 1);
+    assert.equal(metadata.duplicateSegments, 1);
+    assert.equal(metadata.skipped, 3);
+    const { features } = JSON.parse(await readFile(output, 'utf8'));
+    assert.equal(features[0].properties.nh, 'NH-130CD');
+    assert.equal(features[0].properties.totalLanes, 2);
+    assert.equal(features[0].properties.roadAttributesSource, 'source');
+    assert.equal(features[0].properties.divided, false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

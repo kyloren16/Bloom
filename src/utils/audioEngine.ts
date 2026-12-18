@@ -170,11 +170,11 @@ class DrishtiAudioEngine {
     this.lastAnnouncedZoneKm = distanceKm;
 
     const visRounded = visibilityM < 1000 ? `${Math.round(visibilityM / 5) * 5} meters` : `${(visibilityM / 1000).toFixed(1)} kilometers`;
-    const speedRounded = Math.round(safeSpeedKmh / 5) * 5;
+    const speedRounded = Math.floor(safeSpeedKmh);
     const text =
       visibilityM < 300
-        ? `Approaching low visibility zone. Visibility ${visRounded}. Recommended speed ${speedRounded} kilometers per hour.`
-        : `Caution. Severe highway risk zone at kilometer ${Math.round(distanceKm)}. Recommended speed ${speedRounded} kilometers per hour.`;
+        ? `Approaching low visibility zone. Visibility ${visRounded}. Estimated speed ceiling ${speedRounded} kilometers per hour.`
+        : `Caution. Severe highway risk zone at kilometer ${Math.round(distanceKm)}. Estimated speed ceiling ${speedRounded} kilometers per hour.`;
 
     try {
       window.speechSynthesis.cancel();

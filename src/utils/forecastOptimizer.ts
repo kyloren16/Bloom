@@ -221,7 +221,8 @@ export function buildDriverChecklist(snapshot: RouteSnapshot, vehicleClass: Vehi
   const hum = snapshot.maxHumidity;
   const spec = VEHICLE_SPECS[vehicleClass];
   const postedStop = stoppingDistanceM(worst.physics.postedSpeed, worst.physics.mu);
-  const safeStop = stoppingDistanceM(worst.physics.safeSpeed, worst.physics.mu);
+  const speedCeiling = Math.floor(worst.physics.safeSpeed);
+  const modeledStop = stoppingDistanceM(speedCeiling, worst.physics.mu);
   const items: ChecklistItem[] = [];
 
   // 1. Headlight mode
@@ -257,12 +258,12 @@ export function buildDriverChecklist(snapshot: RouteSnapshot, vehicleClass: Vehi
     });
   }
 
-  // 2. Max safe cruising speed
+  // 2. Modeled speed ceiling
   items.push({
     id: "speed",
-    title: "Max safe cruising speed",
-    recommendation: `Cap at ${Math.round(worst.physics.safeSpeed)} km/h in worst pocket`,
-    detail: `For a ${spec.label.toLowerCase()} (μ = ${worst.physics.mu.toFixed(2)}), ${Math.round(worst.physics.safeSpeed)} km/h stops within ${Math.round(safeStop)} m. Posted ${Math.round(worst.physics.postedSpeed)} km/h needs ${Math.round(postedStop)} m.`,
+    title: "Estimated speed ceiling",
+    recommendation: `Estimated ceiling of ${speedCeiling} km/h in worst pocket`,
+    detail: `For a ${spec.label.toLowerCase()} (μ = ${worst.physics.mu.toFixed(2)}), the modeled stopping distance at ${speedCeiling} km/h is ${Math.ceil(modeledStop)} m. Posted ${Math.round(worst.physics.postedSpeed)} km/h needs ${Math.round(postedStop)} m.`,
     level: worst.physics.safeSpeed < worst.physics.postedSpeed * 0.7 ? "danger" : worst.physics.safeSpeed < worst.physics.postedSpeed ? "warn" : "safe",
   });
 

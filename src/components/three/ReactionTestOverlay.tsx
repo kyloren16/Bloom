@@ -325,7 +325,7 @@ export function ReactionTestOverlay() {
   if (activeTab !== "cockpit" || reaction.phase === "idle" || !t) return null;
 
   const spec = VEHICLE_SPECS[vehicleClass];
-  const safeRounded = Math.max(20, Math.round(t.safeSpeed));
+  const safeRounded = Math.floor(t.safeSpeed);
 
   return (
     <div className="pointer-events-none absolute inset-x-0 top-20 bottom-20 z-30 flex items-center justify-center px-4">
@@ -370,7 +370,7 @@ export function ReactionTestOverlay() {
             <div className="mt-2 flex flex-wrap gap-1.5">
               <button
                 type="button"
-                onClick={() => setReactionSpeed(safeRounded)}
+                disabled={safeRounded <= 0} onClick={() => setReactionSpeed(safeRounded)}
                 className={cn(
                   "rounded-sm border px-2.5 py-1.5 text-xs font-medium transition-colors",
                   reaction.testSpeedKmh === safeRounded
@@ -378,7 +378,7 @@ export function ReactionTestOverlay() {
                     : "border-line bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink",
                 )}
               >
-                Safe ({safeRounded})
+                Est. ceiling ({safeRounded})
               </button>
               {SPEED_PRESETS.map((sp) => (
                 <button

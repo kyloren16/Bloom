@@ -4,18 +4,31 @@ const ssmPrefix = (process.env.SSM_PARAMETER_PREFIX || '').replace(/\/$/, '');
 if (ssmPrefix) {
   const ssm = new SSMClient({ region: process.env.AWS_REGION || 'ap-south-1' });
   const allowed = new Set([
-    'GOOGLE_SERVER_API_KEY', 'WAQI_API_TOKEN', 'PREWARM_SECRET', 'REDIS_URL',
-    'SQS_QUEUE_URL', 'OPENSEARCH_NODE', 'NH_GEOJSON_URL',
+    'GOOGLE_SERVER_API_KEY',
+    'WAQI_API_TOKEN',
+    'PREWARM_SECRET',
+    'REDIS_URL',
+    'SQS_QUEUE_URL',
+    'DYNAMODB_TABLE_PREFIX',
+    'BEDROCK_MODEL_ID',
+    'NH_GEOJSON_URL',
   ]);
   try {
     let nextToken;
     do {
-      const page = await ssm.send(new GetParametersByPathCommand({
-        Path: ssmPrefix, WithDecryption: true, Recursive: false, NextToken: nextToken,
-      }));
+      const page = await ssm.send(
+        new GetParametersByPathCommand({
+          Path: ssmPrefix,
+          WithDecryption: true,
+          Recursive: false,
+          NextToken: nextToken,
+        })
+      );
       for (const parameter of page.Parameters || []) {
         const name = parameter.Name?.slice(ssmPrefix.length + 1);
-        if (allowed.has(name) && !process.env[name]) process.env[name] = parameter.Value;
+        if (allowed.has(name) && !process.env[name]) {
+          process.env[name] = parameter.Value;
+        }
       }
       nextToken = page.NextToken;
     } while (nextToken);
@@ -27,16 +40,19 @@ if (ssmPrefix) {
 export const config = {
   port: Number(process.env.PORT || 3000),
   awsRegion: process.env.AWS_REGION || 'ap-south-1',
-  allowedOrigins: (process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://localhost:3000')
-    .split(',').map(value => value.trim()).filter(Boolean),
+  allowedOrigins: (
+    process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://localhost:3000'
+  )
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean),
   googleKey: process.env.GOOGLE_SERVER_API_KEY || '',
   waqiToken: process.env.WAQI_API_TOKEN || '',
   redisUrl: process.env.REDIS_URL || '',
   sqsQueueUrl: process.env.SQS_QUEUE_URL || '',
-  opensearchNode: process.env.OPENSEARCH_NODE || '',
-  opensearchAwsSigv4: process.env.OPENSEARCH_AWS_SIGV4 === 'true',
-  opensearchUsername: process.env.OPENSEARCH_USERNAME || '',
-  opensearchPassword: process.env.OPENSEARCH_PASSWORD || '',
+  dynamodbTablePrefix: (process.env.DYNAMODB_TABLE_PREFIX || '').trim(),
+  bedrockModelId:
+    process.env.BEDROCK_MODEL_ID || 'apac.amazon.nova-lite-v1:0',
   nhGeojsonUrl: process.env.NH_GEOJSON_URL || '',
   nhGeojsonPath: process.env.NH_GEOJSON_PATH || '',
   requireNationwide: process.env.NH_SOURCE_REQUIRED === 'true',
@@ -46,11 +62,42 @@ export const config = {
   requireAwsServices: process.env.REQUIRE_AWS_SERVICES === 'true',
   prewarmSecret: process.env.PREWARM_SECRET || '',
   h3Resolution: 7,
-  ttl: { roads: 2592000, atmosphere: 900, sensors: 900, route: 86400, corridors: 1200, nhGrid: 2100 },
+  ttl: {
+    atmosphere: 900,
+    sensors: 900,
+    route: 86400,
+    corridors: 1200,
+    nhGrid: 2100,
+  },
 };
+
 export const corridors = [
-  { id:'yamuna', name:'Delhi to Agra', highway:'Yamuna Expressway', origin:{lat:28.6139,lng:77.2090}, destination:{lat:27.1767,lng:78.0081} },
-  { id:'nh44', name:'Chandigarh to Delhi', highway:'NH-44', origin:{lat:30.7333,lng:76.7794}, destination:{lat:28.6139,lng:77.2090} },
-  { id:'nh48', name:'Gurugram to Jaipur', highway:'NH-48', origin:{lat:28.4595,lng:77.0266}, destination:{lat:26.9124,lng:75.7873} },
-  { id:'agra-lucknow', name:'Agra to Lucknow', highway:'Agra–Lucknow Expressway', origin:{lat:27.1767,lng:78.0081}, destination:{lat:26.8467,lng:80.9462} }
+  {
+    id: 'yamuna',
+    name: 'Delhi to Agra',
+    highway: 'Yamuna Expressway',
+    origin: { lat: 28.6139, lng: 77.209 },
+    destination: { lat: 27.1767, lng: 78.0081 },
+  },
+  {
+    id: 'nh44',
+    name: 'Chandigarh to Delhi',
+    highway: 'NH-44',
+    origin: { lat: 30.7333, lng: 76.7794 },
+    destination: { lat: 28.6139, lng: 77.209 },
+  },
+  {
+    id: 'nh48',
+    name: 'Gurugram to Jaipur',
+    highway: 'NH-48',
+    origin: { lat: 28.4595, lng: 77.0266 },
+    destination: { lat: 26.9124, lng: 75.7873 },
+  },
+  {
+    id: 'agra-lucknow',
+    name: 'Agra to Lucknow',
+    highway: 'Agra–Lucknow Expressway',
+    origin: { lat: 27.1767, lng: 78.0081 },
+    destination: { lat: 26.8467, lng: 80.9462 },
+  },
 ];

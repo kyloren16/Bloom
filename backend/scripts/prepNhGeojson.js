@@ -64,25 +64,38 @@ async function* inputFeatures(path) {
 
 export async function prepareNhGeojson(inputPath, outputPath = defaultOutput, sourceUrl = '') {
   const features = [];
+  const seenGeometry = new Set();
+  let duplicateSegments = 0;
   let skipped = 0;
   let inputCount = 0;
   for await (const source of inputFeatures(resolve(inputPath))) {
     inputCount++;
     const props = source.properties || {};
-    const nh = String(property(props, 'nh_number', 'nh_no', 'nhno', 'nh', 'route_no', 'road_number') || '').trim();
-    const roadType = String(property(props, 'road_type', 'status', 'category') || '');
-    if (!nh || /proposed|planned/i.test(roadType)) { skipped++; continue; }
+    const roadName = String(property(props, 'road_name') || '').trim();
+    const routeInName = /^(NH|NE)\s*-?\s*(\d+[A-Z]{0,2})(?:\s+([A-Z]{1,2})$|\b)/i.exec(roadName);
+    const nh = String(property(props, 'nh_number', 'nh_no', 'nhno', 'nh', 'route_no', 'road_number')
+      || (routeInName ? `${routeInName[1]}-${routeInName[2]}${routeInName[3] || ''}`.toUpperCase() : '')).trim();
+    const isUnopened = ['status', 'road_type', 'category'].some(field =>
+      /proposed|praposed|planned|under construction/i.test(String(property(props, field) || '')));
+    if (!nh || isUnopened) { skipped++; continue; }
     const lines = source.geometry?.type === 'LineString' ? [source.geometry.coordinates]
       : source.geometry?.type === 'MultiLineString' ? source.geometry.coordinates : [];
     for (const [lineIndex, coords] of lines.entries()) {
       if (!Array.isArray(coords) || coords.length < 2 || coords.some(([lng, lat]) => !Number.isFinite(lat) || !Number.isFinite(lng))) { skipped++; continue; }
       for (const [partIndex, part] of splitLine(coords).entries()) {
         const geometry = simplify(part);
+        const geometryKey = createHash('sha256').update(nh).update(JSON.stringify(geometry)).digest('hex');
+        if (seenGeometry.has(geometryKey)) {
+          duplicateSegments++;
+          continue;
+        }
+        seenGeometry.add(geometryKey);
         const mid = geometry[Math.floor(geometry.length / 2)];
         const midLng = Number(mid[0].toFixed(5));
         const midLat = Number(mid[1].toFixed(5));
-        const id = createHash('sha1').update(`${source.id ?? inputCount}:${lineIndex}:${partIndex}:${nh}`).digest('hex').slice(0, 16);
-        const rawLanes = Number(property(props, 'lanes', 'lane_status'));
+        const id = createHash('sha1').update(`${source.id ?? property(props, 'id') ?? inputCount}:${lineIndex}:${partIndex}:${nh}`).digest('hex').slice(0, 16);
+        const laneLabel = String(property(props, 'lanes', 'lane_status', 'lane_statu') || '').trim();
+        const rawLanes = /^\d+\s*L?$/i.test(laneLabel) ? parseInt(laneLabel, 10) : NaN;
         const totalLanes = Number.isFinite(rawLanes) && rawLanes >= 2 ? rawLanes : 4;
         const divided = totalLanes >= 4;
         const width = Number(property(props, 'width', 'carriageway_width')) || (divided ? 7 : 7.5);
@@ -102,7 +115,7 @@ export async function prepareNhGeojson(inputPath, outputPath = defaultOutput, so
   }
   if (!features.length) throw new Error('No usable NH LineString features; check the source property names and coordinates');
   const collection = { type: 'FeatureCollection', metadata: {
-    sourceUrl, sourceFile: basename(inputPath), inputCount, skipped, segmentCount: features.length,
+    sourceUrl, sourceFile: basename(inputPath), inputCount, skipped, duplicateSegments, segmentCount: features.length,
     generatedAt: new Date().toISOString(), coverage: 'imported',
   }, features };
   await mkdir(dirname(resolve(outputPath)), { recursive: true });

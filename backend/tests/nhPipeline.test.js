@@ -34,7 +34,7 @@ test('official GeoJSON import feeds the grid and the protected refresh endpoint'
     if (address.includes('&current=')) {
       const current = air
         ? { time: now, pm2_5: 90, pm10: 120, us_aqi: 120 }
-        : { time: now, visibility: 8000, relative_humidity_2m: 75, precipitation: 0, temperature_2m: 20, weather_code: 0 };
+        : { time: now, visibility: 30, relative_humidity_2m: 95, precipitation: 0, temperature_2m: 20, weather_code: 0 };
       return { ok: true, json: async () => [{ current }, { current }] };
     }
     const hourly = { time: Array.from({ length: 48 }, (_, i) => now + i * 3600) };
@@ -54,6 +54,15 @@ test('official GeoJSON import feeds the grid and the protected refresh endpoint'
     assert.equal(grid.pipeline.coverage, 'imported');
     assert.equal(grid.pipeline.segmentCount, 2);
     assert.equal(Object.keys(grid.cells).length, 2);
+    for (const cell of Object.values(grid.cells)) {
+      assert.ok(cell.safeSpeedKmh >= 11 && cell.safeSpeedKmh <= 12);
+      const speedMs = cell.safeSpeedKmh / 3.6;
+      assert.ok(speedMs * 1.8 + speedMs ** 2 / (2 * cell.mu * 0.75 * 9.81) <= 8);
+    }
+    assert.equal(grid.alerts.length, 2);
+    for (const alert of grid.alerts) {
+      assert.equal(alert.safeSpeedKmh, grid.cells[alert.h3Res4].safeSpeedKmh);
+    }
     assert.deepEqual(grid.segmentH3Map, {});
     const cachedResponse = await originalFetch(`${base}/api/command/nh-grid`);
     assert.match(cachedResponse.headers.get('x-cache-stats'), /^hits=1;misses=0;/);

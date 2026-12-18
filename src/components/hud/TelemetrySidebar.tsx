@@ -272,10 +272,10 @@ export function TelemetrySidebar() {
               <Card>
                 <div className="flex items-center gap-1.5 text-ink-2">
                   <Gauge size={14} />
-                  <span className="text-xs">Safe speed</span>
+                  <span className="text-xs">Estimated speed ceiling</span>
                 </div>
                 <div className="mt-2 flex items-baseline gap-1">
-                  <CountUp value={t.safeSpeed} className="text-[28px] font-semibold leading-none text-ink" />
+                  <span className="text-[28px] font-semibold leading-none text-ink">{Math.floor(t.safeSpeed)}</span>
                   <span className="text-xs text-ink-2">km/h</span>
                 </div>
                 <div className="mt-2 text-[11px] text-ink-2">

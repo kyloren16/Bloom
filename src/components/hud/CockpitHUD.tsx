@@ -443,7 +443,7 @@ export function CockpitHUD() {
             <>
               <span className="flex items-center gap-1 font-mono tnum text-ink">
                 <Gauge size={12} className="text-accent" />
-                <strong className="font-semibold">{Math.round(t.safeSpeed)}</strong> km/h
+                <strong className="font-semibold">{Math.floor(t.safeSpeed)}</strong> km/h
               </span>
               <span className="h-3 w-px bg-line" />
               <span className="flex items-center gap-1 font-mono tnum text-ink">

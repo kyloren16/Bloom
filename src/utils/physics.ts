@@ -136,7 +136,7 @@ export function safeSpeedKmh(
   const a = cruiseMu * G * reactionSec;
   const dSight = sightDistanceM(visibilityM);
   const vMs = -a + Math.sqrt(a * a + 2 * cruiseMu * G * dSight);
-  return Math.max(10, Math.min(postedKmh, 3.6 * vMs));
+  return Math.min(postedKmh, 3.6 * vMs);
 }
 
 /** d_follow = max(15, v_safe/3.6 × 3 s) */
@@ -270,7 +270,7 @@ export function computePhysics(
   const blackspotCap = blackspotMin + (posted - blackspotMin) * (1 - breakdown.blackspot);
   const advisoryPosted = Math.min(posted, blackspotCap, Math.max(15, posted * riskScale));
   const visSafe = safeSpeedKmh(mu, effectiveVis, advisoryPosted);
-  const safeSpeed = Math.max(10, visSafe * (1 - 0.1 * breakdown.blackspot));
+  const safeSpeed = visSafe * (1 - 0.1 * breakdown.blackspot);
   const safeHeadway = safeHeadwayM(safeSpeed);
 
   const weightedBase =

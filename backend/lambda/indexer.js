@@ -1,70 +1,170 @@
-import { Client } from '@opensearch-project/opensearch';
-import { AwsSigv4Signer } from '@opensearch-project/opensearch/aws-v3';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import {
+  BatchWriteCommand,
+  DynamoDBDocumentClient,
+} from '@aws-sdk/lib-dynamodb';
+import { DANGER_ALERT_TTL_SECONDS } from '../dangerAlerts.js';
 
-const endpoint = process.env.OPENSEARCH_NODE;
+const prefix = (process.env.DYNAMODB_TABLE_PREFIX || 'bloom').trim();
 const region = process.env.AWS_REGION || 'ap-south-1';
-const client = endpoint ? new Client({ node: endpoint, ...AwsSigv4Signer({ region }), requestTimeout: 10_000 }) : null;
-const indexFor = {
-  'corridor.telemetry.raw': 'corridor-telemetry-history',
-  'danger.alerts.high': 'verified-danger-alerts',
-  'incidents.verified.live': 'verified-danger-alerts',
-};
-let initialized = false;
 
-async function ensureIndices() {
-  if (initialized) return;
-  for (const index of new Set(Object.values(indexFor))) {
-    const exists = await client.indices.exists({ index });
-    if (!exists.body) {
-      try {
-        await client.indices.create({ index, body: { mappings: { properties: {
-          location: { type: 'geo_point' }, h3: { type: 'keyword' }, timestamp: { type: 'date' },
-          type: { type: 'keyword' }, dangerScore: { type: 'integer' },
-        } } } });
-      } catch (error) {
-        if (error.meta?.body?.error?.type !== 'resource_already_exists_exception') throw error;
+const client = new DynamoDBClient({ region });
+const docClient = DynamoDBDocumentClient.from(client, {
+  marshallOptions: { removeUndefinedValues: true },
+});
+
+const TELEMETRY_TABLE = `${prefix}-telemetry-history`;
+const ALERTS_TABLE = `${prefix}-danger-alerts`;
+
+const TELEMETRY_TYPES = new Set([
+  'corridor_telemetry',
+  'corridor.telemetry.raw',
+]);
+const ALERT_TYPES = new Set([
+  'high_danger_alert',
+  'danger.alerts.high',
+  'incidents.verified.live',
+]);
+
+const SEVEN_DAYS_SEC = 7 * 24 * 3600;
+
+async function batchWriteWithRetry(tableName, entries) {
+  const failedMessageIds = new Set();
+
+  for (let i = 0; i < entries.length; i += 25) {
+    const chunk = entries.slice(i, i + 25);
+    const deduped = new Map();
+    for (const entry of chunk) {
+      deduped.set(entry.dedupeKey, entry);
+    }
+    const batch = [...deduped.values()];
+
+    let requestItems = {
+      [tableName]: batch.map((entry) => ({ PutRequest: { Item: entry.item } })),
+    };
+
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const res = await docClient.send(
+          new BatchWriteCommand({ RequestItems: requestItems })
+        );
+        const unprocessed = res.UnprocessedItems?.[tableName];
+        if (!unprocessed?.length) {
+          requestItems = null;
+          break;
+        }
+        requestItems = { [tableName]: unprocessed };
+        await new Promise((resolve) => setTimeout(resolve, 100 * 2 ** attempt));
+      }
+
+      if (requestItems?.[tableName]?.length) {
+        for (const entry of batch) {
+          failedMessageIds.add(entry.messageId);
+        }
+      }
+    } catch (error) {
+      console.error('DynamoDB batch write failed', {
+        tableName,
+        error: error.message,
+      });
+      for (const entry of batch) {
+        failedMessageIds.add(entry.messageId);
       }
     }
   }
-  initialized = true;
+
+  return failedMessageIds;
 }
 
-/** SQS partial-batch response retries only documents rejected by OpenSearch. */
+/**
+ * Standard (non-VPC) Node 22 SQS consumer writing telemetry history (+7d TTL)
+ * and active danger alerts (+2h TTL) into Amazon DynamoDB.
+ */
 export async function handler(event) {
-  if (!client) throw new Error('OPENSEARCH_NODE is required');
-  await ensureIndices();
   const failures = new Set();
-  const accepted = [];
+  const telemetryEntries = [];
+  const alertEntries = [];
+  const nowSec = Math.floor(Date.now() / 1000);
+
   for (const record of event.Records || []) {
     try {
-      const { eventId, type, event: payload } = JSON.parse(record.body);
-      if (!indexFor[type] || !Number.isFinite(payload?.lat) || !Number.isFinite(payload?.lng)) {
-        throw new Error('Unsupported event or missing coordinates');
+      const parsed = JSON.parse(record.body);
+      const type = parsed.type;
+      const payload = parsed.event ?? parsed;
+
+      if (
+        (!TELEMETRY_TYPES.has(type) && !ALERT_TYPES.has(type)) ||
+        !Number.isFinite(payload?.lat) ||
+        !Number.isFinite(payload?.lng)
+      ) {
+        throw new Error('Unsupported event type or missing coordinates');
       }
-      accepted.push({
-        id: eventId || record.messageId,
-        index: indexFor[type],
-        document: { ...payload, type, timestamp: payload.timestamp || new Date().toISOString(),
-          location: { lat: payload.lat, lon: payload.lng } },
-      });
-    } catch (error) {
-      console.error('Invalid SQS event', { messageId: record.messageId, error: error.message });
-      failures.add(record.messageId);
-    }
-  }
-  if (accepted.length) {
-    try {
-      const body = accepted.flatMap(item => [{ index: { _index: item.index, _id: item.id } }, item.document]);
-      const response = await client.bulk({ body, refresh: false });
-      if (response.body.errors) {
-        response.body.items.forEach((item, i) => {
-          if (item.index.status >= 300) failures.add(accepted[i].id);
+
+      const timestamp = payload.timestamp || new Date().toISOString();
+      const h3 = String(payload.h3 || payload.h3Res4 || 'unknown');
+
+      if (TELEMETRY_TYPES.has(type)) {
+        const corridorId = String(
+          payload.corridorId || payload.nh || h3 || 'national'
+        );
+        telemetryEntries.push({
+          messageId: record.messageId,
+          dedupeKey: `${corridorId}#${timestamp}`,
+          item: {
+            ...payload,
+            corridorId,
+            timestamp,
+            type: 'corridor_telemetry',
+            expiresAt: nowSec + SEVEN_DAYS_SEC,
+          },
+        });
+      } else {
+        const eventTimeMs = payload.timestamp
+          ? Date.parse(payload.timestamp)
+          : Number(record.attributes?.SentTimestamp ?? nowSec * 1000);
+        if (!Number.isFinite(eventTimeMs)) throw new Error('Invalid alert timestamp');
+        const expiresAt = Math.floor(eventTimeMs / 1000) + DANGER_ALERT_TTL_SECONDS;
+        if (expiresAt <= nowSec) continue;
+        const alertTimestamp = new Date(eventTimeMs).toISOString();
+        const alertKey = `${alertTimestamp}#${h3}`;
+        alertEntries.push({
+          messageId: record.messageId,
+          dedupeKey: `ACTIVE#${alertKey}`,
+          item: {
+            ...payload,
+            status: 'ACTIVE',
+            alertKey,
+            timestamp: alertTimestamp,
+            h3,
+            type: 'high_danger_alert',
+            expiresAt,
+          },
         });
       }
     } catch (error) {
-      console.error('OpenSearch batch failed', { error: error.message });
-      accepted.forEach(item => failures.add(item.id));
+      console.error('Invalid SQS event', {
+        messageId: record.messageId,
+        error: error.message,
+      });
+      failures.add(record.messageId);
     }
   }
-  return { batchItemFailures: [...failures].map(itemIdentifier => ({ itemIdentifier })) };
+
+  const [telemetryFailures, alertFailures] = await Promise.all([
+    telemetryEntries.length
+      ? batchWriteWithRetry(TELEMETRY_TABLE, telemetryEntries)
+      : new Set(),
+    alertEntries.length
+      ? batchWriteWithRetry(ALERTS_TABLE, alertEntries)
+      : new Set(),
+  ]);
+
+  for (const id of telemetryFailures) failures.add(id);
+  for (const id of alertFailures) failures.add(id);
+
+  return {
+    batchItemFailures: [...failures].map((itemIdentifier) => ({
+      itemIdentifier,
+    })),
+  };
 }

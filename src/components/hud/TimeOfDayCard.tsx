@@ -102,7 +102,7 @@ export function FullscreenTelemetryStrip() {
     <div className="pointer-events-none absolute left-4 top-16 z-20 flex items-center gap-3 rounded-md border border-line bg-surface px-3 py-2 text-xs shadow-none">
       <span className="inline-flex items-center gap-1.5 text-ink-2">
         <Gauge size={13} className="text-accent" />
-        <span className="font-mono tnum font-semibold text-ink">{Math.round(t.safeSpeed)}</span> km/h
+        <span className="font-mono tnum font-semibold text-ink">{Math.floor(t.safeSpeed)}</span> km/h
       </span>
       <span className="h-4 w-px bg-line" />
       <span className="inline-flex items-center gap-1.5 text-ink-2">

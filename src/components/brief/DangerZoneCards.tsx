@@ -52,7 +52,7 @@ export function DangerZoneCards({ zones, onPreview3D }: Props) {
                   {roadTitle}
                 </div>
                 <div className="font-mono tnum text-[11px] text-ink-2">
-                  {z.lat.toFixed(3)}°N, {z.lng.toFixed(3)}°E · Safe {Math.round(z.safeSpeed)} km/h
+                  {z.lat.toFixed(3)}°N, {z.lng.toFixed(3)}°E · Est. ceiling {Math.floor(z.safeSpeed)} km/h
                 </div>
 
                 <dl className="mt-3 space-y-2 rounded-sm border border-line bg-surface-2 p-3 text-xs">

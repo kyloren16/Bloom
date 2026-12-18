@@ -9,7 +9,8 @@ services:
     environment:
       PORT: 3000
     restart: unless-stopped
-    networks: [drishti]
+    networks: [bloom]
+
   caddy:
     image: caddy:2-alpine
     ports: ["80:80", "443:443"]
@@ -21,9 +22,18 @@ services:
       - caddy_config:/config
     depends_on: [api]
     restart: unless-stopped
-    networks: [drishti]
+    networks: [bloom]
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    profiles: ["local"]
+    ports: ["6379:6379"]
+    restart: unless-stopped
+    networks: [bloom]
+
 networks:
-  drishti: {}
+  bloom: {}
+
 volumes:
   caddy_data: {}
   caddy_config: {}

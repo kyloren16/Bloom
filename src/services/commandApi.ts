@@ -11,7 +11,7 @@ import { fetchRoadMetaBatch } from "@/services/overpass";
 import type { Blackspot, RoadMeta } from "@/types";
 import { effectiveVisibilityFor } from "@/utils/atmosphere";
 import { haversineKm } from "@/utils/geo";
-import { computePhysics, safeSpeedKmh } from "@/utils/physics";
+import { computePhysics } from "@/utils/physics";
 
 const API_BASE = (import.meta.env.VITE_DRISHTI_API_BASE_URL ?? "/api").replace(/\/$/, "");
 
@@ -208,7 +208,7 @@ export async function fetchNhCommandGrid(signal?: AbortSignal): Promise<NhHydrat
         temperature: Math.round(w.temperature * 10) / 10,
         precipitation: w.precipitation,
         dangerScore: Math.round(phys.dangerScore),
-        safeSpeedKmh: Math.round(safeSpeedKmh(phys.mu, effVis, p.maxspeed)),
+        safeSpeedKmh: Math.floor(phys.safeSpeed),
         mu: phys.mu,
         airSource: "open_meteo_direct",
       };
@@ -225,7 +225,7 @@ export async function fetchNhCommandGrid(signal?: AbortSignal): Promise<NhHydrat
           visibilityM: effVis,
           pm2_5: Math.round(a.pm2_5),
           dangerScore: score,
-          safeSpeedKmh: Math.round(phys.safeSpeed),
+          safeSpeedKmh: Math.floor(phys.safeSpeed),
         });
       }
 
@@ -240,7 +240,7 @@ export async function fetchNhCommandGrid(signal?: AbortSignal): Promise<NhHydrat
           temperature: Math.round(w.temperature * 10) / 10,
           precipitation: w.precipitation,
           dangerScore: score,
-          safeSpeedKmh: Math.round(phys.safeSpeed),
+          safeSpeedKmh: Math.floor(phys.safeSpeed),
           mu: phys.mu,
           airSource: "open_meteo_direct",
         },
