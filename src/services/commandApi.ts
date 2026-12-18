@@ -14,6 +14,8 @@ import { haversineKm } from "@/utils/geo";
 import { computePhysics } from "@/utils/physics";
 
 const API_BASE = (import.meta.env.VITE_DRISHTI_API_BASE_URL ?? "/api").replace(/\/$/, "");
+const NH_GEOJSON_URL = import.meta.env.VITE_NH_GEOJSON_URL?.trim()
+  || `${import.meta.env.BASE_URL}nh-national-simplified.geojson`;
 
 export interface NhGridCell {
   h3Res4: string;
@@ -119,22 +121,21 @@ export async function fetchNhCommandGrid(signal?: AbortSignal): Promise<NhHydrat
   const gridRequest = fetch(`${API_BASE}/command/nh-grid`, {
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(7000)]) : AbortSignal.timeout(7000),
   }).then(response => ({ response }), error => ({ error }));
-  const geojsonUrl = import.meta.env.VITE_NH_GEOJSON_URL?.trim();
   let baseGeoJson = sampleGeoJson;
-  if (geojsonUrl) {
-    try {
-      const response = await fetch(geojsonUrl, {
-        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12_000)]) : AbortSignal.timeout(12_000),
-      });
-      if (!response.ok) throw new Error(`NH geometry HTTP ${response.status}`);
-      const collection = await response.json() as NhFeatureCollection;
-      if (collection.type !== "FeatureCollection" || !Array.isArray(collection.features) || !collection.features.length) {
-        throw new Error("NH geometry response is incomplete");
-      }
-      baseGeoJson = collection;
-    } catch (error) {
-      if (signal?.aborted) throw error;
+  try {
+    const downloadTimeout = AbortSignal.timeout(45_000);
+    const response = await fetch(NH_GEOJSON_URL, {
+      signal: signal ? AbortSignal.any([signal, downloadTimeout]) : downloadTimeout,
+    });
+    if (!response.ok) throw new Error(`NH geometry HTTP ${response.status}`);
+    const collection = await response.json() as NhFeatureCollection;
+    if (collection.type !== "FeatureCollection" || !Array.isArray(collection.features) || !collection.features.length) {
+      throw new Error("NH geometry response is incomplete");
     }
+    baseGeoJson = collection;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    console.warn("Nationwide highway geometry unavailable. Showing sample corridors.", error);
   }
 
   try {

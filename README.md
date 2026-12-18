@@ -56,7 +56,7 @@ Configure Amplify to build from the repository root with Node 22, `npm ci`, and 
 | Variable | Value |
 | --- | --- |
 | `VITE_DRISHTI_API_BASE_URL` | The public HTTPS API base including `/api`, for example `https://api.example.com/api` |
-| `VITE_NH_GEOJSON_URL` | The public HTTPS URL for the prepared highway file |
+| `VITE_NH_GEOJSON_URL` | Optional override for the prepared highway file bundled with Amplify. Set a public HTTPS URL when serving the file separately. |
 | `VITE_GOOGLE_MAPS_API_KEY` | Optional browser-restricted key for Google Maps features |
 | `VITE_GOOGLE_MAP_ID` | Optional Google vector map ID |
 
