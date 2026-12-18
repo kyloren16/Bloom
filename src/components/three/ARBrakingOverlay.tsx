@@ -1,6 +1,8 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { sharedWorld } from "@/components/three/env/shaders";
+import { roadCurveOffset } from "@/components/three/env/worldLayout";
 import { activeLeadDistance, sceneState } from "@/components/three/sceneState";
 import { RIBBON_FRAG, RIBBON_VERT } from "@/components/three/shaders";
 import { WorldLabel } from "@/components/three/WorldLabel";
@@ -16,11 +18,15 @@ function ribbonMaterial(color: string) {
       uLength: { value: 10 },
       uAlpha: { value: 0.9 },
       uPulse: { value: 0 },
+      uWorldScroll: sharedWorld.uWorldScroll,
     },
     vertexShader: RIBBON_VERT,
     fragmentShader: RIBBON_FRAG,
     transparent: true,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
   });
@@ -88,8 +94,9 @@ export function ARBrakingOverlay() {
     const L = headwayLength();
     if (headway.current) {
       headway.current.visible = !inReaction;
+      const hz = -(NEAR + L / 2);
       headway.current.scale.set(2.3, L, 1);
-      headway.current.position.z = -(NEAR + L / 2);
+      headway.current.position.set(0, 0.05, hz);
     }
     headwayMat.uniforms.uTime.value = t;
     headwayMat.uniforms.uLength.value = L;
@@ -100,8 +107,9 @@ export function ARBrakingOverlay() {
       collision.current.visible = showCol;
       if (showCol) {
         const Lc = Math.max(1, s.stop100 - NEAR);
+        const cz = -(NEAR + Lc / 2);
         collision.current.scale.set(3.6, Lc, 1);
-        collision.current.position.z = -(NEAR + Lc / 2);
+        collision.current.position.set(0, 0.055, cz);
         collisionMat.uniforms.uTime.value = t;
         collisionMat.uniforms.uLength.value = Lc;
         collisionMat.uniforms.uAlpha.value = 0.72;
@@ -110,14 +118,17 @@ export function ARBrakingOverlay() {
     }
     if (zone.current) {
       zone.current.visible = showCol;
-      zone.current.position.z = -s.leadDistance;
+      const zz = -s.leadDistance;
+      const zCurve = roadCurveOffset(zz, s.scroll);
+      zone.current.position.set(zCurve.x, 0.9 + zCurve.y, zz);
       zoneMat.opacity = 0.16 + 0.12 * (0.5 + 0.5 * Math.sin(t * 9));
     }
 
     if (wall.current) {
       wall.current.visible = showWall();
-      wall.current.position.z = -s.visibility;
-      wall.current.position.x = s.roadCenterX;
+      const wz = -s.visibility;
+      const wCurve = roadCurveOffset(wz, s.scroll);
+      wall.current.position.set(s.roadCenterX + wCurve.x, 2 + wCurve.y, wz);
       wall.current.scale.x = Math.max(8, s.roadWidth + 6) / 10;
     }
 
@@ -130,11 +141,11 @@ export function ARBrakingOverlay() {
 
   return (
     <group>
-      <mesh ref={headway} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, -10]} material={headwayMat} frustumCulled={false}>
-        <planeGeometry args={[1, 1]} />
+      <mesh ref={headway} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, -10]} material={headwayMat} frustumCulled={false}>
+        <planeGeometry args={[1, 1, 1, 64]} />
       </mesh>
-      <mesh ref={collision} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, -20]} material={collisionMat} frustumCulled={false} visible={false}>
-        <planeGeometry args={[1, 1]} />
+      <mesh ref={collision} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.055, -20]} material={collisionMat} frustumCulled={false} visible={false}>
+        <planeGeometry args={[1, 1, 1, 64]} />
       </mesh>
       <mesh ref={zone} position={[0, 1.0, -60]} material={zoneMat} visible={false} frustumCulled={false}>
         <boxGeometry args={[2.6, 2.0, 5.4]} />
@@ -143,7 +154,14 @@ export function ARBrakingOverlay() {
         <planeGeometry args={[10, 5]} />
       </mesh>
 
-      <WorldLabel position={() => [-4.2, 0.35, -(NEAR + headwayLength() * 0.35)]} visible={showAR}>
+      <WorldLabel
+        position={() => {
+          const z = -(NEAR + Math.min(20, headwayLength() * 0.38));
+          const c = roadCurveOffset(z, sceneState.scroll);
+          return [c.x - 2.35, c.y + 0.35, z];
+        }}
+        visible={showAR}
+      >
         <div className="whitespace-nowrap rounded-md border border-line bg-surface px-2.5 py-1.5 text-center">
           <div className="text-[10px] font-medium text-ink-2">Safe headway</div>
           <div className="font-mono tnum text-sm font-semibold text-accent">
@@ -153,7 +171,11 @@ export function ARBrakingOverlay() {
       </WorldLabel>
 
       <WorldLabel
-        position={() => [0, sceneState.hazardMode === "parked_truck" ? 3.8 : 2.3, -sceneState.leadDistance]}
+        position={() => {
+          const z = -sceneState.leadDistance;
+          const c = roadCurveOffset(z, sceneState.scroll);
+          return [c.x, c.y + (sceneState.hazardMode === "parked_truck" ? 3.8 : 2.3), z];
+        }}
         visible={() => showAR() && sceneState.collision}
       >
         <div className="alert-pulse whitespace-nowrap rounded-md border border-danger bg-[#2B1416] px-3 py-1.5 text-center">
@@ -164,7 +186,14 @@ export function ARBrakingOverlay() {
         </div>
       </WorldLabel>
 
-      <WorldLabel position={() => [0, 3.2, -sceneState.visibility]} visible={showWall}>
+      <WorldLabel
+        position={() => {
+          const z = -sceneState.visibility;
+          const c = roadCurveOffset(z, sceneState.scroll);
+          return [c.x, c.y + 3.2, z];
+        }}
+        visible={showWall}
+      >
         <div className="whitespace-nowrap rounded-md border border-line bg-surface px-2.5 py-1 text-center">
           <div className="text-[10px] font-medium text-ink-2">Visibility limit</div>
           <div className="font-mono tnum text-sm font-semibold text-warn">

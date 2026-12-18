@@ -57,6 +57,7 @@ export const sceneState = {
   particulateIntensity: 0,
   glare: 0,
   humidity: 50,
+  precipitation: 0,
   mu: 0.7,
   stop100: 106,
   unsafe: false,
@@ -152,6 +153,7 @@ export function useSceneDriver() {
         tint("g", FOG_COOL.g);
         tint("b", FOG_COOL.b);
         move("humidity", 50);
+        sceneState.precipitation = 0;
         sceneState.mu = 0.7 * vSpec.brakeFactor;
         const now = Date.now();
         setAtmosphereTarget(modelAtmosphere({ visibilityM: 3000, pm2_5: 0, humidityPct: 0 }), sunPosition(now, { lat: 28.46, lng: 77.5 }, 0));
@@ -163,6 +165,7 @@ export function useSceneDriver() {
       const t = telemetryAt(s.analysis, s.progress, s.departureHourOffset, s.vehicleClass, s.demoFogOverride);
       sceneState.hasRoute = true;
       move("humidity", t.humidity);
+      sceneState.precipitation = t.precipitation;
       sceneState.mu = t.mu;
 
       // Live atmosphere + solar geometry for the simulated hour at the active waypoint

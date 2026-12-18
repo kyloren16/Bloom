@@ -6,6 +6,8 @@
 /* Distance fog is NOT applied here — the ray-marched volumetric pass  */
 /* handles extinction & in-scatter for every pixel.                    */
 /* ------------------------------------------------------------------ */
+import { WORLD_GLSL } from "@/components/three/env/shaders";
+
 export const ROAD_VERT = /* glsl */ `
   varying vec3 vWorldPos;
   void main() {
@@ -153,10 +155,15 @@ export const ROAD_FRAG = /* glsl */ `
 /* AR ground ribbon — chevrons flowing toward the lead vehicle         */
 /* ------------------------------------------------------------------ */
 export const RIBBON_VERT = /* glsl */ `
+  ${WORLD_GLSL}
   varying vec2 vUv;
   void main() {
     vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vec2 off = drishtiRoadOffset(wp.z);
+    wp.x += off.x;
+    wp.y += off.y;
+    gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
 

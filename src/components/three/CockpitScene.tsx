@@ -5,17 +5,15 @@ import type * as THREE from "three";
 import { createRef, useEffect, useMemo, useRef, type RefObject } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { ARBrakingOverlay } from "@/components/three/ARBrakingOverlay";
+import { EnvWorld } from "@/components/three/EnvWorld";
 import { AtmosphereRig } from "@/components/three/volumetrics/AtmosphereRig";
-import { HazardVehicle } from "@/components/three/HazardVehicle";
 import { HeadlightRig } from "@/components/three/HeadlightRig";
-import { Highway } from "@/components/three/Highway";
 import { PiPMinimap } from "@/components/three/PiPMinimap";
 import { ReactionTestOverlay } from "@/components/three/ReactionTestOverlay";
 import { ParticulatePass, SmogParticulates } from "@/components/three/SmogParticulates";
 import { PREVIEW_FPS, PREVIEW_HEIGHT, PREVIEW_WIDTH, publishPreviewFrame } from "@/components/three/previewFrames";
 import { activeSpeedKmh, sceneState, useSceneDriver } from "@/components/three/sceneState";
 import { SmogVolumeEffect } from "@/components/three/volumetrics/SmogVolumeEffect";
-import { StreetLights, lampLayout } from "@/components/three/volumetrics/StreetLights";
 import { useDrishtiStore } from "@/store/useDrishtiStore";
 import { audioEngine } from "@/utils/audioEngine";
 import { clamp } from "@/utils/geo";
@@ -189,17 +187,6 @@ function Volumetrics() {
   return <primitive object={effect} dispose={null} />;
 }
 
-function Lamps() {
-  return (
-    <StreetLights
-      getScroll={() => sceneState.scroll}
-      getLayout={() => lampLayout(sceneState.divided === 1, sceneState.roadCenterX, sceneState.roadWidth)}
-      viewerZ={0.2}
-      aheadSign={-1}
-    />
-  );
-}
-
 function PreviewFrames({ enabled }: { enabled: boolean }) {
   const invalidate = useThree((s) => s.invalidate);
   useEffect(() => {
@@ -242,7 +229,7 @@ export function CockpitScene({ active }: { active: boolean }) {
       <Canvas
         style={preview ? { width: PREVIEW_WIDTH, height: PREVIEW_HEIGHT } : undefined}
         resize={{ offsetSize: true }}
-        dpr={preview ? 1 : [1, 1.5]}
+        dpr={preview ? 1 : [1, 1.25]}
         frameloop={active ? "always" : preview ? "demand" : "never"}
         gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}
         camera={{ fov: 58, near: 0.1, far: 2600, position: [0, 1.18, 0.2] }}
@@ -255,9 +242,7 @@ export function CockpitScene({ active }: { active: boolean }) {
         <ambientLight intensity={0.02} />
         <HeadlightRig />
         <SmogParticulates pass={particles} />
-        <Lamps />
-        <Highway />
-        <HazardVehicle />
+        <EnvWorld />
         <ARBrakingOverlay />
         <VehicleForeground />
         <EffectComposer multisampling={0}>

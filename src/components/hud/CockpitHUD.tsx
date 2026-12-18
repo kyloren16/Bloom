@@ -152,11 +152,14 @@ export function CockpitHUD() {
   const highHumidity = !!t && t.humidity >= 88;
   const activeSpec = VEHICLE_SPECS[vehicleClass];
   const reflexBusy = reactionPhase === "waiting" || reactionPhase === "brake_now" || reactionPhase === "braking";
+  const simDivided = t ? t.road.divided : true;
+  const simLanesPerSide = t ? Math.min(3, Math.max(1, Math.round(t.road.lanes))) : 2;
+  const totalLanes = !simDivided || simLanesPerSide <= 1 ? 2 : simLanesPerSide >= 3 ? 6 : 4;
 
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20" style={{ bottom: 100 }}>
-      {/* HUD Visibility Toggle (Cinema / Clean Mode) */}
-      <div className="pointer-events-auto absolute left-4 top-4 z-30">
+      {/* HUD Visibility Toggle (Cinema / Clean Mode) + Active Lane Count */}
+      <div className="pointer-events-auto absolute left-4 top-4 z-30 flex items-center gap-2">
         <button
           type="button"
           onClick={toggleCockpitHud}
@@ -171,6 +174,16 @@ export function CockpitHUD() {
           {hudVisible ? <EyeOff size={13} /> : <Eye size={13} />}
           <span>{hudVisible ? "Hide HUD" : "Show Controls"}</span>
         </button>
+        {hudVisible && !reflexBusy && (
+          <div
+            className="flex h-8 items-center gap-1.5 rounded-sm border border-line-strong bg-surface/95 px-2.5 text-xs text-ink-2"
+            title={t?.road.name ? `${t.road.name} · ${totalLanes} lanes (${simDivided ? "Divided" : "Undivided"})` : `${totalLanes} lanes (${simDivided ? "Divided" : "Undivided"})`}
+          >
+            <span className="font-mono tnum font-semibold text-ink">{totalLanes} lanes</span>
+            <span className="text-line-strong">·</span>
+            <span className="text-[11px]">{simDivided ? "Divided" : "Undivided"}</span>
+          </div>
+        )}
       </div>
 
       {/* ---------------- LEFT DOCK: Unified Vehicle & Environment Capsule ---------------- */}
