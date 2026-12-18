@@ -1,24 +1,116 @@
-# Bloom — North India smog & fog collision-risk cockpit
+# Bloom
 
-Real-time North India highway smog, fog visibility, braking physics, and collision-risk navigation experience.
-Built with React 19 + Vite + TypeScript + Tailwind CSS v4, Google Maps JavaScript API + Routes API (with live
-OSRM + OpenFreeMap fallback), Three.js / React Three Fiber volumetric fog engine, GSAP choreography, and Zustand.
+Bloom is a hackathon project for exploring highway visibility and collision risk in India. The **Route Analyzer** combines routing, weather, air quality, and road data to compare conditions along a trip. The **3D Cockpit** lets you explore how those conditions change what a driver can see and how much distance a vehicle needs to stop. The **National Highway Command Map** shows the wider highway network and groups telemetry into H3 cells.
 
-> **Zero mock telemetry.** Every weather observation, visibility reading, PM2.5/PM10 level, 24-hour hourly
-> forecast, route geometry, and road segment attribute comes from live API pipelines with explicit error
-> handling and loading skeletons.
+Route analysis starts with measured or modeled inputs from external data sources. Bloom derives visibility, estimated speed ceilings, and risk scores from those inputs. Road attributes may be inferred from the route class, and the bundled blackspots are approximate locations. Treat the trip brief and cockpit as planning and simulation tools and follow local conditions and posted limits when driving.
 
-## Setup
+## Quick start
+
+Use **Node.js 22** and npm. Run the frontend and backend in separate terminals from the repository root.
 
 ```bash
-cp .env.example .env     # optional: add VITE_GOOGLE_MAPS_API_KEY + VITE_GOOGLE_MAP_ID
-npm install
+npm ci
 npm run dev
 ```
 
-Without a Google Maps key the app stays 100% live via OSRM routing (with `steps=true` highway classification),
-Photon (OSM) geocoding, and MapLibre + OpenFreeMap dark vector tiles (no CARTO watermarks). Check live API
-health anytime from the `?` button in the Top Bar.
+```bash
+npm --prefix backend ci
+npm --prefix backend run dev
+```
+
+Open `http://localhost:5173`. Vite forwards `/api` to the backend on port `3000`. Try **Delhi → Agra**, change the selected hour, and open the cockpit or the trip brief. Open `http://localhost:5173/#command` for the Command Map. API status is also available from the `?` menu in the Route Analyzer.
+
+The base setup uses Photon for place search, OSRM for routing, MapLibre with OpenFreeMap for maps, Open-Meteo for weather and CAMS air quality, and OpenStreetMap data through Overpass for road details. The API uses memory for caching by default. With AWS credentials and the proper IAM permissions, the same API can call Bedrock and publish telemetry. See the [backend guide](backend/README.md) for service configuration.
+
+## Data flow
+
+```mermaid
+flowchart LR
+  Browser[React and Vite on Amplify] -->|HTTPS API| API[Express on EC2 behind Caddy]
+  Browser -->|Highway geometry| Asset[Prepared GeoJSON on Amplify or S3 via CloudFront]
+  API --> Live[Open-Meteo weather and CAMS air quality]
+  API --> Sensors[METAR and optional WAQI]
+  API --> Roads[Optional Google routing and OSM enrichment]
+  API --> Cache[In-memory cache or Valkey]
+  API -->|Trip brief| Bedrock[Amazon Bedrock Nova Lite]
+  API -->|Telemetry events| SQS[Standard SQS queue]
+  SQS --> Indexer[Lambda indexer]
+  Indexer --> DynamoDB[DynamoDB history and danger alerts]
+  API -->|Queries| DynamoDB
+```
+
+1. **Route analysis.** Bloom samples the route approximately every 5 km and aligns the waypoints with current conditions and a 24-hour forecast. It prefers the API’s fused atmosphere response and can fetch weather and CAMS directly if the API is unavailable. Overpass adds lane count, carriageway width, divider, surface, and other road details where available.
+2. **Physics and forecasting.** The route view models braking distance using reaction time, road friction, weather, and the selected vehicle. The departure optimizer compares hourly conditions along the same route. The cockpit uses live and forecast inputs to drive its fog, lighting, vehicle, and headlight simulation.
+3. **Nationwide command.** The Command Map combines prepared highway segments with an H3 resolution-4 grid. Live layers show visibility, PM2.5, or danger score. A point lookup can add road details, nearby sensors, and blackspot context after a highway is selected. When the nationwide shape data loads and grid telemetry is unavailable, the map shows the network in gray with an explicit status message.
+4. **Trip briefs.** The trip report combines the departure chart, highest-risk zones, and a driver setup checklist, with a PDF export. The optional regional brief sends route context to Nova Lite and supports 11 languages. When inference fails in demo mode, the API returns a local English summary with `source: "local_fallback"`. Successful inference returns `source: "bedrock"`.
+5. **Persistent telemetry.** Grid generation can send events to a Standard SQS queue. The indexer Lambda writes history and high-danger alerts to DynamoDB. The API can query the stored trends and active alerts. Expired alerts are excluded from reads even while DynamoDB TTL cleanup is pending.
+
+## Deployment
+
+The hackathon setup uses **Amplify Hosting for the frontend** and **Docker Compose on EC2 for the API**. AWS resources can run in Mumbai (`ap-south-1`). Caddy terminates HTTPS and proxies to the API on container port `3000`. Keep that API port internal to the Compose network.
+
+### Frontend
+
+Configure Amplify to build from the repository root with Node 22, `npm ci`, and `npm run build`. Publish `dist/`. Configure these build environment variables before redeploying.
+
+| Variable | Value |
+| --- | --- |
+| `VITE_DRISHTI_API_BASE_URL` | The public HTTPS API base including `/api`, for example `https://api.example.com/api` |
+| `VITE_NH_GEOJSON_URL` | The public HTTPS URL for the prepared highway file |
+| `VITE_GOOGLE_MAPS_API_KEY` | Optional browser-restricted key for Google Maps features |
+| `VITE_GOOGLE_MAP_ID` | Optional Google vector map ID |
+
+The prepared artifact tracked in `public/nh-national-simplified.geojson` is included in the Vite build. It contains **9,725 segments across 1,571 H3 cells** and is approximately **11.9 MB** before HTTP compression. Amplify can serve it from `/nh-national-simplified.geojson`. An alternative is to serve the compressed version through CloudFront with a private S3 origin and the `Content-Encoding: gzip` response header.
+
+The source is a PM GatiShakti / MoRTH highway export. Preparation retains route identifiers and available lane data, excludes proposed and under-construction entries, and groups segments into H3 cells. The deployed artifact uses Mapshaper simplification while retaining segment IDs, road attributes, and H3 assignments. Keep the source URL and license with any replacement export. See [highway data preparation](backend/README.md#nationwide-highway-geometry).
+
+### Backend
+
+Create `backend/.env` from `backend/.env.example` on EC2. Set `API_DOMAIN` to the hostname or IP configured in Caddy and `ALLOWED_ORIGINS` to the deployed Amplify HTTPS origin. Keep secrets in the backend environment or SSM Parameter Store. Use the EC2 instance role for AWS access.
+
+Use the same prepared geometry version on both sides. Set `NH_GEOJSON_URL` to the hosted asset, or copy the prepared file into `backend/data/nh-national.geojson` before building the API image and leave `NH_GEOJSON_URL` empty. The backend can also read `NH_GEOJSON_PATH` inside the container. Set `NH_SOURCE_REQUIRED=true` once the geometry is available. Keep `REQUIRE_AWS_SERVICES=false` for a single-instance demo that uses memory caching or has optional services pending.
+
+```bash
+cd backend
+sudo docker compose --env-file .env up -d --build
+```
+
+### Optional AWS services
+
+| Service | What it adds |
+| --- | --- |
+| Bedrock Nova Lite | Live regional-language Trip Briefs through `apac.amazon.nova-lite-v1:0` in Mumbai |
+| SQS and Lambda | Asynchronous ingestion using `bloom-telemetry-queue`, a dead-letter queue, and the `indexer.handler` bundle |
+| DynamoDB | `bloom-telemetry-history` with seven-day TTL and `bloom-danger-alerts` with two-hour event-based TTL. `bloom-blackspots` requires a separate point dataset. |
+| Valkey | A shared cache across API instances. The demo can use the in-memory cache. |
+| EventBridge Scheduler | Calls the refresh Lambda, which sends authenticated refresh requests to the API |
+
+See [backend deployment and Lambda packaging](backend/README.md) for table seeding, IAM, and refresh settings. Use these checks to verify each layer.
+
+| Check | Expected result |
+| --- | --- |
+| `GET /api/health` | The API responds and reports configured services |
+| `GET /api/health/ready` | Imported deployment reports `geometryCoverage: "imported"` |
+| `GET /api/command/nh-grid` | The grid reports the expected cell count and a fresh `syncedAt` |
+| `GET /api/command/overview?corridorId=NH-52` | After ingestion, a corridor with stored records returns a nonzero telemetry count |
+| `POST /api/brief` | Check `source` to confirm Bedrock or local fallback |
+
+The public HTTPS API, the SQS-to-DynamoDB writes, and an `NH-52` history query were verified during hackathon deployment. The API passed readiness with the imported geometry. The full live grid was still being verified after adding provider rate-limit handling, and Bedrock and CloudFront were pending AWS account review.
+
+### Cold starts and rate limits
+
+The nationwide grid fetches weather and air quality in batches of up to 40 locations with a 10-second pause between batches. A cold refresh for the prepared dataset has about six and a half minutes of pacing delays, plus time for network calls and processing. Warm the grid before a demo, then open `/#command`. Cached results are reused for 35 minutes. After an Open-Meteo rate limit, the API returns `503` during a cooldown and avoids immediately repeating the full request. Check the API logs before retrying an unsuccessful refresh.
+
+### Tests
+
+```bash
+node --test tests/*.test.mjs
+npm --prefix backend test
+npx tsc --noEmit
+npm run build
+```
+
+The suites cover visibility and optics, Overpass time budgets, highway geometry import and coverage, grid refresh and rate limits, and alert expiry. Build the Lambda bundles with `npm --prefix backend run build:lambda`.
 
 ## Multi-stage experience
 
@@ -63,6 +155,11 @@ health anytime from the `?` button in the Top Bar.
      direct `"Preview in 3D"` jumps.
    - **Dynamic Driver Setup Checklist (`TripBriefView.tsx`):** tailored recommendations generated from the
      corridor's worst segment, with 1-click apply actions for headlight mode and defogger.
+   - **Regional Brief and PDF:** generate a regional-language summary through Bedrock when available, then export the trip report with the route, forecast, and risk information.
+
+4. **National Highway Command (`/#command`)**
+   - View the highway network by visibility, PM2.5, or danger score. Select a segment to open its road and sensor details, or inspect it in the 3D cockpit when telemetry is available.
+   - The dashboard shows whether it is using imported or sample geometry. Its grid count, last sync, cache status, and danger alert feed help you verify which data is available during the demo.
 
 ## Design system — solid Google Maps Dark Mode (Material Design 3)
 
@@ -121,9 +218,9 @@ aerosol/droplet share, MOR, β, ω₀, g, layer height). Press **F** or the ⤢ 
   lanes divided, `primary` → 2 lanes) labeled `"Estimated from highway class"`.
 - **Physics (`src/utils/physics.ts`):**
   - `μ` = `0.7` dry · `0.45` wet/misty · `0.3` unpaved/poor × vehicle-class brake factor (`1.0`, `0.94`, `0.82`, `0.68`)
-  - `v_safe = min(v_posted, 3.6·(−μgt_r + √((μgt_r)² + 2μgD_vis)))` (`t_r = 1.8 s`, `g = 9.81 m/s²`)
+  - The estimated speed ceiling solves the stopping-distance equation using an effective braking coefficient of `0.75 × μ` and practical sight distance `max(8 m, 0.35 × MOR − 10 m)`. The route model also caps the estimate for the posted limit, road and vehicle conditions, and nearby blackspots. The UI rounds published speed estimates down.
   - `d_follow = max(15, v_safe/3.6 × 3)` · `d_stop = v·t_r + v² / (2μg)`
-  - Danger 0–100: `40%` visibility/PM2.5 + `25%` width/divider + `20%` surface/smoothness + `15%` blackspot proximity.
+  - Danger scores combine visibility and air quality, road geometry, surface and smoothness, and blackspot proximity. A severe individual factor can raise the score above the weighted average.
 
 ## Architecture
 
@@ -140,6 +237,12 @@ src/
                                  Highway · SmogParticulates · ARBrakingOverlay · WorldLabel · sceneState · shaders
   components/brief/              TripBriefView · DepartureOptimizer · DangerZoneCards
   data/                          morth_blackspots.json (54 spots incl. Agra–Lucknow Expy) · toll_plazas.json
+backend/
+  routes/                        Express health, route, atmosphere, roads, blackspots, command, and brief endpoints
+  services/                      Weather and sensor sources, GeoJSON loading, Bedrock, DynamoDB, and event publishing
+  lambda/                        SQS indexer and scheduled refresh relay
+  scripts/                       Prepare and publish highway geometry, seed blackspots, and build Lambda ZIP inputs
+public/                          Static deployment assets, including the prepared nationwide GeoJSON
 ```
 
 Shortcuts (also in Top Bar `?` menu): `Space` play/pause (or brake) · `V` cycle tab · `1/2/3` jump tab · `W` worst segment · `U` unsafe 100 km/h · `H` cycle headlights · `C` toggle clean HUD · `R` reflex test · `F` fullscreen.
