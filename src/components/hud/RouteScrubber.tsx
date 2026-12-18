@@ -5,7 +5,6 @@ import { useShallow } from "zustand/react/shallow";
 import { useDrishtiStore } from "@/store/useDrishtiStore";
 import { cn } from "@/utils/cn";
 import { buildRouteSnapshot } from "@/utils/forecastOptimizer";
-import { OPEN_LEFT } from "@/utils/layout";
 import { dangerColor, SEVERITY_LABEL } from "@/utils/physics";
 import { telemetryAt } from "@/utils/telemetry";
 
@@ -153,15 +152,15 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
 
   return (
     <footer
-      className={
+      className={cn(
+        "cad-grid-bg pointer-events-auto absolute z-30 flex h-[70px] items-center gap-2 rounded-sm border border-line bg-surface px-2.5 sm:h-[84px] sm:gap-3 sm:px-3.5",
         docked
-          ? "cad-grid-bg pointer-events-auto absolute inset-0 z-30 flex h-[84px] items-center gap-3 rounded-sm border border-line bg-surface px-3.5"
-          : "cad-grid-bg pointer-events-auto absolute bottom-4 right-4 z-30 flex h-[84px] items-center gap-3 rounded-sm border border-line bg-surface px-3.5"
-      }
-      style={docked ? undefined : { left: OPEN_LEFT }}
+          ? "inset-0"
+          : "bottom-2 left-2 right-2 lg:bottom-4 lg:left-[412px] lg:right-4",
+      )}
     >
       {/* Playback controls */}
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         <button
           type="button"
           onClick={() => {
@@ -169,7 +168,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
             setProgress(0);
           }}
           disabled={!analysis}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:text-ink-3"
+          className="hidden h-9 w-9 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:text-ink-3 sm:flex"
           title="Skip back"
           aria-label="Skip back"
         >
@@ -179,7 +178,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
           type="button"
           onClick={togglePlaying}
           disabled={!analysis}
-          className="cad-hatch flex h-10 w-10 items-center justify-center rounded-sm border border-[#9E8F76] bg-[#191612] text-ink transition-colors hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-3 disabled:text-ink-3"
+          className="cad-hatch flex h-9 w-9 items-center justify-center rounded-sm border border-[#9E8F76] bg-[#191612] text-ink transition-colors hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-3 disabled:text-ink-3 sm:h-10 sm:w-10"
           title={playing ? "Pause" : "Play"}
           aria-label={playing ? "Pause" : "Play"}
         >
@@ -189,7 +188,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
           type="button"
           onClick={() => setPlaybackSpeed(playbackKmPerSec >= 4.8 ? 1.6 : playbackKmPerSec * 2)}
           disabled={!analysis}
-          className="flex h-9 items-center gap-1 rounded-sm border border-line bg-surface-2 px-2.5 font-mono text-xs text-ink-2 transition-colors hover:border-line-strong hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:text-ink-3"
+          className="hidden h-9 items-center gap-1 rounded-sm border border-line bg-surface-2 px-2.5 font-mono text-xs text-ink-2 transition-colors hover:border-line-strong hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:text-ink-3 sm:flex"
           title="Playback speed"
         >
           <FastForward size={12} />
@@ -317,10 +316,10 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
       </div>
 
       {/* Distance readout */}
-      <div className="w-[150px] shrink-0 border-l border-line pl-3 text-right">
+      <div className="w-[92px] shrink-0 border-l border-line pl-2 text-right sm:w-[150px] sm:pl-3">
         <div className="overline">Position</div>
-        <div className="mt-1 whitespace-nowrap font-mono tnum text-sm text-ink">
-          <span ref={kmRef}>0.0</span> km <span className="text-ink-2">/</span>{" "}
+        <div className="mt-0.5 whitespace-nowrap font-mono tnum text-xs text-ink sm:mt-1 sm:text-sm">
+          <span ref={kmRef}>0.0</span> <span className="hidden sm:inline">km </span><span className="text-ink-2">/</span>{" "}
           <span className="text-ink-2">{analysis ? analysis.distanceKm.toFixed(1) : "—"} km</span>
         </div>
       </div>

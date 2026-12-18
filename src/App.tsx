@@ -17,7 +17,6 @@ import { MapCanvas } from "@/components/map/MapCanvas";
 import { CockpitScene } from "@/components/three/CockpitScene";
 import { GOOGLE_MAPS_API_KEY, hasGoogleKey } from "@/services/routing";
 import { selectIsLoading, useDrishtiStore } from "@/store/useDrishtiStore";
-import { OPEN_LEFT, TOPBAR_H } from "@/utils/layout";
 
 const CommandView = lazy(() =>
   import("@/components/command/CommandView").then((m) => ({ default: m.CommandView })),
@@ -27,8 +26,6 @@ gsap.registerPlugin(useGSAP);
 
 const TAB_ORDER: WorkspaceTab[] = ["map", "cockpit", "brief"];
 const HEADLIGHT_ORDER: HeadlightMode[] = ["off", "low", "fog", "high"];
-/** Height reserved at the bottom of the stage root for the route scrubber. */
-const SCRUBBER_ZONE = 100;
 
 /** Keep the map mounted under the search scene so route tiles are ready for the reveal. */
 function RouteSearchOverlay({ onFadedOut }: { onFadedOut?: () => void }) {
@@ -163,14 +160,14 @@ function ViewStage() {
 
   return (
     <>
-      <div ref={mapRef} className="absolute inset-x-0 top-0 will-change-[opacity,transform]" style={{ bottom: SCRUBBER_ZONE }}>
+      <div ref={mapRef} className="absolute inset-x-0 top-0 bottom-[78px] will-change-[opacity,transform] sm:bottom-[100px]">
         <MapCanvas />
         <RouteSearchOverlay onFadedOut={scheduleCockpitWarmup} />
       </div>
-      <div ref={cockpitRef} className="absolute inset-x-0 top-0 will-change-[opacity,transform]" style={{ bottom: SCRUBBER_ZONE }}>
+      <div ref={cockpitRef} className="absolute inset-x-0 top-0 bottom-[78px] will-change-[opacity,transform] sm:bottom-[100px]">
         {(cockpitReady || activeTab === "cockpit") && <CockpitScene active={activeTab === "cockpit"} />}
       </div>
-      <div ref={briefRef} className="absolute inset-x-0 top-0 will-change-[opacity,transform]" style={{ bottom: SCRUBBER_ZONE }}>
+      <div ref={briefRef} className="absolute inset-x-0 top-0 bottom-[78px] will-change-[opacity,transform] sm:bottom-[100px]">
         <TripBriefView />
       </div>
     </>
@@ -211,10 +208,9 @@ function StageRoot() {
     <div
       ref={rootRef}
       data-stage-root
-      className="absolute right-0 z-10 overflow-hidden bg-canvas"
-      style={{ left: OPEN_LEFT, top: TOPBAR_H, bottom: 16 }}
+      className="absolute inset-x-0 top-[106px] bottom-2 z-10 overflow-hidden bg-canvas lg:left-[412px] lg:top-[64px] lg:bottom-4"
     >
-      <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center">
+      <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex justify-start pl-2 pr-12 sm:top-4 sm:justify-center sm:px-0">
         <ViewSwitcher />
       </div>
       <button
@@ -222,14 +218,14 @@ function StageRoot() {
         onClick={() => void toggle()}
         title={isFullscreen ? "Exit fullscreen (Esc / F)" : "Fullscreen simulation (F)"}
         aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-        className="absolute right-4 top-4 z-30 flex h-9 w-9 items-center justify-center rounded-sm border border-line-strong bg-surface/95 text-ink-2 shadow-none transition-colors hover:border-accent hover:bg-surface-3 hover:text-ink"
+        className="absolute right-2 top-3 z-30 flex h-8 w-8 items-center justify-center rounded-sm border border-line-strong bg-surface/95 text-ink-2 shadow-none transition-colors hover:border-accent hover:bg-surface-3 hover:text-ink sm:right-4 sm:top-4 sm:h-9 sm:w-9"
       >
         {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
       </button>
 
       <ViewStage />
       <CockpitHUD />
-      <div data-workspace-scrubber className="absolute inset-x-4 bottom-0 z-30" style={{ height: 84 }}>
+      <div data-workspace-scrubber className="absolute inset-x-2 bottom-0 z-30 h-[70px] sm:inset-x-4 sm:h-[84px]">
         <RouteScrubber docked />
       </div>
     </div>

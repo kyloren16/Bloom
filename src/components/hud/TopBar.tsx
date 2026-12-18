@@ -1,4 +1,5 @@
 import {
+  Activity,
   ArrowLeft,
   ArrowLeftRight,
   ArrowUpRight,
@@ -67,6 +68,8 @@ export function TopBar() {
     enterCommand,
     health,
     stage,
+    mobileSidebarOpen,
+    toggleMobileSidebar,
   } = useDrishtiStore(
     useShallow((s) => ({
       origin: s.origin,
@@ -80,6 +83,8 @@ export function TopBar() {
       enterCommand: s.enterCommand,
       health: s.health,
       stage: s.stage,
+      mobileSidebarOpen: s.mobileSidebarOpen,
+      toggleMobileSidebar: s.toggleMobileSidebar,
     })),
   );
   const loading = useDrishtiStore(selectIsLoading);
@@ -134,167 +139,139 @@ export function TopBar() {
         : "Standby";
 
   return (
-    <header className="pointer-events-auto absolute inset-x-0 top-0 z-40 flex h-16 items-center justify-between gap-3 border-b border-line bg-surface px-4">
-      {/* Brand area: Compact, elegant, Home link */}
-      <div className="flex shrink-0 items-center gap-3">
-        <button
-          type="button"
-          onClick={() => setAppStage("landing")}
-          title="Return to landing"
-          className="group flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-surface-2"
-        >
-          <div className="relative flex h-11 w-11 items-center justify-center rounded-sm border border-line bg-surface-2 transition-colors group-hover:border-accent">
-            <BloomLogo className="h-11 w-11 text-accent transition-opacity group-hover:opacity-0" />
-            <ArrowLeft
-              size={15}
-              className="absolute text-accent opacity-0 transition-opacity group-hover:opacity-100"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="brand-title text-base font-semibold text-ink">Bloom</span>
-          </div>
-        </button>
-      </div>
-
-      {/* Unified CAD Navigation Capsule */}
-      <div className="cad-grid-bg flex min-w-0 max-w-[620px] flex-1 items-center rounded-sm border border-line-strong bg-surface-2 p-1 shadow-none transition-colors focus-within:border-accent">
-        <div className="flex min-w-0 flex-1 items-center">
-          <PlaceInput
-            inputId="topbar-origin"
-            icon={<Navigation size={13} className="text-accent" />}
-            placeholder="Origin"
-            value={origin}
-            onSelect={setOrigin}
-            borderless
-            className="min-w-[120px]"
-          />
-        </div>
-
-        <button
-          type="button"
-          onClick={swapEndpoints}
-          disabled={!origin && !destination}
-          title="Swap origin and destination"
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <ArrowLeftRight size={13} />
-        </button>
-
-        <div className="flex min-w-0 flex-1 items-center">
-          <PlaceInput
-            inputId="topbar-destination"
-            icon={<MapPin size={13} className="text-ink-2" />}
-            placeholder="Destination"
-            value={destination}
-            onSelect={setDestination}
-            borderless
-            className="min-w-[120px]"
-          />
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void analyze()}
-          disabled={loading || !origin || !destination}
-          className="cad-hatch flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-[#9E8F76] bg-[#191612] px-3.5 text-xs font-semibold text-ink transition-all hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-3 disabled:text-ink-3"
-        >
-          {loading ? <Loader2 size={13} className="animate-spin" /> : null}
-          {loading ? "Analyzing…" : "Analyze"}
-        </button>
-      </div>
-
-      {/* Right Controls: NHAI Command + Corridors Menu + Help */}
-      <div className="flex shrink-0 items-center gap-2">
-        <button
-          type="button"
-          onClick={() => enterCommand()}
-          title="Jump to All-India NHAI Highway Command"
-          className="flex h-9 items-center gap-1.5 rounded-sm border border-line bg-surface-2 px-3 text-xs font-medium text-ink-2 transition-colors hover:border-line-strong hover:bg-surface-3 hover:text-ink"
-        >
-          <span>NHAI Command</span>
-          <ArrowUpRight size={13} aria-hidden="true" />
-        </button>
-
-        {/* Corridors Dropdown (Replaces 4 cluttering buttons with 1 elegant selector) */}
-        <div ref={corridorsRef} className="relative">
+    <header className="pointer-events-auto absolute inset-x-0 top-0 z-40 flex flex-col gap-1.5 border-b border-line bg-surface px-2.5 py-2 lg:h-16 lg:flex-row lg:items-center lg:justify-between lg:gap-3 lg:px-4 lg:py-0">
+      {/* Row 1 on mobile / Left+Right on desktop */}
+      <div className="flex w-full items-center justify-between gap-2 lg:contents">
+        {/* Brand area: Compact, elegant, Home link */}
+        <div className="flex shrink-0 items-center gap-2 lg:order-1 lg:gap-3">
           <button
             type="button"
-            onClick={() => setCorridorsOpen((o) => !o)}
-            aria-expanded={corridorsOpen}
+            onClick={() => setAppStage("landing")}
+            title="Return to landing"
+            className="group flex items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-surface-2 lg:gap-2.5 lg:px-2 lg:py-1.5"
+          >
+            <div className="relative flex h-8 w-8 items-center justify-center rounded-sm border border-line bg-surface-2 transition-colors group-hover:border-accent lg:h-11 lg:w-11">
+              <BloomLogo className="h-8 w-8 text-accent transition-opacity group-hover:opacity-0 lg:h-11 lg:w-11" />
+              <ArrowLeft
+                size={15}
+                className="absolute text-accent opacity-0 transition-opacity group-hover:opacity-100"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="brand-title text-sm font-semibold text-ink lg:text-base">Bloom</span>
+            </div>
+          </button>
+        </div>
+
+        {/* Right Controls: Telemetry drawer (mobile) + NHAI Command + Corridors Menu + Help */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:order-3">
+          <button
+            type="button"
+            onClick={toggleMobileSidebar}
+            aria-expanded={mobileSidebarOpen}
+            title="Toggle telemetry panel"
             className={cn(
-              "flex h-9 items-center gap-2 rounded-md border px-3 text-xs font-medium transition-colors",
-              activePreset
-                ? "border-line-strong bg-surface-2 text-ink"
+              "flex h-8 items-center gap-1.5 rounded-sm border px-2.5 text-xs font-medium transition-colors lg:hidden",
+              mobileSidebarOpen
+                ? "border-accent bg-surface-3 text-ink"
                 : "border-line bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink",
             )}
           >
-            <Sparkles size={13} className="text-accent" />
-            <span className="hidden sm:inline">
-              {activePreset ? activePreset.label : "Corridors"}
-            </span>
-            <span className="sm:hidden">Corridors</span>
-            <ChevronDown size={13} className={cn("transition-transform duration-200", corridorsOpen && "rotate-180")} />
+            <Activity size={13} className="text-accent" />
+            <span className="hidden sm:inline">Telemetry</span>
           </button>
 
-          {corridorsOpen && (
-            <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[270px] rounded-md border border-line bg-surface p-1.5 shadow-none">
-              <div className="overline px-2.5 py-1.5">
-                Quick highway presets
-              </div>
-              <div className="space-y-0.5">
-                {ROUTE_PRESETS.map((p) => {
-                  const isSelected = activePreset?.id === p.id;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      disabled={loading}
-                      onClick={() => {
-                        setRoute(p.origin, p.destination, p.via);
-                        setCorridorsOpen(false);
-                        void useDrishtiStore.getState().analyze();
-                      }}
-                      className={cn(
-                        "flex w-full items-center justify-between rounded-sm px-2.5 py-2 text-left text-xs transition-colors",
-                        isSelected
-                          ? "bg-surface-3 font-semibold text-accent"
-                          : "text-ink hover:bg-surface-2",
-                      )}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 truncate">
-                          <Route size={12} className="shrink-0 text-ink-2" />
-                          <span>{p.label}</span>
-                        </div>
-                        <div className="ml-4 truncate text-[10px] text-ink-2">{p.highway}</div>
-                      </div>
-                      {isSelected && <Check size={14} className="shrink-0 text-accent" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Help / Keyboard shortcuts popover */}
-        <div ref={helpRef} className="relative">
           <button
             type="button"
-            onClick={() => setHelpOpen((o) => !o)}
-            aria-expanded={helpOpen}
-            aria-label="Keyboard shortcuts and live API status"
-            title="Shortcuts & API status"
-            className={cn(
-              "flex h-9 w-9 items-center justify-center rounded-md border border-line text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink",
-              helpOpen ? "bg-surface-3 text-ink" : "bg-surface-2",
-            )}
+            onClick={() => enterCommand()}
+            title="Jump to All-India NHAI Highway Command"
+            className="flex h-8 items-center gap-1 rounded-sm border border-line bg-surface-2 px-2 text-[11px] font-medium text-ink-2 transition-colors hover:border-line-strong hover:bg-surface-3 hover:text-ink sm:px-3 sm:text-xs lg:h-9 lg:gap-1.5"
           >
-            <HelpCircle size={15} />
+            <span className="hidden sm:inline">NHAI Command</span>
+            <span className="sm:hidden">Command</span>
+            <ArrowUpRight size={13} aria-hidden="true" />
           </button>
 
-          {helpOpen && (
-            <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[350px] rounded-md border border-line bg-surface p-4 shadow-none">
+          {/* Corridors Dropdown */}
+          <div ref={corridorsRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setCorridorsOpen((o) => !o)}
+              aria-expanded={corridorsOpen}
+              className={cn(
+                "flex h-8 items-center gap-1.5 rounded-md border px-2 text-[11px] font-medium transition-colors sm:gap-2 sm:px-3 sm:text-xs lg:h-9",
+                activePreset
+                  ? "border-line-strong bg-surface-2 text-ink"
+                  : "border-line bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink",
+              )}
+            >
+              <Sparkles size={13} className="text-accent" />
+              <span className="hidden sm:inline">
+                {activePreset ? activePreset.label : "Corridors"}
+              </span>
+              <span className="sm:hidden">Routes</span>
+              <ChevronDown size={13} className={cn("transition-transform duration-200", corridorsOpen && "rotate-180")} />
+            </button>
+
+            {corridorsOpen && (
+              <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[260px] max-w-[calc(100vw-1rem)] rounded-md border border-line bg-surface p-1.5 shadow-none sm:w-[270px]">
+                <div className="overline px-2.5 py-1.5">
+                  Quick highway presets
+                </div>
+                <div className="space-y-0.5">
+                  {ROUTE_PRESETS.map((p) => {
+                    const isSelected = activePreset?.id === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        disabled={loading}
+                        onClick={() => {
+                          setRoute(p.origin, p.destination, p.via);
+                          setCorridorsOpen(false);
+                          void useDrishtiStore.getState().analyze();
+                        }}
+                        className={cn(
+                          "flex w-full items-center justify-between rounded-sm px-2.5 py-2 text-left text-xs transition-colors",
+                          isSelected
+                            ? "bg-surface-3 font-semibold text-accent"
+                            : "text-ink hover:bg-surface-2",
+                        )}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 truncate">
+                            <Route size={12} className="shrink-0 text-ink-2" />
+                            <span>{p.label}</span>
+                          </div>
+                          <div className="ml-4 truncate text-[10px] text-ink-2">{p.highway}</div>
+                        </div>
+                        {isSelected && <Check size={14} className="shrink-0 text-accent" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Help / Keyboard shortcuts popover */}
+          <div ref={helpRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setHelpOpen((o) => !o)}
+              aria-expanded={helpOpen}
+              aria-label="Keyboard shortcuts and live API status"
+              title="Shortcuts & API status"
+              className={cn(
+                "flex h-8 w-8 items-center justify-center rounded-md border border-line text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink lg:h-9 lg:w-9",
+                helpOpen ? "bg-surface-3 text-ink" : "bg-surface-2",
+              )}
+            >
+              <HelpCircle size={15} />
+            </button>
+
+            {helpOpen && (
+              <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[min(350px,calc(100vw-1rem))] rounded-md border border-line bg-surface p-4 shadow-none">
               <div className="overline">
                 Keyboard shortcuts
               </div>
@@ -343,10 +320,58 @@ export function TopBar() {
                     Running live on OSRM router + OpenFreeMap vector tiles.
                   </div>
                 )}
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
+      </div>
+
+      {/* Unified CAD Navigation Capsule (Row 2 on mobile, centered on lg+) */}
+      <div className="cad-grid-bg flex w-full min-w-0 items-center rounded-sm border border-line-strong bg-surface-2 p-1 shadow-none transition-colors focus-within:border-accent lg:order-2 lg:max-w-[620px] lg:flex-1">
+        <div className="flex min-w-0 flex-1 items-center">
+          <PlaceInput
+            inputId="topbar-origin"
+            icon={<Navigation size={13} className="text-accent" />}
+            placeholder="Origin"
+            value={origin}
+            onSelect={setOrigin}
+            borderless
+            className="min-w-0"
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={swapEndpoints}
+          disabled={!origin && !destination}
+          title="Swap origin and destination"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ArrowLeftRight size={13} />
+        </button>
+
+        <div className="flex min-w-0 flex-1 items-center">
+          <PlaceInput
+            inputId="topbar-destination"
+            icon={<MapPin size={13} className="text-ink-2" />}
+            placeholder="Destination"
+            value={destination}
+            onSelect={setDestination}
+            borderless
+            className="min-w-0"
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void analyze()}
+          disabled={loading || !origin || !destination}
+          className="cad-hatch flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-[#9E8F76] bg-[#191612] px-2.5 text-xs font-semibold text-ink transition-all hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-3 disabled:text-ink-3 sm:px-3.5"
+        >
+          {loading ? <Loader2 size={13} className="animate-spin" /> : null}
+          {loading ? "Analyzing…" : "Analyze"}
+        </button>
       </div>
     </header>
   );

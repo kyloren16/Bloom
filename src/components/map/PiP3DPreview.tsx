@@ -43,23 +43,24 @@ export function PiP3DPreview() {
     <button
       type="button"
       onClick={() => setActiveTab("cockpit")}
-      className="group pointer-events-auto absolute bottom-14 left-4 z-10 overflow-hidden rounded-md border border-line bg-surface p-1.5 text-left shadow-none transition-colors hover:border-accent"
+      className="group pointer-events-auto absolute bottom-3 left-3 z-10 overflow-hidden rounded-md border border-line bg-surface p-1 text-left shadow-none transition-colors hover:border-accent sm:bottom-14 sm:left-4 sm:p-1.5"
       title="Open interactive 3D Cockpit Simulator"
     >
-      <div className="relative h-[112px] w-[200px] overflow-hidden rounded-sm border border-line bg-canvas">
+      <div className="relative h-[82px] w-[146px] overflow-hidden rounded-sm border border-line bg-canvas sm:h-[112px] sm:w-[200px]">
         <canvas ref={canvasRef} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} className="block h-full w-full" aria-label="Live cockpit visibility preview" />
-        <div className="absolute left-2 top-2 inline-flex items-center gap-1.5 rounded bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink border border-line">
+        <div className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink sm:left-2 sm:top-2 sm:gap-1.5">
           <span ref={dotRef} className="h-1.5 w-1.5 rounded-full bg-safe" />
           <span className="font-mono tnum" ref={visRef} />
         </div>
-        <div className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded bg-surface text-ink-2 border border-line transition-colors group-hover:text-accent">
+        <div className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded border border-line bg-surface text-ink-2 transition-colors group-hover:text-accent sm:right-2 sm:top-2">
           <Maximize2 size={10} />
         </div>
       </div>
-      <div className="mt-1.5 flex items-center justify-between px-1 pb-0.5">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-ink group-hover:text-accent">
+      <div className="mt-1 flex items-center justify-between px-1 pb-0.5 sm:mt-1.5">
+        <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-ink group-hover:text-accent sm:text-[11px]">
           <Box size={12} className="text-accent" />
-          Click to enter 3D Cockpit
+          <span className="hidden sm:inline">Click to enter 3D Cockpit</span>
+          <span className="sm:hidden">3D Cockpit</span>
         </span>
       </div>
     </button>

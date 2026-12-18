@@ -159,7 +159,7 @@ export function CockpitHUD() {
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20" style={{ bottom: 100 }}>
       {/* HUD Visibility Toggle (Cinema / Clean Mode) + Active Lane Count */}
-      <div className="pointer-events-auto absolute left-4 top-4 z-30 flex items-center gap-2">
+      <div className="pointer-events-auto absolute left-2 top-13 z-30 flex items-center gap-2 sm:left-4 sm:top-4">
         <button
           type="button"
           onClick={toggleCockpitHud}
@@ -189,7 +189,7 @@ export function CockpitHUD() {
       {/* ---------------- LEFT DOCK: Unified Vehicle & Environment Capsule ---------------- */}
       <div
         className={cn(
-          "pointer-events-auto absolute left-4 top-14 flex w-[214px] flex-col gap-2 rounded-md border border-line bg-surface p-2.5 shadow-none transition-all duration-300",
+          "hud-scroll pointer-events-auto absolute left-2 top-23 flex max-h-[calc(100%-6.5rem)] w-[200px] flex-col gap-2 overflow-y-auto rounded-md border border-line bg-surface p-2.5 shadow-none transition-all duration-300 sm:left-4 sm:top-14 sm:max-h-none sm:w-[214px] sm:overflow-visible",
           (!hudVisible || reflexBusy) && "pointer-events-none -translate-x-4 opacity-0",
         )}
       >
@@ -333,7 +333,7 @@ export function CockpitHUD() {
       {/* ---------------- RIGHT DOCK: Unified Safety, Telemetry & Co-Pilot Capsule ---------------- */}
       <div
         className={cn(
-          "pointer-events-auto absolute right-4 top-14 flex w-[276px] flex-col gap-3 rounded-md border border-line bg-surface p-3 shadow-none transition-all duration-300",
+          "pointer-events-auto absolute right-4 top-14 hidden w-[276px] flex-col gap-3 rounded-md border border-line bg-surface p-3 shadow-none transition-all duration-300 md:flex",
           (!hudVisible || reflexBusy) && "pointer-events-none translate-x-4 opacity-0",
         )}
       >

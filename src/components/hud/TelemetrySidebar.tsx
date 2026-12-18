@@ -24,7 +24,6 @@ import { ROUTE_PRESETS } from "@/services/geocode";
 import { selectIsLoading, useDrishtiStore } from "@/store/useDrishtiStore";
 import { cn } from "@/utils/cn";
 import { buildRouteSnapshot, formatHourClock } from "@/utils/forecastOptimizer";
-import { GAP, SIDEBAR_W, TOPBAR_H } from "@/utils/layout";
 import { dangerColor, severityBadge, sightDistanceM, VEHICLE_SPECS } from "@/utils/physics";
 import { formatDuration, titleCase } from "@/utils/telemetry";
 
@@ -151,6 +150,8 @@ export function TelemetrySidebar() {
     vehicleClass,
     jumpToWorst,
     dismissError,
+    mobileSidebarOpen,
+    setMobileSidebarOpen,
   } = useDrishtiStore(
     useShallow((s) => ({
       analysis: s.analysis,
@@ -161,6 +162,8 @@ export function TelemetrySidebar() {
       vehicleClass: s.vehicleClass,
       jumpToWorst: s.jumpToWorst,
       dismissError: s.dismissError,
+      mobileSidebarOpen: s.mobileSidebarOpen,
+      setMobileSidebarOpen: s.setMobileSidebarOpen,
     })),
   );
   const loading = useDrishtiStore(selectIsLoading);
@@ -197,22 +200,44 @@ export function TelemetrySidebar() {
   ];
 
   return (
-    <aside
-      ref={scope}
-      data-workspace-sidebar
-      className="architectural-grid pointer-events-auto absolute bottom-4 left-4 z-20 flex flex-col overflow-hidden rounded-sm border border-line bg-surface shadow-none"
-      style={{ width: SIDEBAR_W, top: TOPBAR_H + GAP }}
-    >
-      {/* Route summary header */}
-      <div className="border-b border-line px-4 py-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="overline">Active waypoint telemetry</div>
-          {analysis && departureHourOffset > 0 && forecastTs && (
-            <span className="inline-flex items-center gap-1 rounded-sm border border-[#75532B] bg-[#1B140C] px-1.5 py-0.5 font-mono tnum text-[10px] font-medium text-[#E6A259]">
-              <Clock size={10} />+{departureHourOffset}h · {formatHourClock(forecastTs)}
-            </span>
-          )}
-        </div>
+    <>
+      {mobileSidebarOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setMobileSidebarOpen(false)}
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-[1px] lg:hidden"
+        />
+      )}
+      <aside
+        ref={scope}
+        data-workspace-sidebar
+        className={cn(
+          "architectural-grid pointer-events-auto flex flex-col overflow-hidden rounded-sm border border-line bg-surface shadow-none transition-transform duration-200",
+          "fixed inset-y-2 left-2 z-50 w-[min(92vw,380px)]",
+          mobileSidebarOpen ? "translate-x-0" : "-translate-x-[calc(100%+16px)]",
+          "lg:absolute lg:bottom-4 lg:left-4 lg:top-[80px] lg:z-20 lg:w-[380px] lg:translate-x-0",
+        )}
+      >
+        {/* Route summary header */}
+        <div className="border-b border-line px-4 py-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="overline">Active waypoint telemetry</div>
+            <div className="flex items-center gap-1.5">
+              {analysis && departureHourOffset > 0 && forecastTs && (
+                <span className="inline-flex items-center gap-1 rounded-sm border border-[#75532B] bg-[#1B140C] px-1.5 py-0.5 font-mono tnum text-[10px] font-medium text-[#E6A259]">
+                  <Clock size={10} />+{departureHourOffset}h · {formatHourClock(forecastTs)}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen(false)}
+                aria-label="Close telemetry panel"
+                className="flex h-6 w-6 items-center justify-center rounded-sm border border-line bg-surface-2 text-ink-2 hover:text-ink lg:hidden"
+              >
+                <X size={13} />
+              </button>
+            </div>
+          </div>
         {analysis ? (
           <>
             <div className="mt-1.5 line-clamp-2 text-sm font-medium leading-snug text-ink">
@@ -440,7 +465,8 @@ export function TelemetrySidebar() {
           </button>
         </div>
       )}
-    </aside>
+      </aside>
+    </>
   );
 }
 

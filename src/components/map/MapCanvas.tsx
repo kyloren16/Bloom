@@ -54,8 +54,8 @@ export function MapCanvas() {
       <PiP3DPreview />
 
       {/* Legend & map actions docked bottom-right above attribution */}
-      <div className="pointer-events-none absolute bottom-7 right-4 z-10 flex flex-col items-end gap-2">
-        <div className="pointer-events-auto flex items-center gap-3 rounded-sm border border-line bg-surface/95 px-3.5 py-1.5 font-mono text-[11px] text-ink-2">
+      <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex flex-col items-end gap-2 sm:bottom-7 sm:right-4">
+        <div className="pointer-events-auto hidden items-center gap-3 rounded-sm border border-line bg-surface/95 px-3.5 py-1.5 font-mono text-[11px] text-ink-2 sm:flex">
           <span className="flex items-center gap-1.5">
             <i className="h-1 w-3.5 rounded-full" style={{ background: COLOR_SAFE }} />
             Low
@@ -81,12 +81,12 @@ export function MapCanvas() {
           </span>
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             disabled={!analysis}
             onClick={() => window.dispatchEvent(new Event(RECENTER_EVENT))}
-            className="flex items-center gap-1.5 rounded-sm border border-line-strong bg-surface/95 px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:text-ink-3"
+            className="flex items-center gap-1.5 rounded-sm border border-line-strong bg-surface/95 px-2.5 py-1.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:text-ink-3 sm:px-3.5 sm:text-xs"
           >
             <Crosshair size={13} /> Recenter
           </button>
@@ -94,7 +94,7 @@ export function MapCanvas() {
             type="button"
             disabled={!analysis}
             onClick={() => window.dispatchEvent(new Event(FIT_EVENT))}
-            className="flex items-center gap-1.5 rounded-sm border border-line-strong bg-surface/95 px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:text-ink-3"
+            className="flex items-center gap-1.5 rounded-sm border border-line-strong bg-surface/95 px-2.5 py-1.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:text-ink-3 sm:px-3.5 sm:text-xs"
           >
             <Maximize2 size={13} /> Fit route
           </button>

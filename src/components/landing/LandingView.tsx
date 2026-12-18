@@ -159,31 +159,35 @@ export function LandingView() {
       </div>
 
       {/* Fixed Top Bar */}
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 h-16 border-b border-[#2A2620] bg-[#0D0C0B]/95">
-        <div className="mx-auto flex h-full w-full max-w-[1180px] items-center justify-between px-8">
-          <div className="flex min-w-0 items-center gap-3">
-            <BloomLogo className="h-11 w-11 shrink-0 drop-shadow-[0_0_12px_rgba(247,213,139,0.45)]" />
-            <span className="brand-title shrink-0 text-xl font-semibold tracking-tight text-[#F3EDE0]">Bloom</span>
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 h-14 border-b border-[#2A2620] bg-[#0D0C0B]/95 sm:h-16">
+        <div className="mx-auto flex h-full w-full max-w-[1180px] items-center justify-between gap-2 px-4 sm:px-8">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <BloomLogo className="h-9 w-9 shrink-0 drop-shadow-[0_0_12px_rgba(247,213,139,0.45)] sm:h-11 sm:w-11" />
+            <span className="brand-title shrink-0 text-lg font-semibold tracking-tight text-[#F3EDE0] sm:text-xl">Bloom</span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5">
             <button
               type="button"
               disabled={departing}
               onClick={() => enterCommand()}
-              className="pointer-events-auto flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-[#2E2E32] bg-[#141416] px-3.5 py-1.5 text-xs font-medium text-[#EDEDED] transition-colors hover:bg-[#1E1E22] disabled:cursor-not-allowed disabled:opacity-50"
+              className="pointer-events-auto flex h-8 shrink-0 items-center gap-1 rounded-sm border border-[#2E2E32] bg-[#141416] px-2.5 py-1 text-[11px] font-medium text-[#EDEDED] transition-colors hover:bg-[#1E1E22] disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-xs"
               title="Open All-India NHAI Highway Command Dashboard"
             >
-              NHAI Command <ArrowUpRight size={13} aria-hidden="true" />
+              <span className="hidden sm:inline">NHAI Command</span>
+              <span className="sm:hidden">Command</span>
+              <ArrowUpRight size={13} aria-hidden="true" />
             </button>
             <button
               type="button"
               disabled={departing}
               onClick={() => launchWithTransition(false)}
-              className="pointer-events-auto flex h-9 shrink-0 items-center gap-2 rounded-sm border border-[#5D5344] bg-[#141210] px-3.5 text-xs font-medium text-[#F3EDE0] transition-colors hover:border-[#9E8F76] hover:bg-[#1F1C18] disabled:cursor-not-allowed disabled:opacity-50"
+              className="pointer-events-auto flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-[#5D5344] bg-[#141210] px-2.5 text-[11px] font-medium text-[#F3EDE0] transition-colors hover:border-[#9E8F76] hover:bg-[#1F1C18] disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:gap-2 sm:px-3.5 sm:text-xs"
               title={analysis ? "Open active route map" : "Open route map"}
             >
-              Open map <ArrowUpRight size={14} aria-hidden="true" />
+              <span className="hidden sm:inline">Open map</span>
+              <span className="sm:hidden">Map</span>
+              <ArrowUpRight size={14} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -194,17 +198,17 @@ export function LandingView() {
         {/* Section 0: 100vh Hero (unchanged layout; Analyze route jumps straight to map) */}
         <main
           ref={heroRef}
-          className="pointer-events-none relative flex h-screen items-end px-6 pb-8 pt-24 sm:px-8 md:pb-[7vh]"
+          className="pointer-events-none relative flex min-h-screen items-end px-4 pb-6 pt-20 sm:px-8 sm:pb-8 sm:pt-24 md:pb-[7vh]"
         >
           <div className="mx-auto w-full max-w-[1180px]">
-            <div ref={headlineRef} className="flex items-center gap-4 sm:gap-6">
-              <BloomLogo className="h-16 w-16 shrink-0 text-[#E8DEC8] drop-shadow-[0_0_20px_rgba(247,213,139,0.28)] sm:h-24 sm:w-24" />
-              <h1 className="font-display max-w-[850px] text-[clamp(3.25rem,6.7vw,7rem)] leading-[1.02] tracking-[-0.035em] text-[#F4EFE4]">
+            <div ref={headlineRef} className="flex items-center gap-3 sm:gap-6">
+              <BloomLogo className="h-12 w-12 shrink-0 text-[#E8DEC8] drop-shadow-[0_0_20px_rgba(247,213,139,0.28)] sm:h-24 sm:w-24" />
+              <h1 className="font-display max-w-[850px] text-[clamp(2.25rem,8.5vw,7rem)] leading-[1.02] tracking-[-0.035em] text-[#F4EFE4]">
                 <span className="block">Leave no route</span>{" "}
                 <span className="block">to chance.</span>
               </h1>
             </div>
-            <p ref={subtitleRef} className="mt-5 max-w-[710px] text-base leading-relaxed text-[#C2B9A8] md:text-lg">
+            <p ref={subtitleRef} className="mt-3 max-w-[710px] text-sm leading-relaxed text-[#C2B9A8] sm:mt-5 sm:text-base md:text-lg">
               Bloom is an autonomous visibility &amp; collision-risk engine: it maps your entire highway route,
               evaluates ground-level smog &amp; hazard parameters, and drafts the safest path forward.
             </p>
@@ -212,7 +216,7 @@ export function LandingView() {
             <form
               ref={commandRef}
               onSubmit={handleSubmit}
-              className="pointer-events-auto relative mt-8 grid grid-cols-1 items-end gap-2.5 rounded-sm border border-[#453E33] bg-[#0F0E0C]/92 p-3 md:grid-cols-[minmax(0,1fr)_36px_minmax(0,1fr)_auto]"
+              className="pointer-events-auto relative mt-5 grid grid-cols-1 items-end gap-2 rounded-sm border border-[#453E33] bg-[#0F0E0C]/92 p-2.5 sm:mt-8 sm:gap-2.5 sm:p-3 md:grid-cols-[minmax(0,1fr)_36px_minmax(0,1fr)_auto]"
             >
               {/* CAD Corner Brackets */}
               <span className="pointer-events-none absolute -left-px -top-px h-2.5 w-2.5 border-l-2 border-t-2 border-[#B9AA8B]" />

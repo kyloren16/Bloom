@@ -130,11 +130,15 @@ interface DrishtiState {
   isFullscreen: boolean;
   /** Whether the floating HUD control capsules in the 3D cockpit view are visible. */
   cockpitHudVisible: boolean;
+  /** Mobile (< lg) telemetry drawer visibility. */
+  mobileSidebarOpen: boolean;
 
   // Actions
   setFullscreen: (v: boolean) => void;
   setCockpitHudVisible: (v: boolean) => void;
   toggleCockpitHud: () => void;
+  setMobileSidebarOpen: (v: boolean) => void;
+  toggleMobileSidebar: () => void;
   setAppStage: (stage: AppStage, options?: { syncHash?: boolean }) => void;
   enterCommand: (options?: { syncHash?: boolean }) => void;
   setCommandOverlayActive: (active: boolean) => void;
@@ -223,9 +227,12 @@ export const useDrishtiStore = create<DrishtiState>()(
     reactionTestState: initialReactionState(),
     isFullscreen: false,
     cockpitHudVisible: true,
+    mobileSidebarOpen: false,
     setFullscreen: (isFullscreen) => set({ isFullscreen }),
     setCockpitHudVisible: (cockpitHudVisible) => set({ cockpitHudVisible }),
     toggleCockpitHud: () => set((s) => ({ cockpitHudVisible: !s.cockpitHudVisible })),
+    setMobileSidebarOpen: (mobileSidebarOpen) => set({ mobileSidebarOpen }),
+    toggleMobileSidebar: () => set((s) => ({ mobileSidebarOpen: !s.mobileSidebarOpen })),
 
     setAppStage: (appStage, options) => {
       if (options?.syncHash !== false) syncCommandHash(appStage);
@@ -516,7 +523,7 @@ export const useDrishtiStore = create<DrishtiState>()(
       if (!analysis) return;
       const wp = analysis.waypoints[waypointIndex];
       if (!wp) return;
-      set({ activeTab: "cockpit", playing: false });
+      set({ activeTab: "cockpit", playing: false, mobileSidebarOpen: false });
       jumpToProgress(wp.distanceKm / Math.max(0.01, analysis.distanceKm), 0.9);
     },
 
