@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { latLngToCell, cellToLatLng } from 'h3-js';
 import { config, corridors } from '../config.js';
 import { get, set, cacheStats } from '../cache.js';
-import { distanceKm, validPoint } from '../geo.js';
+import { distanceKm, upstreamRetryDelayMs, validPoint } from '../geo.js';
 import { analyzeAtmosphere } from './atmosphere.js';
 import { analyzeRoads } from './roads.js';
 import { fetchCurrentAtmosphereBatch } from '../services/openMeteo.js';
@@ -116,13 +116,7 @@ function calcDangerScore(
 }
 
 let gridPending = null;
-let retryGridAt = 0;
-
-function gridRateLimitError() {
-  const error = new Error('Nationwide telemetry temporarily unavailable: Open-Meteo rate limit');
-  error.status = 503;
-  return error;
-}
+let gridCooldown = null;
 
 /** Reuse one refresh across concurrent reads or the scheduled prewarm call. */
 export async function refreshNhGrid(force = false) {
@@ -140,7 +134,7 @@ export async function refreshNhGrid(force = false) {
     };
   }
   if (!gridPending) {
-    if (Date.now() < retryGridAt) throw gridRateLimitError();
+    if (gridCooldown && Date.now() < gridCooldown.until) throw gridCooldown.error;
     gridPending = buildNhGrid().finally(() => {
       gridPending = null;
     });
@@ -175,13 +169,14 @@ async function buildNhGrid() {
     try {
       anchorAtmospheres.push(...await fetchCurrentAtmosphereBatch(batch));
     } catch (error) {
-      if (error.upstreamStatus !== 429) throw error;
-      const retrySeconds = Number(error.upstreamRetryAfter);
-      const retryDelay = Number.isFinite(retrySeconds)
-        ? retrySeconds * 1000
-        : Date.parse(error.upstreamRetryAfter) - Date.now();
-      retryGridAt = Date.now() + Math.max(60_000, retryDelay || 0);
-      throw gridRateLimitError();
+      if (![429, 502, 503, 504].includes(error.upstreamStatus)) throw error;
+      const unavailable = new Error(`Nationwide telemetry temporarily unavailable (${error.message})`, { cause: error });
+      unavailable.status = 503;
+      gridCooldown = {
+        until: Date.now() + Math.max(60_000, upstreamRetryDelayMs(error.upstreamRetryAfter)),
+        error: unavailable,
+      };
+      throw unavailable;
     }
   }
   const [stations, reports, allBlackspots] = await Promise.all([

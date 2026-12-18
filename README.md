@@ -99,7 +99,7 @@ The public HTTPS API, the SQS-to-DynamoDB writes, and an `NH-52` history query w
 
 ### Cold starts and rate limits
 
-The nationwide grid fetches weather and air quality in batches of up to 40 locations with a 10-second pause between batches. A cold refresh for the prepared dataset has about six and a half minutes of pacing delays, plus time for network calls and processing. Warm the grid before a demo, then open `/#command`. Cached results are reused for 35 minutes. After an Open-Meteo rate limit, the API returns `503` during a cooldown and avoids immediately repeating the full request. Check the API logs before retrying an unsuccessful refresh.
+The nationwide grid fetches weather and air quality in batches of up to 40 locations with a 10-second pause between batches. A cold refresh for the prepared dataset has about six and a half minutes of pacing delays, plus time for network calls and processing. Warm the grid before a demo, then open `/#command`. Cached results are reused for 35 minutes. Bloom retries temporary provider outages within the affected batch. If retries fail or Open-Meteo rate-limits a request, the API returns `503` during a cooldown. Check the API logs before retrying an unsuccessful refresh.
 
 ### Tests
 

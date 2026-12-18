@@ -18,3 +18,10 @@ export async function fetchJson(url, options = {}) {
   }
   return response.json();
 }
+
+export function upstreamRetryDelayMs(header) {
+  if (!header) return 0;
+  const seconds = Number(header);
+  const milliseconds = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - Date.now();
+  return Math.max(0, milliseconds || 0);
+}

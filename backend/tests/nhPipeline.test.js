@@ -28,6 +28,8 @@ test('official GeoJSON import feeds the grid and the protected refresh endpoint'
   const now = Math.round(Date.now() / 3_600_000) * 3600;
   let rateLimited = false;
   let currentRequests = 0;
+  let weatherRequests = 0;
+  let airRequests = 0;
   globalThis.fetch = async (url, options) => {
     const address = String(url);
     if (address.startsWith('http://127.0.0.1:')) return originalFetch(url, options);
@@ -35,7 +37,10 @@ test('official GeoJSON import feeds the grid and the protected refresh endpoint'
     const air = address.includes('air-quality');
     if (address.includes('&current=')) {
       currentRequests++;
+      if (air) airRequests++;
+      else weatherRequests++;
       if (rateLimited) return { ok: false, status: 429, headers: new Headers({ 'Retry-After': '120' }) };
+      if (!air && weatherRequests === 1) return { ok: false, status: 503 };
       const current = air
         ? { time: now, pm2_5: 90, pm10: 120, us_aqi: 120 }
         : { time: now, visibility: 30, relative_humidity_2m: 95, precipitation: 0, temperature_2m: 20, weather_code: 0 };
@@ -53,6 +58,8 @@ test('official GeoJSON import feeds the grid and the protected refresh endpoint'
   try {
     const gridResponse = await originalFetch(`${base}/api/command/nh-grid`);
     assert.equal(gridResponse.status, 200);
+    assert.equal(weatherRequests, 2);
+    assert.equal(airRequests, 1);
     assert.match(gridResponse.headers.get('x-cache-stats'), /^hits=0;misses=/);
     const grid = await gridResponse.json();
     assert.equal(grid.pipeline.coverage, 'imported');

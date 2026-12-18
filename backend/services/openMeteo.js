@@ -1,4 +1,5 @@
-import { fetchJson } from '../geo.js';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fetchJson, upstreamRetryDelayMs } from '../geo.js';
 import { aqiToPm25 } from './groundSensors.js';
 
 const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast';
@@ -78,6 +79,21 @@ export async function fetchAtmosphereBatch(points) {
   return result;
 }
 
+const transientGatewayStatuses = new Set([502, 503, 504]);
+
+async function fetchCurrentConditions(url) {
+  for (const backoff of [2000, 10_000]) {
+    try {
+      return await fetchJson(url);
+    } catch (error) {
+      const pause = Math.max(backoff, upstreamRetryDelayMs(error.upstreamRetryAfter));
+      if (!transientGatewayStatuses.has(error.upstreamStatus) || pause > 30_000) throw error;
+      await delay(pause);
+    }
+  }
+  return fetchJson(url);
+}
+
 /** Current-only weather and CAMS readings for the nationwide H3 grid. */
 export async function fetchCurrentAtmosphereBatch(points) {
   if (!points.length) return [];
@@ -86,8 +102,8 @@ export async function fetchCurrentAtmosphereBatch(points) {
     const chunk = points.slice(start, start + 40);
     const coords = `latitude=${chunk.map(point => point.lat.toFixed(4)).join(',')}&longitude=${chunk.map(point => point.lng.toFixed(4)).join(',')}`;
     const [weather, air] = await Promise.all([
-      fetchJson(`${WEATHER_URL}?${coords}&current=visibility,relative_humidity_2m,precipitation,temperature_2m,weather_code&timeformat=unixtime&timezone=Asia%2FKolkata`),
-      fetchJson(`${AIR_URL}?${coords}&current=pm2_5,pm10,us_aqi&timeformat=unixtime&timezone=Asia%2FKolkata`),
+      fetchCurrentConditions(`${WEATHER_URL}?${coords}&current=visibility,relative_humidity_2m,precipitation,temperature_2m,weather_code&timeformat=unixtime&timezone=Asia%2FKolkata`),
+      fetchCurrentConditions(`${AIR_URL}?${coords}&current=pm2_5,pm10,us_aqi&timeformat=unixtime&timezone=Asia%2FKolkata`),
     ]);
     const weatherLocations = asArray(weather);
     const airLocations = asArray(air);
