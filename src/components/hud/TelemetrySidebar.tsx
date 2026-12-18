@@ -212,10 +212,12 @@ export function TelemetrySidebar() {
         ref={scope}
         data-workspace-sidebar
         className={cn(
-          "architectural-grid pointer-events-auto flex flex-col overflow-hidden rounded-sm border border-line bg-surface shadow-none transition-transform duration-200",
+          "architectural-grid flex flex-col overflow-hidden rounded-sm border border-line bg-surface shadow-none transition-transform duration-200",
           "fixed inset-y-2 left-2 z-50 w-[min(92vw,380px)]",
-          mobileSidebarOpen ? "translate-x-0" : "-translate-x-[calc(100%+16px)]",
-          "lg:absolute lg:bottom-4 lg:left-4 lg:top-[80px] lg:z-20 lg:w-[380px] lg:translate-x-0",
+          mobileSidebarOpen
+            ? "pointer-events-auto translate-x-0"
+            : "pointer-events-none -translate-x-[calc(100%+16px)]",
+          "lg:pointer-events-auto lg:absolute lg:bottom-4 lg:left-4 lg:top-[80px] lg:z-20 lg:w-[380px] lg:translate-x-0",
         )}
       >
         {/* Route summary header */}
@@ -232,9 +234,9 @@ export function TelemetrySidebar() {
                 type="button"
                 onClick={() => setMobileSidebarOpen(false)}
                 aria-label="Close telemetry panel"
-                className="flex h-6 w-6 items-center justify-center rounded-sm border border-line bg-surface-2 text-ink-2 hover:text-ink lg:hidden"
+                className="flex h-8 w-8 items-center justify-center rounded-sm border border-line bg-surface-2 text-ink-2 hover:text-ink lg:hidden"
               >
-                <X size={13} />
+                <X size={15} />
               </button>
             </div>
           </div>

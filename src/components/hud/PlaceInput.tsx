@@ -140,7 +140,7 @@ export function PlaceInput({
               setResults([]);
               setOpen(false);
             }}
-            className="shrink-0 text-ink-2 transition-colors hover:text-ink"
+            className="-m-1 shrink-0 p-1 text-ink-2 transition-colors hover:text-ink"
             aria-label={`Clear ${placeholder}`}
           >
             <X size={14} />

@@ -279,10 +279,25 @@ function WorkspaceShell() {
     const shell = wrapRef.current;
     const sidebar = shell.querySelector("[data-workspace-sidebar]");
     const scrubber = shell.querySelector("[data-workspace-scrubber]");
+    const isDesktop = window.matchMedia("(min-width: 1024px)").matches;
     const entrance = gsap.timeline({ defaults: { ease: "power3.out" } });
     entrance.fromTo(shell, { opacity: 0 }, { opacity: 1, duration: 0.45 }, 0);
-    if (sidebar) entrance.fromTo(sidebar, { x: -24, opacity: 0 }, { x: 0, opacity: 1, duration: 0.45 }, 0);
-    if (scrubber) entrance.fromTo(scrubber, { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45 }, 0);
+    if (sidebar && isDesktop) {
+      entrance.fromTo(
+        sidebar,
+        { x: -24, opacity: 0 },
+        { x: 0, opacity: 1, duration: 0.45, clearProps: "transform" },
+        0,
+      );
+    }
+    if (scrubber) {
+      entrance.fromTo(
+        scrubber,
+        { y: 20, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.45, clearProps: "transform" },
+        0,
+      );
+    }
     return () => { entrance.kill(); };
   }, []);
   return (
