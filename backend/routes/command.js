@@ -1,29 +1,18 @@
 import { Router } from 'express';
-import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
-import { latLngToCell } from 'h3-js';
+import { latLngToCell, cellToLatLng } from 'h3-js';
 import { config } from '../config.js';
 import { get, set, cacheStats } from '../cache.js';
 import { distanceKm, validPoint } from '../geo.js';
 import { analyzeAtmosphere } from './atmosphere.js';
 import { analyzeRoads } from './roads.js';
-import { fetchAtmosphereBatch } from '../services/openMeteo.js';
+import { fetchCurrentAtmosphereBatch } from '../services/openMeteo.js';
 import { groundStations, metarReports, nearestStation, nearestMetar, aqiToPm25 } from '../services/groundSensors.js';
 import { fuseVisibility } from '../services/visibilityPhysics.js';
-import { findBlackspots, localBlackspots, nearbySpots, osStatus } from '../services/opensearch.js';
-import { publish } from '../services/kafka.js';
+import { findBlackspots, nearbySpots, osStatus, nationalOverview } from '../services/opensearch.js';
+import { publish } from '../services/events.js';
+import { loadNhSegments } from '../services/nhGeometry.js';
 
 export const router = Router();
-
-const nhDataPath = fileURLToPath(new URL('../../src/data/national_highways.json', import.meta.url));
-let nhCache = null;
-
-async function loadCorridors() {
-  if (nhCache) return nhCache;
-  const raw = JSON.parse(await readFile(nhDataPath, 'utf8'));
-  nhCache = raw.corridors || [];
-  return nhCache;
-}
 
 function safeSpeedEstimate(visibilityM, maxspeed, precipitation, humidity) {
   const mu = precipitation > 0 || humidity >= 92 || visibilityM < 1000 ? 0.45 : 0.7;
@@ -79,40 +68,15 @@ function calcDangerScore(segment, visibilityM, pm25, pm10, precipitation, humidi
   return { dangerScore, safeSpeedKmh, mu };
 }
 
-function buildSegmentsFromCorridors(corridors) {
-  const segments = [];
-  for (const c of corridors) {
-    for (let i = 0; i < c.points.length - 1; i++) {
-      const [lat1, lng1] = c.points[i];
-      const [lat2, lng2] = c.points[i + 1];
-      const lat = Number(((lat1 + lat2) / 2).toFixed(4));
-      const lng = Number(((lng1 + lng2) / 2).toFixed(4));
-      segments.push({
-        id: `${c.nh.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${i}`,
-        nh: c.nh,
-        name: c.name,
-        lat,
-        lng,
-        h3Res4: latLngToCell(lat, lng, 4),
-        maxspeed: c.maxspeed,
-        lanes: c.lanes,
-        width: c.width || 7.5,
-        divided: c.divided,
-        surface: c.surface || 'asphalt',
-        smoothness: c.smoothness || 'good',
-      });
-    }
-  }
-  return segments;
-}
+let gridPending = null;
 
-/** GET /api/command/nh-grid -> All-India NH H3 Resolution-4 telemetry grid */
-router.get('/nh-grid', async (_req, res) => {
+/** Reuse one refresh across concurrent reads or the scheduled prewarm call. */
+export async function refreshNhGrid(force = false) {
   const cacheKey = 'cmd:nh-grid:v4';
-  const cached = await get(cacheKey);
+  const cached = force ? null : await get(cacheKey);
   if (cached) {
     const cs = cacheStats();
-    res.json({
+    return {
       ...cached,
       pipeline: {
         ...cached.pipeline,
@@ -120,12 +84,14 @@ router.get('/nh-grid', async (_req, res) => {
         cacheHitRate: cs.hitRate,
         fromCache: true,
       },
-    });
-    return;
+    };
   }
+  if (!gridPending) gridPending = buildNhGrid().finally(() => { gridPending = null; });
+  return gridPending;
+}
 
-  const corridors = await loadCorridors();
-  const segments = buildSegmentsFromCorridors(corridors);
+async function buildNhGrid() {
+  const { segments, coverage, sourceUrl } = await loadNhSegments();
 
   // Deduplicate into H3 Res-4 cells (~22 km edge centroids)
   const cellMap = new Map();
@@ -135,64 +101,36 @@ router.get('/nh-grid', async (_req, res) => {
     }
   }
 
-  const allBlackspots = await localBlackspots().catch(() => []);
-
-  // Sub-sample spatial grid (every ~130 km) for rapid Open-Meteo batch, then assign each Res-4 cell its nearest reading
   const cellList = [...cellMap.values()];
-  const anchors = [];
-  for (const c of cellList) {
-    if (!anchors.some((a) => distanceKm(a, c) < 130)) anchors.push(c);
+  const anchors = cellList.map(c => {
+    const [lat, lng] = cellToLatLng(c.h3Res4);
+    return { lat, lng };
+  });
+  const batches = [];
+  for (let i = 0; i < anchors.length; i += 40) batches.push(anchors.slice(i, i + 40));
+  const anchorAtmospheres = [];
+  for (let i = 0; i < batches.length; i += 3) {
+    const wave = await Promise.all(batches.slice(i, i + 3).map(fetchCurrentAtmosphereBatch));
+    anchorAtmospheres.push(...wave.flat());
   }
-
-  let anchorAtmospheres = [];
-  let stations = [];
-  let reports = [];
-  try {
-    const chunkResults = [];
-    for (let i = 0; i < anchors.length; i += 40) {
-      const slice = anchors.slice(i, i + 40);
-      const batch = await fetchAtmosphereBatch(slice);
-      chunkResults.push(...batch);
-    }
-    anchorAtmospheres = chunkResults;
-    [stations, reports] = await Promise.all([
-      groundStations(anchors).catch(() => []),
-      metarReports().catch(() => []),
-    ]);
-  } catch (e) {
-    console.warn('NH Command grid live feed fallback:', e.message);
-  }
+  const [stations, reports, allBlackspots] = await Promise.all([
+    groundStations(anchors).catch(() => []),
+    metarReports().catch(() => []),
+    findBlackspots(cellList).catch(() => []),
+  ]);
 
   const cells = {};
   const alerts = [];
 
-  for (const c of cellList) {
-    let slot = null;
-    if (anchorAtmospheres.length === anchors.length && anchors.length > 0) {
-      let bestIdx = 0;
-      let bestDist = Infinity;
-      for (let i = 0; i < anchors.length; i++) {
-        const d = distanceKm(c, anchors[i]);
-        if (d < bestDist) {
-          bestDist = d;
-          bestIdx = i;
-        }
-      }
-      slot = anchorAtmospheres[bestIdx]?.hourly?.[0] || null;
-    }
+  for (const [index, c] of cellList.entries()) {
+    const slot = anchorAtmospheres[index];
+    if (!slot) throw new Error(`Missing live atmosphere for NH cell ${c.h3Res4}`);
 
     const station = nearestStation(c, stations);
     const metar = nearestMetar(c, reports);
-    const air = slot
-      ? { pm2_5: station ? aqiToPm25(station.aqi) : slot.pm2_5, pm10: slot.pm10, usAqi: station ? station.aqi : slot.usAqi }
-      : { pm2_5: 48, pm10: 82, usAqi: 130 };
-    const weatherSlot = slot || {
-      visibility: 4200,
-      humidity: 58,
-      precipitation: 0,
-      temperature: 22,
-      weatherCode: 0,
-    };
+    const pm25 = station ? aqiToPm25(station.aqi) : slot.pm2_5;
+    const air = { pm2_5: pm25, pm10: Math.max(slot.pm10, pm25), usAqi: station ? station.aqi : slot.usAqi };
+    const weatherSlot = slot;
 
     const fused = fuseVisibility(weatherSlot, air, metar);
     let nearestBsDistKm = null;
@@ -223,8 +161,15 @@ router.get('/nh-grid', async (_req, res) => {
       dangerScore,
       safeSpeedKmh,
       mu,
-      airSource: station ? 'cpcb_ground' : slot ? 'cams_model' : 'baseline',
+      airSource: station ? 'cpcb_ground' : 'cams_model',
     };
+
+    publish('corridor.telemetry.raw', {
+      lat: c.lat, lng: c.lng, h3: c.h3Res4, timestamp: new Date().toISOString(),
+      effectiveVisibilityM: fused.effectiveVisibilityM, drivingSightRangeM: fused.drivingSightRangeM,
+      pm2_5: fused.pm2_5, pm10: fused.pm10, dangerScore,
+      airSource: station ? 'cpcb_ground' : 'cams_model', coverage,
+    });
 
     if (dangerScore >= 45 || fused.pm2_5 >= 140 || fused.effectiveVisibilityM <= 800) {
       alerts.push({
@@ -245,7 +190,7 @@ router.get('/nh-grid', async (_req, res) => {
   alerts.sort((a, b) => b.dangerScore - a.dangerScore || b.pm2_5 - a.pm2_5);
 
   const segmentH3Map = {};
-  for (const s of segments) segmentH3Map[s.id] = s.h3Res4;
+  if (coverage === 'sample_corridors') for (const s of segments) segmentH3Map[s.id] = s.h3Res4;
 
   const openSearchStatus = await osStatus().catch(() => 'offline');
   const cs = cacheStats();
@@ -262,15 +207,31 @@ router.get('/nh-grid', async (_req, res) => {
       cellCount: Object.keys(cells).length,
       syncedAt: new Date().toISOString(),
       fromCache: false,
+      coverage,
+      sourceUrl,
+      segmentCount: segments.length,
     },
   };
 
-  if (alerts[0] && alerts[0].dangerScore >= 75) {
-    publish('danger.alerts.high', alerts[0]);
+  for (const alert of alerts) if (alert.dangerScore >= 75) {
+    publish('danger.alerts.high', { ...alert, timestamp: new Date().toISOString() });
   }
 
-  await set(cacheKey, payload, config.ttl.atmosphere);
-  res.json(payload);
+  await set('cmd:nh-grid:v4', payload, config.ttl.nhGrid);
+  return payload;
+}
+
+router.get('/nh-grid', async (_req, res) => res.json(await refreshNhGrid()));
+
+router.get('/overview', async (_req, res) => {
+  try {
+    const overview = await nationalOverview();
+    if (overview) return res.json({ status: 'ok', ...overview });
+  } catch (error) {
+    console.warn('OpenSearch overview unavailable:', error.message);
+  }
+  const grid = await get('cmd:nh-grid:v4');
+  res.json({ status: 'history_unavailable', totalTelemetry: 0, trend: [], alerts: grid?.alerts || [] });
 });
 
 /** GET /api/command/point?lat=...&lng=...&nh=... -> Stage 2 inspection (OSM + ground sensors + blackspot) */

@@ -52,6 +52,9 @@ export interface NhCommandPipeline {
   cellCount: number;
   syncedAt: string;
   fromCache?: boolean;
+  coverage?: "imported" | "sample_corridors";
+  sourceUrl?: string;
+  segmentCount?: number;
 }
 
 export interface NhCommandGridResponse {
@@ -112,15 +115,42 @@ function hydrateGeoJson(base: NhFeatureCollection, payload: NhCommandGridRespons
  * Gracefully falls back to live browser Open-Meteo sampling across NH corridors when the backend is offline.
  */
 export async function fetchNhCommandGrid(signal?: AbortSignal): Promise<NhHydratedCommandData> {
-  const baseGeoJson = buildBaseNhGeoJson();
+  const sampleGeoJson = buildBaseNhGeoJson();
+  const gridRequest = fetch(`${API_BASE}/command/nh-grid`, {
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(7000)]) : AbortSignal.timeout(7000),
+  }).then(response => ({ response }), error => ({ error }));
+  const geojsonUrl = import.meta.env.VITE_NH_GEOJSON_URL?.trim();
+  let baseGeoJson = sampleGeoJson;
+  if (geojsonUrl) {
+    try {
+      const response = await fetch(geojsonUrl, {
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12_000)]) : AbortSignal.timeout(12_000),
+      });
+      if (!response.ok) throw new Error(`NH geometry HTTP ${response.status}`);
+      const collection = await response.json() as NhFeatureCollection;
+      if (collection.type !== "FeatureCollection" || !Array.isArray(collection.features) || !collection.features.length) {
+        throw new Error("NH geometry response is incomplete");
+      }
+      baseGeoJson = collection;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+    }
+  }
 
   try {
-    const res = await fetch(`${API_BASE}/command/nh-grid`, {
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(7000)]) : AbortSignal.timeout(7000),
-    });
+    const gridResult = await gridRequest;
+    if ("error" in gridResult) throw gridResult.error;
+    const res = gridResult.response;
     if (res.ok) {
       const payload = (await res.json()) as NhCommandGridResponse;
       if (payload?.cells && Object.keys(payload.cells).length > 0) {
+        const matched = baseGeoJson.features.filter((feature) =>
+          Boolean(payload.cells[payload.segmentH3Map?.[feature.properties.id] ?? feature.properties.h3Res4]),
+        ).length;
+        if (matched < baseGeoJson.features.length * 0.9) {
+          if (payload.pipeline?.coverage === "sample_corridors") baseGeoJson = sampleGeoJson;
+          else throw new Error("NH geometry and telemetry grid use different source versions");
+        }
         return {
           geojson: hydrateGeoJson(baseGeoJson, payload),
           alerts: payload.alerts ?? [],
@@ -133,6 +163,7 @@ export async function fetchNhCommandGrid(signal?: AbortSignal): Promise<NhHydrat
   }
 
   // Fallback: direct live Open-Meteo weather + air quality across representative NH anchors
+  baseGeoJson = sampleGeoJson;
   const anchors = getNhSampleAnchors();
   try {
     const [weather, air] = await Promise.all([
@@ -228,6 +259,8 @@ export async function fetchNhCommandGrid(signal?: AbortSignal): Promise<NhHydrat
         cellCount: Object.keys(cells).length,
         syncedAt: new Date().toISOString(),
         fromCache: false,
+        coverage: "sample_corridors",
+        segmentCount: features.length,
       },
     };
   } catch (err) {
@@ -243,6 +276,8 @@ export async function fetchNhCommandGrid(signal?: AbortSignal): Promise<NhHydrat
         cellCount: baseGeoJson.features.length,
         syncedAt: new Date().toISOString(),
         fromCache: false,
+        coverage: "sample_corridors",
+        segmentCount: baseGeoJson.features.length,
       },
     };
   }

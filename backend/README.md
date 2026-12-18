@@ -1,20 +1,35 @@
-# Dyaus API
+# Dyaus backend
 
-Requires Node.js 22. From `backend/`, run `npm install` and `npm run dev`. No credentials are required: routing uses OSRM, place search uses Nominatim, weather and air forecasts use Open-Meteo, cache uses memory, and blackspots use the bundled GeoJSON.
+Node.js 22 / Express 5. Run `npm install` and `npm run dev` from this directory for the local API. Without AWS settings, routes use OSRM, air and weather use Open-Meteo, the cache is in memory, and blackspots use the bundled approximate North India centroids. Bedrock briefs are intentionally deferred.
 
-Copy `.env.example` to `.env` to configure optional Google, WAQI, Valkey, Redpanda, and OpenSearch services. The server reads environment variables; load `.env` through your process manager or shell. `GET /api/health` reports which optional services are active.
+## Nationwide highway geometry
 
-The frontend calls `/api/atmosphere` and `/api/anchor` first. When the backend is unavailable, it uses its direct Open-Meteo path with a local PM-based visual visibility estimate for route safety and rendering; ground sensors are unavailable in that mode. Local Vite proxies `/api` to port 3000. For a separately hosted frontend, set `VITE_DRISHTI_API_BASE_URL` to the public API URL ending in `/api` when building the frontend, and add that frontend origin to `ALLOWED_ORIGINS`.
+The checked-in `src/data/national_highways.json` is a **10-corridor sample**, not a nationwide government dataset. Obtain an authorized GeoJSON or GeoJSONL export of the National Highways Network layer from [PM GatiShakti Public](https://ugi.pmgatishakti.gov.in/) or another official government source. Keep its source URL and license with the export. The government portal may require registration; this repository does not scrape it or assert that sample corridors are official coverage.
 
-API requests:
+Run `npm run prep:nh -- path/to/official-export.geojson` to generate `backend/data/nh-national.geojson` (relative to the repository root). The importer accepts `FeatureCollection` GeoJSON or one Feature per line in GeoJSONL, reads NH number and optional road attributes, drops proposed roads, divides long polylines into approximately 35 km pieces, stamps H3 resolution-4 IDs, and records source metadata. Inspect `metadata.inputCount`, `skipped`, `segmentCount`, map coverage, and any assumed lane data before publishing. You can pass an output path and official source URL as the second and third arguments.
 
-- `POST /api/route`: `{ "origin": { "lat": 28.6139, "lng": 77.209 }, "destination": { "lat": 27.1767, "lng": 78.0081 }, "via": [] }`
-- `POST /api/atmosphere`, `/api/roads`, `/api/blackspots`: `{ "waypoints": [{ "lat": 28.6, "lng": 77.2 }] }`; roads also accepts `stepHints` from `/api/route`.
-- `GET /api/places?q=Agra`, `GET /api/anchor`, `GET /api/corridors/live`.
-- `POST /internal/prewarm` requires the `x-prewarm-secret` header matching `PREWARM_SECRET`.
+For S3, `npm run publish:nh -- data/nh-national.geojson <bucket>` uploads a versioned, immutable object using the current IAM identity. Publish it through a browser-readable S3 or CDN URL with CORS for the Amplify origin. Set both backend `NH_GEOJSON_URL` and frontend build variable `VITE_NH_GEOJSON_URL` to that exact object URL. Alternatively, copy the prepared file into `backend/data/` before building the API image or mount it through `NH_GEOJSON_PATH`. The backend grid and frontend geometry must use the **same prepared file**. Set `NH_SOURCE_REQUIRED=true` in production so missing geometry fails readiness instead of silently showing the sample. The default coverage gate requires at least 1,000 segments across 250 H3 resolution-4 cells; tune `NH_MIN_SEGMENTS` and `NH_MIN_CELLS` only after inspecting the official export.
 
-The bundled `src/data/morth_blackspots.json` contains approximate North India centroids. The API returns `locationAccuracy: "approximate_centroid"`; it does not imply surveyed point precision or nationwide coverage. WAQI map bounds provides station AQI, which is converted to an estimated PM2.5 concentration and flagged with `pm25DerivedFromAqi`; it is not a direct PM2.5 measurement.
+## AWS deployment settings
 
-Visibility uses a daylight 5% contrast Koschmieder constant (`K = 3.0`), an 8.5 m²/g urban PM2.5 extinction coefficient, and continuous humidity growth. `effectiveVisibilityM` is MOR; `drivingSightRangeM = max(8 m, 0.35 × MOR − 10 m)` is the practical recognition range. If CAMS US AQI implies at least 1.8 times its PM2.5 estimate and AQI is at least 100, the backend applies a PM2.5-equivalent floor. The original model value remains in `rawCamsPm25`, and `pm25Source` identifies the inferred value. AQI can reflect other pollutants, so treat this floor as a conservative visibility proxy, not a measured PM2.5 concentration.
+Copy `.env.example` to `.env` for local configuration. In production, set `AWS_REGION`, `API_DOMAIN`, `ALLOWED_ORIGINS`, `REDIS_URL` (`rediss://` for Valkey TLS), `SQS_QUEUE_URL`, `OPENSEARCH_NODE` (private managed domain), `OPENSEARCH_AWS_SIGV4=true`, `NH_SOURCE_REQUIRED=true`, and `REQUIRE_AWS_SERVICES=true`. Set `SSM_PARAMETER_PREFIX` to load `GOOGLE_SERVER_API_KEY`, `WAQI_API_TOKEN`, `PREWARM_SECRET`, and optionally managed service URLs from Parameter Store at startup. The EC2 instance profile needs `ssm:GetParametersByPath`, applicable `kms:Decrypt`, `sqs:SendMessageBatch`, `sqs:GetQueueAttributes`, and signed OpenSearch HTTP access. Give the Docker container access to instance-role credentials; IMDSv2 in bridge networking may require a metadata hop limit of 2. Never commit real `.env` values.
 
-For EC2, set `API_DOMAIN`, `GRAFANA_DOMAIN`, `PREWARM_SECRET`, and managed service URLs in `.env`, then run `docker compose up -d --build`. Provision DNS and TLS ingress for Caddy. Schedule `POST /internal/prewarm` every 15 minutes with EventBridge Scheduler and keep the secret in the request header. For laptop infrastructure, run `docker compose --profile local up -d --build`; the API defaults to the profile's Valkey and OpenSearch hostnames. To seed the bundled blackspots, run `npm run seed:blackspots` with `OPENSEARCH_NODE` set. To seed an approved nationwide GeoJSON with point coordinates and unique feature `id` properties, run `npm run seed:blackspots -- path/to/blackspots.geojson`.
+On an ARM64 EC2 host, build with `docker compose up -d --build` from `backend/`. Production Compose runs only the API and Caddy. Point DNS at the host and allow ports 80/443 for Caddy TLS. `GET /api/health` is liveness; `GET /api/health/ready` returns 503 when required geometry, seeded blackspots, or managed services are unavailable. `GET /api/command/nh-grid` caches H3 severity cells for 35 minutes; its refresh requests current-only Open-Meteo weather and CAMS air readings for each H3 cell. `POST /internal/refresh-nh-grid` and `POST /internal/prewarm` require `x-prewarm-secret`.
+
+## SQS and Lambda
+
+The API publishes telemetry and high-danger events asynchronously in SQS batches of at most 10. Build the two Lambda bundles with `npm run build:lambda`. Zip `lambda/dist/indexer.js` and `lambda/dist/refresh.js` separately, each at its ZIP root, and set the handler to `indexer.handler` or `refresh.handler` respectively. The indexer runs in VPC subnets that can reach private OpenSearch; set `OPENSEARCH_NODE` and `AWS_REGION`, connect the SQS queue as an event source, enable `ReportBatchItemFailures`, configure a dead-letter queue and a visibility timeout longer than the Lambda timeout. The Lambda event source mapping polls SQS on the function's behalf, so the indexer needs no NAT when it only talks to private OpenSearch.
+
+The refresh Lambda runs **outside the VPC** so it can call the public API and SSM without NAT. Set `API_BASE_URL=https://<api-domain>`, `PREWARM_SECRET_PARAMETER=<SSM parameter name>`, and `AWS_REGION`; grant `ssm:GetParameter` and applicable `kms:Decrypt`. Use EventBridge Scheduler to invoke this Lambda every 15 minutes with `{"action":"corridors"}` and every 30 minutes with `{"action":"grid"}`. Scheduler invokes Lambda, which sends the secret-protected HTTPS POST; Scheduler does not directly POST to arbitrary URLs.
+
+Seed an approved nationwide point-accurate MoRTH blackspot GeoJSON with `npm run seed:blackspots -- path/to/blackspots.geojson` after configuring OpenSearch. The bundled file is approximate North India centroids only. WAQI station AQI is converted to a PM2.5-equivalent estimate and tagged as inferred; it is not a direct PM2.5 mass measurement.
+
+## API smoke checks
+
+- `GET /api/health/ready` should be 200 with `geometryCoverage: "imported"`.
+- `GET /api/command/nh-grid` should return the expected imported `segmentCount`, H3 cells, and a recent `syncedAt`.
+- `POST /internal/refresh-nh-grid` should be 403 without the secret and 200 with it.
+- `POST /api/route`, `/api/atmosphere`, `/api/roads`, `/api/blackspots` should return current route telemetry; `GET /api/command/point` should enrich a clicked NH point.
+- Confirm SQS messages reach the indexer and appear in `corridor-telemetry-history` and `verified-danger-alerts` before depending on trends or alerts.
+
+Visibility uses daylight 5% contrast (`K=3.0`), continuous humidity growth, and an 8.5 m²/g urban PM2.5 extinction coefficient. `effectiveVisibilityM` is MOR; `drivingSightRangeM = max(8 m, 0.35 × MOR − 10 m)`. A high AQI can floor low CAMS PM2.5, with the raw model value and inferred provenance retained in the response.

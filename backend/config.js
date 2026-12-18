@@ -1,12 +1,52 @@
+import { SSMClient, GetParametersByPathCommand } from '@aws-sdk/client-ssm';
+
+const ssmPrefix = (process.env.SSM_PARAMETER_PREFIX || '').replace(/\/$/, '');
+if (ssmPrefix) {
+  const ssm = new SSMClient({ region: process.env.AWS_REGION || 'ap-south-1' });
+  const allowed = new Set([
+    'GOOGLE_SERVER_API_KEY', 'WAQI_API_TOKEN', 'PREWARM_SECRET', 'REDIS_URL',
+    'SQS_QUEUE_URL', 'OPENSEARCH_NODE', 'NH_GEOJSON_URL',
+  ]);
+  try {
+    let nextToken;
+    do {
+      const page = await ssm.send(new GetParametersByPathCommand({
+        Path: ssmPrefix, WithDecryption: true, Recursive: false, NextToken: nextToken,
+      }));
+      for (const parameter of page.Parameters || []) {
+        const name = parameter.Name?.slice(ssmPrefix.length + 1);
+        if (allowed.has(name) && !process.env[name]) process.env[name] = parameter.Value;
+      }
+      nextToken = page.NextToken;
+    } while (nextToken);
+  } finally {
+    ssm.destroy();
+  }
+}
+
 export const config = {
   port: Number(process.env.PORT || 3000),
-  allowedOrigins: (process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://localhost:3000').split(',').map(x => x.trim()).filter(Boolean),
-  googleKey: process.env.GOOGLE_SERVER_API_KEY || '', waqiToken: process.env.WAQI_API_TOKEN || '',
-  redisUrl: process.env.REDIS_URL || '', kafkaBrokers: (process.env.KAFKA_BROKERS || '').split(',').filter(Boolean),
-  opensearchNode: process.env.OPENSEARCH_NODE || '', opensearchUsername: process.env.OPENSEARCH_USERNAME || '',
-  opensearchPassword: process.env.OPENSEARCH_PASSWORD || '', prewarmSecret: process.env.PREWARM_SECRET || '',
-  enableKafkaConsumer: process.env.ENABLE_KAFKA_CONSUMER === 'true', h3Resolution: 7,
-  ttl: { roads: 2592000, atmosphere: 900, sensors: 900, route: 86400, corridors: 1200 }
+  awsRegion: process.env.AWS_REGION || 'ap-south-1',
+  allowedOrigins: (process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://localhost:3000')
+    .split(',').map(value => value.trim()).filter(Boolean),
+  googleKey: process.env.GOOGLE_SERVER_API_KEY || '',
+  waqiToken: process.env.WAQI_API_TOKEN || '',
+  redisUrl: process.env.REDIS_URL || '',
+  sqsQueueUrl: process.env.SQS_QUEUE_URL || '',
+  opensearchNode: process.env.OPENSEARCH_NODE || '',
+  opensearchAwsSigv4: process.env.OPENSEARCH_AWS_SIGV4 === 'true',
+  opensearchUsername: process.env.OPENSEARCH_USERNAME || '',
+  opensearchPassword: process.env.OPENSEARCH_PASSWORD || '',
+  nhGeojsonUrl: process.env.NH_GEOJSON_URL || '',
+  nhGeojsonPath: process.env.NH_GEOJSON_PATH || '',
+  requireNationwide: process.env.NH_SOURCE_REQUIRED === 'true',
+  nhMinSegments: Number(process.env.NH_MIN_SEGMENTS || 1000),
+  nhMinCells: Number(process.env.NH_MIN_CELLS || 250),
+  blackspotMinCount: Number(process.env.BLACKSPOT_MIN_COUNT || 1000),
+  requireAwsServices: process.env.REQUIRE_AWS_SERVICES === 'true',
+  prewarmSecret: process.env.PREWARM_SECRET || '',
+  h3Resolution: 7,
+  ttl: { roads: 2592000, atmosphere: 900, sensors: 900, route: 86400, corridors: 1200, nhGrid: 2100 },
 };
 export const corridors = [
   { id:'yamuna', name:'Delhi to Agra', highway:'Yamuna Expressway', origin:{lat:28.6139,lng:77.2090}, destination:{lat:27.1767,lng:78.0081} },

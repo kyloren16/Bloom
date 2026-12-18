@@ -2,7 +2,3 @@
   encode zstd gzip
   reverse_proxy api:3000
 }
-{$GRAFANA_DOMAIN} {
-  encode zstd gzip
-  reverse_proxy grafana:3000
-}

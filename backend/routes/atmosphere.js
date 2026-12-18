@@ -5,7 +5,7 @@ import { getMany, setMany } from '../cache.js';
 import { fetchAtmosphereBatch } from '../services/openMeteo.js';
 import { groundStations, metarReports, nearestStation, nearestMetar, aqiToPm25 } from '../services/groundSensors.js';
 import { fuseVisibility } from '../services/visibilityPhysics.js';
-import { publish } from '../services/kafka.js';
+import { publish } from '../services/events.js';
 
 export const router = Router();
 

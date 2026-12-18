@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+test('official GeoJSON import feeds the grid and the protected refresh endpoint', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dyaus-nh-'));
+  const input = join(dir, 'official.geojson');
+  const output = join(dir, 'prepared.geojson');
+  await writeFile(input, JSON.stringify({ type: 'FeatureCollection', features: [
+    { type: 'Feature', id: 'north', properties: { NH_Number: 'NH-44', lanes: 4 }, geometry: { type: 'LineString', coordinates: [[77.2, 28.6], [77.21, 28.61]] } },
+    { type: 'Feature', id: 'south', properties: { NH_Number: 'NH-16', lanes: 4 }, geometry: { type: 'LineString', coordinates: [[80.2, 19.6], [80.21, 19.61]] } },
+  ] }));
+  process.env.NH_GEOJSON_PATH = output;
+  process.env.NH_SOURCE_REQUIRED = 'true';
+  process.env.NH_MIN_SEGMENTS = '2';
+  process.env.NH_MIN_CELLS = '2';
+  process.env.NODE_ENV = 'test';
+  process.env.PREWARM_SECRET = 'test-secret';
+  const { prepareNhGeojson } = await import('../scripts/prepNhGeojson.js');
+  const metadata = await prepareNhGeojson(input, output, 'https://official.example/nh');
+  assert.equal(metadata.segmentCount, 2);
+  const prepared = JSON.parse(await readFile(output, 'utf8'));
+  assert.equal(prepared.features[0].properties.roadAttributesSource, 'source');
+
+  const originalFetch = globalThis.fetch;
+  const now = Math.round(Date.now() / 3_600_000) * 3600;
+  globalThis.fetch = async (url, options) => {
+    const address = String(url);
+    if (address.startsWith('http://127.0.0.1:')) return originalFetch(url, options);
+    if (address.includes('aviationweather')) return { ok: true, json: async () => [] };
+    const air = address.includes('air-quality');
+    if (address.includes('&current=')) {
+      const current = air
+        ? { time: now, pm2_5: 90, pm10: 120, us_aqi: 120 }
+        : { time: now, visibility: 8000, relative_humidity_2m: 75, precipitation: 0, temperature_2m: 20, weather_code: 0 };
+      return { ok: true, json: async () => [{ current }, { current }] };
+    }
+    const hourly = { time: Array.from({ length: 48 }, (_, i) => now + i * 3600) };
+    for (const key of air ? ['pm2_5', 'pm10', 'us_aqi'] : ['visibility', 'relative_humidity_2m', 'dew_point_2m', 'precipitation', 'temperature_2m', 'weather_code']) {
+      hourly[key] = Array(48).fill(key === 'visibility' ? 8000 : key === 'relative_humidity_2m' ? 75 : key === 'pm2_5' ? 90 : key === 'pm10' ? 120 : 0);
+    }
+    return { ok: true, json: async () => [{ hourly }, { hourly }] };
+  };
+  const { app } = await import('../server.js');
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const gridResponse = await originalFetch(`${base}/api/command/nh-grid`);
+    assert.equal(gridResponse.status, 200);
+    assert.match(gridResponse.headers.get('x-cache-stats'), /^hits=0;misses=/);
+    const grid = await gridResponse.json();
+    assert.equal(grid.pipeline.coverage, 'imported');
+    assert.equal(grid.pipeline.segmentCount, 2);
+    assert.equal(Object.keys(grid.cells).length, 2);
+    assert.deepEqual(grid.segmentH3Map, {});
+    const cachedResponse = await originalFetch(`${base}/api/command/nh-grid`);
+    assert.match(cachedResponse.headers.get('x-cache-stats'), /^hits=1;misses=0;/);
+
+    const denied = await originalFetch(`${base}/internal/refresh-nh-grid`, { method: 'POST' });
+    assert.equal(denied.status, 403);
+    const refreshed = await originalFetch(`${base}/internal/refresh-nh-grid`, { method: 'POST', headers: { 'x-prewarm-secret': 'test-secret' } });
+    assert.equal(refreshed.status, 200);
+    assert.equal((await refreshed.json()).pipeline.coverage, 'imported');
+    assert.equal((await originalFetch(`${base}/api/health/ready`)).status, 200);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await new Promise(resolve => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  }
+});

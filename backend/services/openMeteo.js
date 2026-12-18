@@ -77,3 +77,40 @@ export async function fetchAtmosphereBatch(points) {
   }
   return result;
 }
+
+/** Current-only weather and CAMS readings for the nationwide H3 grid. */
+export async function fetchCurrentAtmosphereBatch(points) {
+  if (!points.length) return [];
+  const result = [];
+  for (let start = 0; start < points.length; start += 40) {
+    const chunk = points.slice(start, start + 40);
+    const coords = `latitude=${chunk.map(point => point.lat.toFixed(4)).join(',')}&longitude=${chunk.map(point => point.lng.toFixed(4)).join(',')}`;
+    const [weather, air] = await Promise.all([
+      fetchJson(`${WEATHER_URL}?${coords}&current=visibility,relative_humidity_2m,precipitation,temperature_2m,weather_code&timeformat=unixtime&timezone=Asia%2FKolkata`),
+      fetchJson(`${AIR_URL}?${coords}&current=pm2_5,pm10,us_aqi&timeformat=unixtime&timezone=Asia%2FKolkata`),
+    ]);
+    const weatherLocations = asArray(weather);
+    const airLocations = asArray(air);
+    if (weatherLocations.length !== chunk.length || airLocations.length !== chunk.length) throw new Error('Open-Meteo current location count mismatch');
+    for (let i = 0; i < chunk.length; i++) {
+      const current = weatherLocations[i].current;
+      const currentAir = airLocations[i].current;
+      if (!current || !currentAir || !Number.isFinite(current.visibility) ||
+        !Number.isFinite(current.relative_humidity_2m) || !Number.isFinite(currentAir.pm2_5) ||
+        !Number.isFinite(currentAir.pm10)) throw new Error('Open-Meteo current conditions missing');
+      const observedSeconds = Number(current.time);
+      const timestampMs = Number.isFinite(observedSeconds) ? observedSeconds * 1000 : Date.parse(current.time);
+      if (!Number.isFinite(timestampMs)) throw new Error('Open-Meteo current timestamp missing');
+      result.push({
+        timestampMs,
+        visibility: current.visibility,
+        humidity: finiteOr(current.relative_humidity_2m, 50),
+        precipitation: finiteOr(current.precipitation, 0),
+        temperature: finiteOr(current.temperature_2m, 20),
+        weatherCode: finiteOr(current.weather_code, 0),
+        ...floorCamsPm25(currentAir.pm2_5, currentAir.pm10, currentAir.us_aqi),
+      });
+    }
+  }
+  return result;
+}

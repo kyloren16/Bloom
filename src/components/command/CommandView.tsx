@@ -802,7 +802,7 @@ export function CommandView() {
           <div className="hud-scroll flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1">
             {alerts.length === 0 ? (
               <span className="font-mono text-[11px] text-[#6F6F78]">
-                Monitoring pan-India NH telemetry corridors…
+                {pipeline?.coverage === "imported" ? "Monitoring imported NH geometry…" : "Monitoring sample NH corridors…"}
               </span>
             ) : (
               alerts.map((a) => {
@@ -830,6 +830,9 @@ export function CommandView() {
 
         {/* Live AWS / Telemetry Pipeline Status Pills */}
         <div className="hidden shrink-0 items-center gap-2 font-mono text-[10px] lg:flex">
+          <span className="rounded-sm border border-[#242428] bg-[#0C0C0D] px-2 py-0.5 text-[#8B8B93]">
+            {pipeline?.coverage === "imported" ? "Imported NH network" : "Sample corridors"}
+          </span>
           <span className="flex items-center gap-1.5 rounded-sm border border-[#242428] bg-[#0C0C0D] px-2 py-0.5 text-[#8B8B93]">
             <span
               className="h-1.5 w-1.5 rounded-full"
