@@ -22,9 +22,7 @@ import { HighwayProvenance } from "@/components/command/HighwayProvenance";
 import { ensureMapLibreWorker } from "@/components/map/maplibreWorker";
 import { NIGHT_VECTOR_STYLE } from "@/components/map/mapStyle";
 import {
-  buildBaseNhGeoJson,
   corridorToRoadMeta,
-  type NhFeatureCollection,
   type NhSegmentProperties,
 } from "@/data/national_highways";
 import {
@@ -118,7 +116,6 @@ export function CommandView({ sharedHash = "" }: { sharedHash?: string }) {
 
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
-  const dataRef = useRef<NhFeatureCollection>(buildBaseNhGeoJson());
   const pointAbortRef = useRef<AbortController | null>(null);
   const openedShare = useRef("");
   const focusedShare = useRef("");
@@ -134,7 +131,6 @@ export function CommandView({ sharedHash = "" }: { sharedHash?: string }) {
     try {
       const hydrated = await fetchNhCommandGrid(signal);
       if (signal?.aborted) return;
-      dataRef.current = hydrated.geojson;
       setGridData(hydrated);
       if (hydrated.pipeline.cacheBackend === "unavailable") {
         pointAbortRef.current?.abort();
@@ -146,9 +142,6 @@ export function CommandView({ sharedHash = "" }: { sharedHash?: string }) {
           return feature && Number.isFinite(feature.properties.visibilityM) ? { ...point, segment: feature.properties } : null;
         });
       }
-      const map = mapRef.current;
-      const src = map?.getSource("command-nh") as GeoJSONSource | undefined;
-      src?.setData(hydrated.geojson);
     } catch (error) {
       if (!signal?.aborted) console.warn("Could not refresh the Command Map", error);
     } finally {
@@ -278,7 +271,7 @@ export function CommandView({ sharedHash = "" }: { sharedHash?: string }) {
 
       map.addSource("command-nh", {
         type: "geojson",
-        data: dataRef.current,
+        data: { type: "FeatureCollection", features: [] },
       });
 
       map.addLayer({
@@ -397,7 +390,7 @@ export function CommandView({ sharedHash = "" }: { sharedHash?: string }) {
   }, [metricMode, mapReady]);
 
   const handleAlertClick = (alert: NhCommandAlert) => {
-    const matchingFeature = dataRef.current.features.find(
+    const matchingFeature = gridData?.geojson.features.find(
       (f) => f.properties.h3Res4 === alert.h3Res4 || (f.properties.nh === alert.nh && Math.hypot(f.properties.midLat - alert.lat, f.properties.midLng - alert.lng) < 0.8),
     );
     const segProps: NhSegmentProperties = matchingFeature
