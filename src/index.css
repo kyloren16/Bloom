@@ -75,6 +75,18 @@ body,
   opacity: 0.02;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.72' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
+.editorial-columns > div {
+  @apply min-w-0 border-line px-4 py-3 sm:py-4 xl:px-5;
+}
+.editorial-columns > div:first-child {
+  @apply sm:col-span-2 lg:col-span-1;
+}
+.editorial-columns > div + div {
+  @apply border-t sm:last:border-l lg:border-t-0 lg:border-l;
+}
+.editorial-columns h3 {
+  @apply flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.08em] text-[#D8C9A9];
+}
 .landing-grain {
   opacity: 0.45;
   background-image: radial-gradient(circle, rgba(232, 222, 200, 0.055) 0.7px, transparent 0.9px);
