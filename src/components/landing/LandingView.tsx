@@ -194,10 +194,10 @@ export function LandingView() {
               disabled={departing}
               onClick={() => enterCommand()}
               className="pointer-events-auto flex h-8 shrink-0 items-center gap-1 rounded-sm border border-[#2E2E32] bg-[#141416] px-2.5 py-1 text-[11px] font-medium text-[#EDEDED] transition-colors hover:bg-[#1E1E22] disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-xs"
-              title="Open All-India NHAI Highway Command Dashboard"
+              title="Open All-India NHAI Highway Dashboard"
             >
-              <span className="hidden sm:inline">NHAI Command</span>
-              <span className="sm:hidden">Command</span>
+              <span className="hidden sm:inline">NHAI Dashboard</span>
+              <span className="sm:hidden">Dashboard</span>
               <ArrowUpRight size={13} aria-hidden="true" />
             </button>
             <button

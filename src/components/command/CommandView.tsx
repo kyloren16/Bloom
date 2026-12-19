@@ -528,7 +528,7 @@ export function CommandView({ sharedHash = "" }: { sharedHash?: string }) {
 
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate text-sm font-medium text-[#EDEDED]">
-              NHAI National Highway Command
+              NHAI National Highway Dashboard
             </span>
             <span className="hidden rounded-sm border border-[#242428] bg-[#131315] px-2 py-0.5 font-mono text-[10px] text-[#8B8B93] sm:inline-block">
               H3 RES-4 · {pipeline?.cellCount ?? "--"} CELLS

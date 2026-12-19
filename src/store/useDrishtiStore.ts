@@ -338,7 +338,7 @@ export const useDrishtiStore = create<DrishtiState>()(
         lat: coords[coords.length - 1].lat,
         lng: coords[coords.length - 1].lng,
         label: `${input.nh} Sector Check`,
-        sublabel: "NHAI Command Inspection",
+        sublabel: "NHAI Dashboard Inspection",
       };
 
       const analysis: RouteAnalysis = {
@@ -389,7 +389,7 @@ export const useDrishtiStore = create<DrishtiState>()(
         commandOverlayActive: false,
         reactionTestState: initialReactionState(),
         health: {
-          routing: { status: "ok", detail: "NHAI Command segment" },
+          routing: { status: "ok", detail: "NHAI Dashboard segment" },
           weather: { status: "ok", detail: "NHAI telemetry grid" },
           air: { status: "ok", detail: "PM2.5 corridor fusion" },
           osm: { status: input.road.source === "osm" ? "ok" : "fallback", detail: `${input.road.lanes * 2} lanes · ${input.road.surface}` },

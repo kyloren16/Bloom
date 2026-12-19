@@ -199,11 +199,11 @@ export function TopBar() {
           <button
             type="button"
             onClick={() => enterCommand()}
-            title="Jump to All-India NHAI Highway Command"
+            title="Jump to All-India NHAI Highway Dashboard"
             className="flex h-8 items-center gap-1 rounded-sm border border-line bg-surface-2 px-2 text-[11px] font-medium text-ink-2 transition-colors hover:border-line-strong hover:bg-surface-3 hover:text-ink sm:px-3 sm:text-xs lg:h-9 lg:gap-1.5"
           >
-            <span className="hidden sm:inline">NHAI Command</span>
-            <span className="sm:hidden">Command</span>
+            <span className="hidden sm:inline">NHAI Dashboard</span>
+            <span className="sm:hidden">Dashboard</span>
             <ArrowUpRight size={13} aria-hidden="true" />
           </button>
 

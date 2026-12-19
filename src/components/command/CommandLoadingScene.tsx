@@ -168,7 +168,7 @@ export function CommandLoadingScene({ dashboardReady, onFinish }: CommandLoading
   return (
     <div
       ref={containerRef}
-      aria-label="Loading NHAI Command"
+      aria-label="Loading NHAI Dashboard"
       className="fixed inset-0 z-50 touch-none overflow-hidden bg-[#070709]"
       style={{ opacity: 0 }}
     >
