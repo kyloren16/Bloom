@@ -53,7 +53,7 @@ The cockpit is a procedural Three.js scene driven by waypoint conditions. Buildi
 
 In the captured run, leaving two hours later raised the forecast minimum visibility from **4.1 km to 5.4 km**. The peak score fell from **51 to 48**, while the estimated drive changed by just one minute. The comparison makes that trade-off explicit.
 
-The Trip Brief also surfaces up to three separated danger zones, links them back to the cockpit and builds a driver checklist. The PDF keeps the trip summary available outside the app. A regional advisory can be requested in 11 languages when Amazon Bedrock is available.
+The Trip Brief also surfaces up to three separated danger zones, links them back to the cockpit and builds a driver checklist. The PDF keeps the trip summary available outside the app. Bedrock or Gemini can generate a regional advisory in 11 languages.
 
 **Sharing a trip** preserves route endpoints, via points, the selected tab, position, departure offset and simulation settings. The recipient loads current data, so a link can show different conditions later. Review the locations in a link before sharing it publicly.
 
@@ -97,7 +97,7 @@ flowchart TD
 | `bloom-telemetry-history` | `corridorId`, `timestamp` | Corridor readings with a seven-day expiry window |
 | `bloom-danger-alerts` | `status`, `alertKey` | High-danger events with a two-hour expiry window. Reads exclude expired alerts while TTL cleanup catches up. |
 
-**Amazon Bedrock is optional.** The backend can send route context to Nova Lite to write a regional brief. Model access was pending during deployment. When inference is unavailable in demo mode, the app labels the local English summary as **Local Fallback**. The response identifies the source as `bedrock` or `local_fallback`. The route score, departure comparison and simulation run independently of text generation.
+**Amazon Bedrock is the primary provider for regional briefs.** If Nova Lite cannot provide a complete brief, the backend tries Gemini when `GEMINI_API_KEY` is set in `backend/.env`. Enabling Gemini allows the backend to send the brief's route context to Google after a Bedrock failure. If neither provider succeeds, the app shows Bloom’s local English summary. The response identifies the source as `bedrock`, `gemini` or `local_fallback`.
 
 ### Why the grid refreshes in the background
 
@@ -239,7 +239,7 @@ The [backend guide](backend/README.md) covers geometry preparation, Lambda packa
 | `GET /api/command/nh-grid/status` | Refresh phase, progress, timestamps, stale flag and cell count. This is the lightweight check during startup. |
 | `GET /api/command/nh-grid` | A complete response for the bundled geometry contains 1,571 cells. |
 | `GET /api/command/trend?corridorId=NH-52` | Recorded hourly aggregates when the corridor has recent history. |
-| `POST /api/brief` | Trigger from Trip Brief and inspect the response source to distinguish Bedrock from the local summary. |
+| `POST /api/brief` | Generate a Trip Brief and check whether its source is Amazon Bedrock, Google Gemini or the local English summary. |
 
 ### Tests and build
 

@@ -53,6 +53,8 @@ export const config = {
   dynamodbTablePrefix: (process.env.DYNAMODB_TABLE_PREFIX || '').trim(),
   bedrockModelId:
     process.env.BEDROCK_MODEL_ID || 'apac.amazon.nova-lite-v1:0',
+  geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
+  geminiModelId: (process.env.GEMINI_MODEL_ID || '').trim() || 'gemini-3.5-flash-lite',
   nhGeojsonUrl: process.env.NH_GEOJSON_URL || '',
   nhGeojsonPath: process.env.NH_GEOJSON_PATH || '',
   nhGridSnapshotPath: process.env.NH_GRID_SNAPSHOT_PATH || '',

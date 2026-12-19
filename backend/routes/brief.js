@@ -7,7 +7,7 @@ import {
 
 export const router = Router();
 
-/** Dedicated 15 req/min per-IP limiter on uncached Bedrock brief calls. */
+/** Dedicated 15 req/min per-IP limiter on uncached brief requests. */
 const briefLimiter = rateLimit({
   windowMs: 60_000,
   limit: 15,
@@ -18,14 +18,14 @@ const briefLimiter = rateLimit({
   },
 });
 
-/** POST /api/brief { telemetry, language } -> uncached Pan-India Amazon Bedrock brief. */
+/** POST /api/brief { telemetry, language } -> uncached regional brief. */
 router.post('/', briefLimiter, async (req, res) => {
   const body = req.body || {};
   const language = String(body.language ?? body.lang ?? 'en')
     .trim()
     .toLowerCase();
 
-  if (!SUPPORTED_LANGUAGES[language]) {
+  if (!Object.hasOwn(SUPPORTED_LANGUAGES, language)) {
     return res.status(400).json({
       error: `Unsupported language '${language}'. Supported: ${Object.keys(SUPPORTED_LANGUAGES).join(', ')}`,
       supportedLanguages: Object.keys(SUPPORTED_LANGUAGES),

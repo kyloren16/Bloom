@@ -17,7 +17,8 @@ import { DangerZoneCards } from "@/components/brief/DangerZoneCards";
 import { DepartureOptimizer } from "@/components/brief/DepartureOptimizer";
 import {
   BEDROCK_LANGUAGES,
-  fetchBedrockBrief,
+  BRIEF_SOURCE_LABELS,
+  fetchRegionalBrief,
   type RegionalBriefResponse,
 } from "@/services/briefApi";
 import { selectIsLoading, useDrishtiStore } from "@/store/useDrishtiStore";
@@ -43,7 +44,7 @@ function checklistIcon(level: ChecklistItem["level"]) {
   }
 }
 
-/** Stage 3 — Pre-Drive Safety Brief, Pan-India Bedrock Regional Brief & 24-Hour Departure Optimizer tab. */
+/** Stage 3 — Pre-Drive Safety Brief, Pan-India Regional Brief & 24-Hour Departure Optimizer tab. */
 export function TripBriefView() {
   const {
     analysis,
@@ -117,7 +118,7 @@ export function TripBriefView() {
       setBriefError(null);
 
       try {
-        const result = await fetchBedrockBrief(
+        const result = await fetchRegionalBrief(
           { analysis, snapshot, curve, zones, checklist, vehicleClass },
           targetLang,
           controller.signal,
@@ -182,7 +183,7 @@ export function TripBriefView() {
         <ClipboardCheck size={28} className="text-ink-2" />
         <div className="text-sm font-medium text-ink">No trip brief yet</div>
         <p className="max-w-sm text-xs leading-relaxed text-ink-2">
-          Analyze an Indian highway corridor to generate a 24-hour Open-Meteo departure optimizer, Pan-India Bedrock
+          Analyze an Indian highway corridor to generate a 24-hour Open-Meteo departure optimizer, Pan-India
           regional safety brief, top 3 danger zones, and PDF trip report.
         </p>
       </div>
@@ -211,7 +212,7 @@ export function TripBriefView() {
                 {VEHICLE_SPECS[vehicleClass].label}
               </span>
 
-              {/* Regional Language Selector (11 Bedrock Pan-India languages) */}
+              {/* Regional Language Selector (11 Pan-India languages) */}
               <label className="inline-flex items-center gap-1.5 rounded-sm border border-line bg-surface px-2.5 py-1 text-xs text-ink">
                 <Languages size={13} className="shrink-0 text-accent" />
                 <span className="sr-only">Regional brief language</span>
@@ -241,21 +242,21 @@ export function TripBriefView() {
             </div>
           </div>
 
-          {/* Pan-India Regional Brief (Amazon Bedrock Nova Lite, uncached) */}
+          {/* Pan-India Regional Brief */}
           <section className="rounded-md border border-line bg-surface p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <div className="overline">Pan-India regional brief · Amazon Bedrock</div>
+                <div className="overline">Pan-India regional brief</div>
                 <h2 className="mt-1 flex items-center gap-2 text-base font-semibold text-ink">
                   <Sparkles size={15} className="text-accent" />
-                  Live AI driving advisory ({selectedLangOption.nativeName})
+                  Driving advisory ({regionalBrief?.languageName ?? selectedLangOption.nativeName})
                 </h2>
               </div>
 
               <div className="flex items-center gap-2">
                 {regionalBrief && (
                   <span className="rounded-sm border border-line bg-surface-2 px-2.5 py-1 font-mono tnum text-[10px] text-ink-2">
-                    {regionalBrief.source === "bedrock" ? "Bedrock · Nova Lite" : "Local Fallback"} · Uncached
+                    {BRIEF_SOURCE_LABELS[regionalBrief.source]} · Uncached
                   </span>
                 )}
                 <button
@@ -293,7 +294,7 @@ export function TripBriefView() {
               !briefError && (
                 <p className="mt-3 text-xs leading-relaxed text-ink-2">
                   Select any of the 11 Pan-India regional languages above or click{" "}
-                  <strong className="text-ink">Generate AI Brief</strong> to synthesize an uncached Amazon Bedrock
+                  <strong className="text-ink">Generate AI Brief</strong> to generate a
                   driving advisory grounded in this route&apos;s live visibility, PM2.5, blackspot, and weather
                   telemetry.
                 </p>

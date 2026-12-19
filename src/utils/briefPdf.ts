@@ -1,7 +1,7 @@
 import type { ChecklistItem, DangerZone, RouteAnalysis, VehicleClass } from "@/types";
 import type { DepartureAnalysis, RouteSnapshot } from "@/utils/forecastOptimizer";
 import { formatHourClock } from "@/utils/forecastOptimizer";
-import type { RegionalBriefResponse } from "@/services/briefApi";
+import { BRIEF_SOURCE_LABELS, type RegionalBriefResponse } from "@/services/briefApi";
 import { VEHICLE_SPECS } from "@/utils/physics";
 import { formatDuration, titleCase } from "@/utils/telemetry";
 
@@ -147,7 +147,7 @@ export function exportTripBriefPdf(input: TripBriefPdfInput): void {
   <h2>Regional AI Advisory (${escapeHtml(selectedLanguageLabel)})</h2>
   <div class="brief-box">
     <div style="margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-      <span class="badge">${regionalBrief.source === "bedrock" ? "Amazon Bedrock" : "Local Telemetry Fallback"} &middot; ${escapeHtml(regionalBrief.modelId)}</span>
+      <span class="badge">${BRIEF_SOURCE_LABELS[regionalBrief.source]}${regionalBrief.modelId ? ` &middot; ${escapeHtml(regionalBrief.modelId)}` : ""}</span>
       <span class="stat-sub">${escapeHtml(new Date(regionalBrief.generatedAt).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" }))} IST</span>
     </div>
     <div>${escapeHtml(regionalBrief.brief)}</div>
@@ -197,7 +197,7 @@ export function exportTripBriefPdf(input: TripBriefPdfInput): void {
   </div>
 
   <div class="footer">
-    Bloom Pan-India Highway Visibility &amp; Road-Safety Telemetry &middot; Powered by Open-Meteo, Overpass OSM, MoRTH Blackspots &amp; Amazon Bedrock.
+    Bloom Pan-India Highway Visibility &amp; Road-Safety Telemetry &middot; Data from Open-Meteo, Overpass OSM and MoRTH.
   </div>
 </body>
 </html>`;

@@ -3,6 +3,7 @@ import {
   ConverseCommand,
 } from '@aws-sdk/client-bedrock-runtime';
 import { config } from '../config.js';
+import { generateGeminiBrief } from './gemini.js';
 
 export const SUPPORTED_LANGUAGES = {
   en: 'English',
@@ -18,7 +19,7 @@ export const SUPPORTED_LANGUAGES = {
   as: 'Assamese (অসমীয়া)',
 };
 
-const client = new BedrockRuntimeClient({ region: config.awsRegion });
+const client = new BedrockRuntimeClient({ region: config.awsRegion, maxAttempts: 1 });
 
 function buildSystemPrompt(languageCode) {
   const languageLabel = SUPPORTED_LANGUAGES[languageCode];
@@ -36,8 +37,7 @@ function buildSystemPrompt(languageCode) {
   ].join('\n');
 }
 
-function buildLocalFallbackBrief(telemetry, languageCode) {
-  const languageLabel = SUPPORTED_LANGUAGES[languageCode];
+function buildLocalFallbackBrief(telemetry) {
   const origin = telemetry.originLabel || telemetry.origin?.label || 'Origin';
   const destination =
     telemetry.destinationLabel || telemetry.destination?.label || 'Destination';
@@ -55,7 +55,7 @@ function buildLocalFallbackBrief(telemetry, languageCode) {
     : null;
 
   return [
-    `[Local Fallback Brief — ${languageLabel}]`,
+    '[Local summary in English]',
     `Corridor: ${origin} -> ${destination} (${distanceKm}).`,
     `Minimum fused visibility: ${minVis}. Peak danger score: ${maxDanger}.`,
     safeSpeed
@@ -64,13 +64,25 @@ function buildLocalFallbackBrief(telemetry, languageCode) {
   ].join(' ');
 }
 
-/**
- * Generate an uncached Pan-India regional driving brief via Amazon Bedrock.
- * Every request invokes Bedrock fresh without Valkey caching.
- */
+// Bound the wait even if AWS credential resolution has not reached the HTTP request.
+async function withProviderTimeout(ms, generate) {
+  const signal = AbortSignal.timeout(ms);
+  let onAbort;
+  const deadline = new Promise((_, reject) => {
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([generate(signal), deadline]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
+/** Generate an uncached brief with Bedrock, optional Gemini, or a local summary. */
 export async function generateRegionalBrief(telemetry, languageCode = 'en') {
   const lang = String(languageCode || 'en').toLowerCase();
-  if (!SUPPORTED_LANGUAGES[lang]) {
+  if (!Object.hasOwn(SUPPORTED_LANGUAGES, lang)) {
     const err = new Error(
       `Unsupported language '${languageCode}'. Supported: ${Object.keys(SUPPORTED_LANGUAGES).join(', ')}`
     );
@@ -79,60 +91,59 @@ export async function generateRegionalBrief(telemetry, languageCode = 'en') {
   }
 
   const systemPrompt = buildSystemPrompt(lang);
-  const userMessage = `Generate a Pan-India driver safety brief strictly from this live route telemetry JSON:\n${JSON.stringify(telemetry)}`;
+  const userMessage = `Generate a concise Pan-India driver safety brief from this route telemetry JSON:\n${JSON.stringify(telemetry)}`;
+  const result = (brief, source, modelId, language = lang) => ({
+    brief,
+    language,
+    languageName: SUPPORTED_LANGUAGES[language],
+    modelId,
+    source,
+    cached: false,
+    generatedAt: new Date().toISOString(),
+  });
 
   try {
-    const response = await client.send(
-      new ConverseCommand({
-        modelId: config.bedrockModelId,
-        system: [{ text: systemPrompt }],
-        messages: [
-          {
-            role: 'user',
-            content: [{ text: userMessage }],
-          },
-        ],
-        inferenceConfig: {
-          maxTokens: 600,
-          temperature: 0.2,
-        },
-      })
+    // The browser allows 25 seconds. Reserve time for Gemini and the response.
+    const response = await withProviderTimeout(8_000, (abortSignal) =>
+      client.send(
+        new ConverseCommand({
+          modelId: config.bedrockModelId,
+          system: [{ text: systemPrompt }],
+          messages: [{ role: 'user', content: [{ text: userMessage }] }],
+          inferenceConfig: { maxTokens: 600, temperature: 0.2 },
+        }),
+        { abortSignal },
+      ),
     );
-
     const text = (response.output?.message?.content || [])
       .map((block) => block.text)
       .filter(Boolean)
       .join('\n')
       .trim();
-
-    if (!text) {
-      throw new Error('Bedrock returned an empty brief');
+    if (response.stopReason !== 'end_turn' || !text) {
+      throw new Error('Bedrock did not return a complete brief');
     }
-
-    return {
-      brief: text,
-      language: lang,
-      languageName: SUPPORTED_LANGUAGES[lang],
-      modelId: config.bedrockModelId,
-      source: 'bedrock',
-      cached: false,
-      generatedAt: new Date().toISOString(),
-    };
+    return result(text, 'bedrock', config.bedrockModelId);
   } catch (error) {
-    if (config.requireAwsServices) {
-      const err = new Error(`Bedrock brief failed: ${error.message}`);
-      err.status = 503;
-      throw err;
-    }
-    console.warn('Bedrock unavailable locally, using fallback brief:', error.message);
-    return {
-      brief: buildLocalFallbackBrief(telemetry, lang),
-      language: lang,
-      languageName: SUPPORTED_LANGUAGES[lang],
-      modelId: config.bedrockModelId,
-      source: 'local_fallback',
-      cached: false,
-      generatedAt: new Date().toISOString(),
-    };
+    console.warn('Bedrock brief unavailable:', error.name);
   }
+
+  if (config.geminiApiKey) {
+    try {
+      const text = await withProviderTimeout(12_000, (signal) =>
+        generateGeminiBrief({
+          apiKey: config.geminiApiKey,
+          modelId: config.geminiModelId,
+          systemPrompt,
+          userMessage,
+          signal,
+        }),
+      );
+      return result(text, 'gemini', config.geminiModelId);
+    } catch (error) {
+      console.warn('Gemini brief unavailable:', error.message);
+    }
+  }
+
+  return result(buildLocalFallbackBrief(telemetry), 'local_fallback', null, 'en');
 }

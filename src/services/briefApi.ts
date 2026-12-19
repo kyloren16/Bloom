@@ -11,7 +11,7 @@ export interface BedrockLanguageOption {
   nativeName: string;
 }
 
-/** Exact 11 Pan-India languages supported by backend /api/brief (Amazon Bedrock). */
+/** Exact 11 Pan-India languages supported by backend /api/brief. */
 export const BEDROCK_LANGUAGES: BedrockLanguageOption[] = [
   { code: "en", label: "English", nativeName: "English" },
   { code: "hi", label: "Hindi", nativeName: "हिन्दी" },
@@ -30,11 +30,17 @@ export interface RegionalBriefResponse {
   brief: string;
   language: string;
   languageName: string;
-  modelId: string;
-  source: "bedrock" | "local_fallback";
+  modelId: string | null;
+  source: "bedrock" | "gemini" | "local_fallback";
   cached: boolean;
   generatedAt: string;
 }
+
+export const BRIEF_SOURCE_LABELS: Record<RegionalBriefResponse["source"], string> = {
+  bedrock: "Amazon Bedrock",
+  gemini: "Google Gemini",
+  local_fallback: "Local summary (English)",
+};
 
 export interface BriefRequestContext {
   analysis: RouteAnalysis;
@@ -45,7 +51,7 @@ export interface BriefRequestContext {
   vehicleClass: VehicleClass;
 }
 
-export async function fetchBedrockBrief(
+export async function fetchRegionalBrief(
   ctx: BriefRequestContext,
   language: string,
   signal?: AbortSignal,
