@@ -23,6 +23,7 @@ import {
 } from "@/services/briefApi";
 import { selectIsLoading, useDrishtiStore } from "@/store/useDrishtiStore";
 import { exportTripBriefPdf } from "@/utils/briefPdf";
+import { formatBriefHtml } from "@/utils/briefFormatting";
 import {
   buildDriverChecklist,
   buildRouteSnapshot,
@@ -287,9 +288,11 @@ export function TripBriefView() {
             )}
 
             {regionalBrief ? (
-              <div className="mt-3.5 rounded-sm border border-line bg-surface-2 p-4 text-sm leading-relaxed whitespace-pre-wrap text-ink">
-                {regionalBrief.brief}
-              </div>
+              <div
+                lang={regionalBrief.language}
+                className="mt-3.5 space-y-3 rounded-sm border border-line bg-surface-2 p-4 text-sm leading-[1.8] text-ink [overflow-wrap:anywhere] [&_h3]:mt-5 [&_h3]:font-semibold [&_li+li]:mt-1 [&_ol]:list-decimal [&_ol]:ps-6 [&_ul]:list-disc [&_ul]:ps-6"
+                dangerouslySetInnerHTML={{ __html: formatBriefHtml(regionalBrief.brief) }}
+              />
             ) : (
               !briefError && (
                 <p className="mt-3 text-xs leading-relaxed text-ink-2">

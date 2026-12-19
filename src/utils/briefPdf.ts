@@ -4,15 +4,7 @@ import { formatHourClock } from "@/utils/forecastOptimizer";
 import { BRIEF_SOURCE_LABELS, type RegionalBriefResponse } from "@/services/briefApi";
 import { VEHICLE_SPECS } from "@/utils/physics";
 import { formatDuration, titleCase } from "@/utils/telemetry";
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+import { escapeHtml, formatBriefHtml } from "@/utils/briefFormatting";
 
 export interface TripBriefPdfInput {
   analysis: RouteAnalysis;
@@ -88,9 +80,12 @@ export function exportTripBriefPdf(input: TripBriefPdfInput): void {
       padding: 12px;
       background: #f7f4ee;
       margin-bottom: 14px;
-      white-space: pre-wrap;
-      break-inside: avoid;
     }
+    .brief-content { line-height: 1.75; overflow-wrap: anywhere; }
+    .brief-content h3 { margin: 12px 0 4px; font-size: 13px; break-after: avoid; }
+    .brief-content p, .brief-content ul, .brief-content ol { margin: 6px 0; }
+    .brief-content ul, .brief-content ol { padding-inline-start: 22px; }
+    .brief-content li + li { margin-top: 3px; }
     .badge {
       display: inline-block;
       border: 1px solid #c9c0b0;
@@ -150,7 +145,7 @@ export function exportTripBriefPdf(input: TripBriefPdfInput): void {
       <span class="badge">${BRIEF_SOURCE_LABELS[regionalBrief.source]}${regionalBrief.modelId ? ` &middot; ${escapeHtml(regionalBrief.modelId)}` : ""}</span>
       <span class="stat-sub">${escapeHtml(new Date(regionalBrief.generatedAt).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" }))} IST</span>
     </div>
-    <div>${escapeHtml(regionalBrief.brief)}</div>
+    <div class="brief-content" lang="${escapeHtml(regionalBrief.language)}">${formatBriefHtml(regionalBrief.brief)}</div>
   </div>
   `
       : ""

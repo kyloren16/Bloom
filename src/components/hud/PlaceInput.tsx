@@ -141,7 +141,7 @@ export function PlaceInput({
               setOpen(false);
             }}
             className="-m-1 shrink-0 p-1 text-ink-2 transition-colors hover:text-ink"
-            aria-label={`Clear ${placeholder}`}
+            aria-label={placeholder ? `Clear ${placeholder}` : "Clear location"}
           >
             <X size={14} />
           </button>

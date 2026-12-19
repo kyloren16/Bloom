@@ -252,7 +252,7 @@ export function LandingView() {
                 <PlaceInput
                   inputId="landing-origin"
                   icon={<Navigation size={15} className="text-[#B9AA8B]" />}
-                  placeholder="New Delhi"
+                  placeholder=""
                   value={origin}
                   onSelect={setOrigin}
                   size="md"
@@ -266,7 +266,7 @@ export function LandingView() {
                 <PlaceInput
                   inputId="landing-destination"
                   icon={<MapPin size={15} className="text-[#B9AA8B]" />}
-                  placeholder="Agra or Amritsar"
+                  placeholder=""
                   value={destination}
                   onSelect={setDestination}
                   size="md"
