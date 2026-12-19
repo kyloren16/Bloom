@@ -1,47 +1,47 @@
 import * as THREE from 'three';
 
 export interface RoadTextureSet {
-  albedo: THREE.CanvasTexture;
-  roughness: THREE.CanvasTexture;
-  asphaltNormal: THREE.CanvasTexture;
-  concreteAlbedo: THREE.CanvasTexture;
-  concreteNormal: THREE.CanvasTexture;
-  fieldAlbedo: THREE.CanvasTexture;
-  shoulderAlbedo: THREE.CanvasTexture;
-  vergeAlbedo: THREE.CanvasTexture;
-  barrierAlbedo: THREE.CanvasTexture;
-  metalAlbedo: THREE.CanvasTexture;
-  paintWhite: THREE.CanvasTexture;
-  paintWhiteDash: THREE.CanvasTexture;
-  paintYellow: THREE.CanvasTexture;
-  laneWear: THREE.CanvasTexture;
-  foliage: THREE.CanvasTexture;
-  grass: THREE.CanvasTexture;
-  bark: THREE.CanvasTexture;
-  chainlink: THREE.CanvasTexture;
-  building: THREE.CanvasTexture;
-  billboard: THREE.CanvasTexture;
-  truckRear: THREE.CanvasTexture;
-  truckSide: THREE.CanvasTexture;
-  tire: THREE.CanvasTexture;
-  wheelFace: THREE.CanvasTexture;
-  contactShadow: THREE.CanvasTexture;
-  reflectionStreak: THREE.CanvasTexture;
-  leather: THREE.CanvasTexture;
-  haloRed: THREE.CanvasTexture;
-  haloAmber: THREE.CanvasTexture;
-  haloWhite: THREE.CanvasTexture;
-  lightPool: THREE.CanvasTexture;
-  smoke: THREE.CanvasTexture;
-  soft: THREE.CanvasTexture;
-  chevronMap: THREE.CanvasTexture;
-  plateWhite: THREE.CanvasTexture;
-  plateYellow: THREE.CanvasTexture;
-  signGreen: THREE.CanvasTexture;
-  signBlue: THREE.CanvasTexture;
-  speedSign: THREE.CanvasTexture;
-  kmStone: THREE.CanvasTexture;
-  brick: THREE.CanvasTexture;
+  albedo: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  roughness: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  asphaltNormal: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  concreteAlbedo: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  concreteNormal: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  fieldAlbedo: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  shoulderAlbedo: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  vergeAlbedo: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  barrierAlbedo: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  metalAlbedo: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  paintWhite: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  paintWhiteDash: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  paintYellow: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  laneWear: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  foliage: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  grass: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  bark: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  chainlink: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  building: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  billboard: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  truckRear: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  truckSide: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  tire: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  wheelFace: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  contactShadow: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  reflectionStreak: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  leather: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  haloRed: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  haloAmber: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  haloWhite: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  lightPool: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  smoke: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  soft: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  chevronMap: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  plateWhite: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  plateYellow: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  signGreen: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  signBlue: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  speedSign: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  kmStone: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
+  brick: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>;
   dispose: () => void;
 }
 
@@ -53,14 +53,22 @@ function seededRand(seed: number) {
   };
 }
 
-function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+type DrawingContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+type Surface = HTMLCanvasElement | OffscreenCanvas;
+
+function canvas(w: number, h: number, readPixels = false): [Surface, DrawingContext] {
+  const settings = { willReadFrequently: readPixels };
+  if (typeof document === "undefined") {
+    const surface = new OffscreenCanvas(w, h);
+    return [surface, surface.getContext("2d", settings)!];
+  }
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  return [c, c.getContext('2d')!];
+  return [c, c.getContext('2d', settings) as CanvasRenderingContext2D];
 }
 
-function tex(c: HTMLCanvasElement, srgb: boolean, repeat = true): THREE.CanvasTexture {
+function tex(c: Surface, srgb: boolean, repeat = true) {
   const t = new THREE.CanvasTexture(c);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) {
@@ -73,7 +81,7 @@ function tex(c: HTMLCanvasElement, srgb: boolean, repeat = true): THREE.CanvasTe
 
 /** Draws a feature with the copies needed to make a square texture tile cleanly. */
 function wrapped(
-  ctx: CanvasRenderingContext2D,
+  ctx: DrawingContext,
   size: number,
   x: number,
   y: number,
@@ -90,7 +98,7 @@ function wrapped(
   xs.forEach((xx) => ys.forEach((yy) => draw(xx, yy)));
 }
 
-function blotch(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rgb: string, alpha: number) {
+function blotch(ctx: DrawingContext, x: number, y: number, r: number, rgb: string, alpha: number) {
   const g = ctx.createRadialGradient(x, y, 1, x, y, r);
   g.addColorStop(0, `rgba(${rgb},${alpha})`);
   g.addColorStop(0.65, `rgba(${rgb},${alpha * 0.45})`);
@@ -101,10 +109,10 @@ function blotch(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, 
   ctx.fill();
 }
 
-function normalFromHeight(src: HTMLCanvasElement, strength = 2.4): HTMLCanvasElement {
+function normalFromHeight(src: Surface, strength = 2.4): Surface {
   const w = src.width;
   const h = src.height;
-  const data = src.getContext('2d')!.getImageData(0, 0, w, h).data;
+  const data = (src.getContext('2d') as DrawingContext).getImageData(0, 0, w, h).data;
   const [out, ctx] = canvas(w, h);
   const image = ctx.createImageData(w, h);
   const height = (x: number, y: number) => data[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
@@ -247,7 +255,7 @@ export function createRoadTextureSet(): RoadTextureSet {
   }
   const roughness = tex(rC, false);
 
-  const [hC, h] = canvas(512, 512);
+  const [hC, h] = canvas(512, 512, true);
   h.fillStyle = '#777';
   h.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 22000; i++) {
@@ -291,7 +299,7 @@ export function createRoadTextureSet(): RoadTextureSet {
     cc.fillRect(x, rand() * 180, 2 + rand() * 7, 90 + rand() * 300);
   }
   const concreteAlbedo = tex(cC, true);
-  const [chC, chh] = canvas(256, 256);
+  const [chC, chh] = canvas(256, 256, true);
   chh.fillStyle = '#808080';
   chh.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 9000; i++) {
@@ -632,7 +640,7 @@ export function createRoadTextureSet(): RoadTextureSet {
   const billboard = tex(bbC, true, false);
 
   // ── Truck panels
-  const corrugated = (ctx: CanvasRenderingContext2D, w: number, hgt: number, base: string) => {
+  const corrugated = (ctx: DrawingContext, w: number, hgt: number, base: string) => {
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, w, hgt);
     for (let x = 0; x < w; x += 28) {

@@ -1,4 +1,5 @@
 import { BlendFunction, Effect, EffectAttribute } from "postprocessing";
+import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 import * as THREE from "three";
 import type { sceneState } from "@/components/three/sceneState";
 import { lightState, MAX_POINT_LIGHTS } from "@/components/three/volumetrics/lightingState";
@@ -11,7 +12,7 @@ const MAX_STEPS = 24;
  */
 const VOL_EXPOSURE = 1 / 70;
 
-const FRAG = /* glsl */ `
+const VOLUME = /* glsl */ `
   uniform mat4 uProjInv;
   uniform mat4 uCamWorld;
   uniform vec3 uCamPos;
@@ -64,8 +65,7 @@ const FRAG = /* glsl */ `
     return 0.82 * hg(cosTheta, g) + 0.18 * hg(-cosTheta, 0.55);
   }
 
-  void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-    float depth = readDepth(uv);
+  void integrateFog(vec2 uv, float depth, out vec3 T, out vec3 L) {
     vec4 ndc = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
     vec4 viewPos = uProjInv * ndc;
     viewPos.xyz /= viewPos.w;
@@ -86,8 +86,8 @@ const FRAG = /* glsl */ `
     vec2 screenD = (uv - uClearScreen) / uClearScreenRadius;
     float screenClear = 1.0 - uClearAmount * 0.72 * (1.0 - smoothstep(0.2, 1.0, length(screenD)));
 
-    vec3 T = vec3(1.0);
-    vec3 L = vec3(0.0);
+    T = vec3(1.0);
+    L = vec3(0.0);
     float tPrev = 0.0;
     float betaScale = 1.0;
 
@@ -120,7 +120,7 @@ const FRAG = /* glsl */ `
         acc += uLampCol[j].rgb * uLampCol[j].w * phaseFn(cosT, uG) / r2;
       }
 
-      {
+      if (uSpotCol.w > 0.0) {
         vec3 toP = p - uSpotPos;
         float r2 = dot(toP, toP) + uSpotParams.w * uSpotParams.w;
         vec3 fromLamp = toP * inversesqrt(max(dot(toP, toP), 0.0001));
@@ -152,6 +152,42 @@ const FRAG = /* glsl */ `
     // Apply the screen-space window to the in-scattered light (air cleared in front of the driver)
     L *= screenClear;
     T = mix(T, vec3(1.0), (1.0 - screenClear) * 0.7);
+  }
+`;
+
+// Store the two optical terms independently. The original HDR scene is never downsampled.
+const PREPASS = /* glsl */ `
+  ${VOLUME}
+  uniform sampler2D sceneDepth;
+  in vec2 vUv;
+  layout(location=0) out vec4 transmission;
+  layout(location=1) out vec4 scatter;
+  void main() {
+    float depth = texture(sceneDepth, vUv).r;
+    vec3 T, L;
+    integrateFog(vUv, depth, T, L);
+    transmission = vec4(T, 1.0 - depth);
+    scatter = vec4(L, 1.0);
+  }
+`;
+
+const FRAG = /* glsl */ `
+  ${VOLUME}
+  uniform bool uUseFogBuffer;
+  uniform sampler2D uTransmission;
+  uniform sampler2D uScatter;
+  void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+    float depth = readDepth(uv);
+    if (uUseFogBuffer) {
+      vec4 sampleT = texture2D(uTransmission, uv);
+      // Re-evaluate at the exact pixel along vehicle, foliage and road silhouettes.
+      if (abs(sampleT.a - (1.0 - depth)) <= max(0.000002, 0.015 * (1.0 - depth))) {
+        outputColor = vec4(inputColor.rgb * sampleT.rgb + texture2D(uScatter, uv).rgb, inputColor.a);
+        return;
+      }
+    }
+    vec3 T, L;
+    integrateFog(uv, depth, T, L);
     outputColor = vec4(inputColor.rgb * T + L, inputColor.a);
   }
 `;
@@ -180,9 +216,16 @@ export class SmogVolumeEffect extends Effect {
   private u: Map<string, THREE.Uniform>;
   private lampPos: THREE.Vector4[];
   private lampCol: THREE.Vector4[];
-  private frame = 0;
-  private slowFrames = 0;
-  private fastFrames = 0;
+  private readonly fogBuffer = new THREE.WebGLRenderTarget(1, 1, {
+    count: 2, type: THREE.HalfFloatType, depthBuffer: false,
+  });
+  private readonly depth = new THREE.Uniform<THREE.Texture | null>(null);
+  private readonly useBuffer = new THREE.Uniform(false);
+  private readonly quad: FullScreenQuad;
+  private elapsed = 0;
+  private frames = 0;
+  private slow = 0;
+  private stable = 0;
   private steps: number;
   private maxDist: number;
   private readonly optics: SmogVolumeEffectOptions["optics"];
@@ -233,6 +276,18 @@ export class SmogVolumeEffect extends Effect {
       blendFunction: BlendFunction.SRC,
       uniforms: u,
     });
+    const material = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      uniforms: { ...Object.fromEntries(u), sceneDepth: this.depth },
+      vertexShader: "out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: PREPASS,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.quad = new FullScreenQuad(material);
+    u.set("uUseFogBuffer", this.useBuffer);
+    u.set("uTransmission", new THREE.Uniform(this.fogBuffer.textures[0]));
+    u.set("uScatter", new THREE.Uniform(this.fogBuffer.textures[1]));
     this.cam = camera;
     this.optics = options.optics;
     this.u = u;
@@ -254,7 +309,18 @@ export class SmogVolumeEffect extends Effect {
     (this.u.get("uScroll") as THREE.Uniform<number>).value = v;
   }
 
-  update(_renderer: THREE.WebGLRenderer, _inputBuffer: THREE.WebGLRenderTarget, deltaTime: number) {
+  override setDepthTexture(texture: THREE.Texture) {
+    this.depth.value = texture;
+  }
+
+  override dispose() {
+    this.fogBuffer.dispose();
+    this.quad.material.dispose();
+    this.quad.dispose();
+    super.dispose();
+  }
+
+  update(renderer: THREE.WebGLRenderer, input: THREE.WebGLRenderTarget, deltaTime: number) {
     const cam = this.cam;
     cam.updateMatrixWorld();
     (this.u.get("uProjInv") as THREE.Uniform<THREE.Matrix4>).value.copy(cam.projectionMatrixInverse);
@@ -309,23 +375,33 @@ export class SmogVolumeEffect extends Effect {
       s.intensity * VOL_EXPOSURE * (1 + (optics?.glare ?? 0) * 3),
     );
 
-    // Adaptive step count keeps the pass at 60 fps on integrated GPUs without visible popping
-    if (deltaTime > 0 && deltaTime < 0.2) {
-      this.frame++;
-      if (this.frame % 24 === 0) {
-        if (deltaTime > 1 / 45) this.slowFrames++;
-        else this.slowFrames = 0;
-        if (deltaTime < 1 / 70) this.fastFrames++;
-        else this.fastFrames = 0;
-        if (this.slowFrames >= 2 && this.steps > 8) {
-          this.steps = Math.max(8, this.steps - 4);
-          this.slowFrames = 0;
-        } else if (this.fastFrames >= 4 && this.steps < 16) {
-          this.steps = Math.min(16, this.steps + 2);
-          this.fastFrames = 0;
-        }
-        (this.u.get("uSteps") as THREE.Uniform<number>).value = this.steps;
+    // Keep all 16 samples. Only spend the supersampling budget on fog when frames allow.
+    const dpr = renderer.getPixelRatio();
+    if (dpr < 1.15 || input.width <= 320 || !this.depth.value || !renderer.extensions.has("EXT_color_buffer_float")) {
+      this.useBuffer.value = false;
+      this.elapsed = this.frames = this.slow = this.stable = 0;
+      return;
+    }
+    if (deltaTime > 0 && deltaTime < 0.15) {
+      this.elapsed += deltaTime;
+      this.frames++;
+      if (deltaTime > 0.021) this.slow++;
+      if (this.elapsed >= 1) {
+        const fraction = this.slow / this.frames;
+        if (fraction > 0.25) this.useBuffer.value = true;
+        this.stable = fraction < 0.04 ? this.stable + 1 : 0;
+        if (this.stable >= 5) this.useBuffer.value = false;
+        this.elapsed = this.frames = this.slow = 0;
       }
+    }
+    if (!this.useBuffer.value) return;
+    this.fogBuffer.setSize(Math.ceil(input.width / dpr), Math.ceil(input.height / dpr));
+    const previous = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(this.fogBuffer);
+      this.quad.render(renderer);
+    } finally {
+      renderer.setRenderTarget(previous);
     }
   }
 

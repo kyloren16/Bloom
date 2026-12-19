@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { sharedWorld } from "@/components/three/env/shaders";
 import { roadCurveOffset } from "@/components/three/env/worldLayout";
-import { activeLeadDistance, sceneState } from "@/components/three/sceneState";
+import { activeLeadDistance, sceneState } from "./renderState";
 import { RIBBON_FRAG, RIBBON_VERT } from "@/components/three/shaders";
-import { WorldLabel } from "@/components/three/WorldLabel";
+
 
 const NEAR = 2.3;
 const CAR_HALF_LENGTH = 2.3;
@@ -80,16 +80,11 @@ export function ARBrakingOverlay() {
   const collision = useRef<THREE.Mesh>(null);
   const zone = useRef<THREE.Mesh>(null);
   const wall = useRef<THREE.Mesh>(null);
-  const headwayText = useRef<HTMLSpanElement>(null);
-  const zoneText = useRef<HTMLSpanElement>(null);
-  const wallText = useRef<HTMLSpanElement>(null);
-  const frame = useRef(0);
-
   useFrame((state) => {
     const s = sceneState;
     const t = state.clock.elapsedTime;
     const inReaction = s.reaction.active;
-    frame.current++;
+
 
     const L = headwayLength();
     if (headway.current) {
@@ -132,11 +127,7 @@ export function ARBrakingOverlay() {
       wall.current.scale.x = Math.max(8, s.roadWidth + 6) / 10;
     }
 
-    if (frame.current % 6 === 0) {
-      if (headwayText.current) headwayText.current.textContent = `${s.leadDistance.toFixed(0)} m`;
-      if (zoneText.current) zoneText.current.textContent = `${Math.max(0, s.stop100 - s.visibility).toFixed(0)} m overrun`;
-      if (wallText.current) wallText.current.textContent = `${s.visibility.toFixed(0)} m`;
-    }
+
   });
 
   return (
@@ -153,54 +144,27 @@ export function ARBrakingOverlay() {
       <mesh ref={wall} position={[0, 2.5, -200]} material={wallMat} visible={false} frustumCulled={false}>
         <planeGeometry args={[10, 5]} />
       </mesh>
-
-      <WorldLabel
-        position={() => {
-          const z = -(NEAR + Math.min(20, headwayLength() * 0.38));
-          const c = roadCurveOffset(z, sceneState.scroll);
-          return [c.x - 2.35, c.y + 0.35, z];
-        }}
-        visible={showAR}
-      >
-        <div className="whitespace-nowrap rounded-md border border-line bg-surface px-2.5 py-1.5 text-center">
-          <div className="text-[10px] font-medium text-ink-2">Safe headway</div>
-          <div className="font-mono tnum text-sm font-semibold text-accent">
-            <span ref={headwayText}>— m</span>
-          </div>
-        </div>
-      </WorldLabel>
-
-      <WorldLabel
-        position={() => {
-          const z = -sceneState.leadDistance;
-          const c = roadCurveOffset(z, sceneState.scroll);
-          return [c.x, c.y + (sceneState.hazardMode === "parked_truck" ? 3.8 : 2.3), z];
-        }}
-        visible={() => showAR() && sceneState.collision}
-      >
-        <div className="alert-pulse whitespace-nowrap rounded-md border border-danger bg-[#2B1416] px-3 py-1.5 text-center">
-          <div className="text-xs font-semibold text-blackspot">Impact at 100 km/h</div>
-          <div className="font-mono tnum text-xs text-ink">
-            <span ref={zoneText}>—</span>
-          </div>
-        </div>
-      </WorldLabel>
-
-      <WorldLabel
-        position={() => {
-          const z = -sceneState.visibility;
-          const c = roadCurveOffset(z, sceneState.scroll);
-          return [c.x, c.y + 3.2, z];
-        }}
-        visible={showWall}
-      >
-        <div className="whitespace-nowrap rounded-md border border-line bg-surface px-2.5 py-1 text-center">
-          <div className="text-[10px] font-medium text-ink-2">Visibility limit</div>
-          <div className="font-mono tnum text-sm font-semibold text-warn">
-            <span ref={wallText}>—</span>
-          </div>
-        </div>
-      </WorldLabel>
     </group>
   );
+}
+
+export type LabelFrame = Array<{ x: number; y: number; text: string } | null>;
+const anchor = new THREE.Vector3();
+
+export function projectLabels(camera: THREE.Camera, width: number, height: number): LabelFrame {
+  function project(z: number, x: number, y: number, text: string) {
+    const curve = roadCurveOffset(z, sceneState.scroll);
+    anchor.set(curve.x + x, curve.y + y, z).project(camera);
+    if (anchor.z >= 1) return null;
+    return { x: (anchor.x + 1) * width / 2, y: (1 - anchor.y) * height / 2, text };
+  }
+  if (!showAR()) return [null, null, null];
+  const s = sceneState;
+  const nearZ = -(NEAR + Math.min(20, headwayLength() * 0.38));
+  const hazardHeight = s.hazardMode === "parked_truck" ? 3.8 : 2.3;
+  return [
+    project(nearZ, -2.35, 0.35, `${s.leadDistance.toFixed(0)} m`),
+    s.collision ? project(-s.leadDistance, 0, hazardHeight, `${Math.max(0, s.stop100 - s.visibility).toFixed(0)} m overrun`) : null,
+    showWall() ? project(-s.visibility, 0, 3.2, `${s.visibility.toFixed(0)} m`) : null,
+  ];
 }

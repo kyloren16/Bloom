@@ -29,13 +29,11 @@ const TAB_ORDER: WorkspaceTab[] = ["map", "cockpit", "brief"];
 const HEADLIGHT_ORDER: HeadlightMode[] = ["off", "low", "fog", "high"];
 
 /** Keep the map mounted under the search scene so route tiles are ready for the reveal. */
-function RouteSearchOverlay({ onFadedOut }: { onFadedOut?: () => void }) {
+function RouteSearchOverlay() {
   const loading = useDrishtiStore(selectIsLoading);
   const [mounted, setMounted] = useState(loading);
   const overlayRef = useRef<HTMLDivElement>(null);
   const motionRef = useRef<LandingMotionRef>({ pointerX: 0, pointerY: 0, dive: 0, routeProgress: 0 });
-  const onFadedOutRef = useRef(onFadedOut);
-  onFadedOutRef.current = onFadedOut;
 
   useEffect(() => {
     const overlay = overlayRef.current;
@@ -57,13 +55,10 @@ function RouteSearchOverlay({ onFadedOut }: { onFadedOut?: () => void }) {
             ease: "power2.out",
             onComplete: () => {
               setMounted(false);
-              onFadedOutRef.current?.();
             },
           });
         });
       });
-    } else {
-      onFadedOutRef.current?.();
     }
     return () => {
       cancelAnimationFrame(raf1);
@@ -101,18 +96,6 @@ function ViewStage() {
       setCockpitReady(true);
     }
   }, [activeTab]);
-
-  const scheduleCockpitWarmup = () => {
-    if (cockpitReady || !useDrishtiStore.getState().analysis) return;
-    window.setTimeout(() => setCockpitReady(true), 120);
-  };
-
-  useEffect(() => {
-    if (hasAnalysis && !loading && !cockpitReady) {
-      const id = window.setTimeout(() => setCockpitReady(true), 900);
-      return () => window.clearTimeout(id);
-    }
-  }, [hasAnalysis, loading, cockpitReady]);
 
   useGSAP(
     () => {
@@ -163,10 +146,10 @@ function ViewStage() {
     <>
       <div ref={mapRef} className="absolute inset-x-0 top-0 bottom-[78px] will-change-[opacity,transform] sm:bottom-[100px]">
         <MapCanvas />
-        <RouteSearchOverlay onFadedOut={scheduleCockpitWarmup} />
+        <RouteSearchOverlay />
       </div>
       <div ref={cockpitRef} className="absolute inset-x-0 top-0 bottom-[78px] will-change-[opacity,transform] sm:bottom-[100px]">
-        {(cockpitReady || activeTab === "cockpit") && <CockpitScene active={activeTab === "cockpit"} />}
+        {(cockpitReady || hasAnalysis || loading || activeTab === "cockpit") && <CockpitScene active={activeTab === "cockpit"} />}
       </div>
       <div ref={briefRef} className="absolute inset-x-0 top-0 bottom-[78px] will-change-[opacity,transform] sm:bottom-[100px]">
         <TripBriefView />

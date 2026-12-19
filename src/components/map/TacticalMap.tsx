@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { Blackspot } from "@/types";
 import { ensureMapLibreWorker } from "@/components/map/maplibreWorker";
+import { setMapMoving } from "@/components/three/previewFrames";
 import { CORRIDOR_SHIELDS, NIGHT_VECTOR_STYLE } from "@/components/map/mapStyle";
 import { NORTH_INDIA_CENTER } from "@/services/geocode";
 import { useDrishtiStore } from "@/store/useDrishtiStore";
@@ -75,6 +76,8 @@ export function TacticalMap() {
       maxPitch: 70,
     });
 
+    map.on("movestart", () => setMapMoving(true));
+    map.on("moveend", () => setMapMoving(false));
     map.on("load", () => {
       if (!map.hasImage("blackspot-diamond")) {
         map.addImage("blackspot-diamond", makeDiamondSprite(28), { pixelRatio: 2 });
@@ -161,6 +164,7 @@ export function TacticalMap() {
     mapRef.current = map;
     return () => {
       map.remove();
+      setMapMoving(false);
       mapRef.current = null;
     };
   }, []);

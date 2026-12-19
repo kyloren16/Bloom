@@ -17,7 +17,18 @@ export function PiP3DPreview() {
   useEffect(() => {
     const ctx = canvasRef.current?.getContext("2d", { alpha: false });
     if (!ctx) return;
-    const detach = attachPreviewSink((frame) => ctx.drawImage(frame, 0, 0, PREVIEW_WIDTH, PREVIEW_HEIGHT));
+    const canvas = ctx.canvas;
+    canvas.style.opacity = "0";
+    const draw = (frame: HTMLCanvasElement | ImageBitmap) => {
+      ctx.drawImage(frame, 0, 0, PREVIEW_WIDTH, PREVIEW_HEIGHT);
+      if (canvas.style.opacity !== "1") canvas.style.opacity = "1";
+    };
+    let detach: (() => void) | undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      detach?.();
+      detach = entry.isIntersecting ? attachPreviewSink(draw) : undefined;
+    });
+    observer.observe(canvas);
     const updateLabel = () => {
       const s = useDrishtiStore.getState();
       if (!s.analysis) return;
@@ -35,7 +46,7 @@ export function PiP3DPreview() {
           s.departureHourOffset !== old.departureHourOffset || s.vehicleClass !== old.vehicleClass ||
           s.demoFogOverride !== old.demoFogOverride) updateLabel();
     });
-    return () => { unsubscribe(); detach(); };
+    return () => { unsubscribe(); observer.disconnect(); detach?.(); };
   }, [hasAnalysis]);
 
   if (!hasAnalysis) return null;
@@ -47,7 +58,10 @@ export function PiP3DPreview() {
       title="Open interactive 3D Cockpit Simulator"
     >
       <div className="relative h-[82px] w-[146px] overflow-hidden rounded-sm border border-line bg-canvas sm:h-[112px] sm:w-[200px]">
-        <canvas ref={canvasRef} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} className="block h-full w-full" aria-label="Live cockpit visibility preview" />
+        <div className="absolute inset-0 grid place-items-center bg-surface text-ink-2">
+          <Box size={24} strokeWidth={1.25} aria-hidden="true" />
+        </div>
+        <canvas ref={canvasRef} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} className="relative block h-full w-full opacity-0 transition-opacity" aria-label="Cockpit visibility preview" />
         <div className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink sm:left-2 sm:top-2 sm:gap-1.5">
           <span ref={dotRef} className="h-1.5 w-1.5 rounded-full bg-safe" />
           <span className="font-mono tnum" ref={visRef} />

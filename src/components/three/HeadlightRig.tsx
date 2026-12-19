@@ -1,7 +1,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
 import type * as THREE from "three";
-import { sceneState } from "@/components/three/sceneState";
+import { sceneState } from "./renderState";
 import { lightState } from "@/components/three/volumetrics/lightingState";
 
 export function HeadlightRig() {

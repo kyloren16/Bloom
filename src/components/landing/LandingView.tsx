@@ -102,6 +102,7 @@ export function LandingView() {
         progress = 1 + Math.min(1.05, pastCards / (height * 0.42));
       }
       motionRef.current.scrollProgress = progress;
+      motionRef.current.wake?.();
     };
 
     const scheduleUpdate = () => {

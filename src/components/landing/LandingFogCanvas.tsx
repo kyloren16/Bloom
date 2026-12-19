@@ -16,6 +16,7 @@ export interface LandingMotionRef {
   routeProgress: number;
   scrollProgress?: number;
   smoothedScrollProgress?: number;
+  wake?: () => void;
   fogHeadlightMode?: Exclude<HeadlightMode, "off">;
 }
 
@@ -663,7 +664,26 @@ function LandingSceneDirector({
   const fog = useRef<THREE.Group>(null);
   const stage = useRef<LandingStage>(0);
   const pendingWarmup = useRef<THREE.Group[]>([]);
-  const { gl, scene, camera } = useThree();
+  const { gl, scene, camera, invalidate } = useThree();
+  const settleUntil = useRef(0);
+  useEffect(() => {
+    const motion = motionRef.current;
+    const wake = () => {
+      settleUntil.current = performance.now() + 1800;
+      invalidate();
+    };
+    motion.wake = wake;
+    wake();
+    window.addEventListener("click", wake);
+    window.addEventListener("pointermove", wake, { passive: true });
+    window.addEventListener("pointerup", wake);
+    return () => {
+      delete motion.wake;
+      window.removeEventListener("click", wake);
+      window.removeEventListener("pointermove", wake);
+      window.removeEventListener("pointerup", wake);
+    };
+  }, [motionRef, invalidate]);
   const scissor = useMemo(() => new THREE.Vector4(), []);
 
   useFrame(() => {
@@ -706,6 +726,8 @@ function LandingSceneDirector({
       Math.min(delta, 0.05),
     );
     motion.smoothedScrollProgress = progress;
+    // City pulses and fog particles move continuously. The settled blueprint is static.
+    if (progress < 0.6 || progress > 1.32 || performance.now() < settleUntil.current) invalidate();
     const next = progress < 0.58 ? 0 : progress < 1.32 ? 1 : 2;
     if (next !== stage.current) {
       stage.current = next;
@@ -1170,7 +1192,7 @@ export function LandingFogCanvas({
       onDoubleClick={resetOrbit}
     >
       <Canvas
-        frameloop={paused ? "never" : "always"}
+        frameloop={paused ? "never" : "demand"}
         dpr={dpr}
         gl={{ antialias: true, powerPreference: "high-performance", stencil: false }}
         camera={{ fov: 46, near: 0.1, far: 140, position: [0, 14, 14] }}

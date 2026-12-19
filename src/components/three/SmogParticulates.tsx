@@ -2,7 +2,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect } from "react";
 import { Pass } from "postprocessing";
 import * as THREE from "three";
-import { sceneState } from "@/components/three/sceneState";
+import { sceneState } from "./renderState";
 import { lightState } from "@/components/three/volumetrics/lightingState";
 import { clamp } from "@/utils/geo";
 
@@ -17,15 +17,21 @@ const vertexShader = /* glsl */ `
   varying float vWeight;
 
   void main() {
+    float coarse = step(0.065, aSize);
+    float species = mix(uSpecies.x, uSpecies.y, coarse);
+    if (species <= 0.0) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      gl_PointSize = 1.0;
+      return;
+    }
     vec3 p = position;
     float travel = mod(p.z + 55.0 + uScroll, 53.5);
     p.z = -55.0 + travel;
     p.x += 0.22 * sin(uTime * 0.46 + aPhase + p.y) + 0.07 * cos(uTime * 0.81 + p.z * 0.11);
     p.y += 0.12 * sin(uTime * 0.57 + aPhase * 1.7) + 0.045 * cos(uTime + p.x * 0.5);
     vPosition = p;
-    float coarse = step(0.065, aSize);
     float boundaryFade = smoothstep(0.0, 3.0, travel) * smoothstep(0.0, 2.0, 53.5 - travel);
-    vWeight = boundaryFade * mix(uSpecies.x, uSpecies.y, coarse);
+    vWeight = boundaryFade * species;
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     float diameter = aSize * 0.5 * uHeight * projectionMatrix[1][1] / max(1.0, -mv.z);

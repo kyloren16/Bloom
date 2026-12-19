@@ -18,7 +18,7 @@ import {
   type TrafficSystem,
 } from "@/components/three/env/vehiclesBuilder";
 import { computeRoadLayout, roadCurveOffset, type RoadLayout } from "@/components/three/env/worldLayout";
-import { activeLeadDistance, activeSpeedKmh, sceneState } from "@/components/three/sceneState";
+import { activeLeadDistance, activeSpeedKmh, sceneState } from "./renderState";
 import { addPointLight, lightState } from "@/components/three/volumetrics/lightingState";
 
 const RAIN_N = 1800;
