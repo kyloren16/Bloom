@@ -7,7 +7,32 @@ interface FogFlowProps {
   motionRef: React.MutableRefObject<LandingMotionRef>;
 }
 
+// The streamlines and suspended droplets share the same displacement field.
+// Only the air moves, so the dimension leaders and terrain stay registered.
+const FLOW = /* glsl */ `
+  uniform float uTime;
+  vec3 advect(vec3 p) {
+    float wave = p.x * 1.6 - uTime * .62 + p.z * 1.3;
+    float lift = exp(-pow(abs(p.x-1.25)*.72, 2.));
+    p.y += .095*sin(wave) + .065*cos(wave*.55 + p.y*2.) + lift*(.26+.12*p.z);
+    p.z += .28*sin(.72*wave + p.y);
+    return p;
+  }
+`;
+
+// Transform the two lamp positions into the fog group's local coordinates.
+const LIGHT_FIELD = /* glsl */ `
+  float illumination(vec3 p, out float dx) {
+    vec3 offset = p - vec3(-4.82, uBeamPitch < -.08 ? -.54 : -.23, 0.);
+    dx = max(0., offset.x);
+    float radius = .14 + dx * uBeamSpread;
+    float distanceToAxis = length(vec2(offset.y - dx*uBeamPitch, abs(offset.z)-.53));
+    return (1.-smoothstep(radius*.25, radius, distanceToAxis)) * exp(-dx*.14);
+  }
+`;
+
 const STREAM_VERT = /* glsl */ `
+  ${FLOW}
   attribute float aTone;
   attribute float aKind; // 0 = ivory streamline, 1 = salmon boundary, 2 = blue gradient, 3 = muted contour/tree
   varying float vTone;
@@ -16,8 +41,8 @@ const STREAM_VERT = /* glsl */ `
   void main() {
     vTone = aTone;
     vKind = aKind;
-    vPos = position;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vPos = aKind < 2.5 ? advect(position) : position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(vPos, 1.0);
   }
 `;
 
@@ -28,6 +53,7 @@ const STREAM_FRAG = /* glsl */ `
   uniform float uBeamPitch;
   uniform float uBeamSpread;
   uniform float uBackscatter;
+  ${LIGHT_FIELD}
   varying float vTone;
   varying float vKind;
   varying vec3 vPos;
@@ -44,14 +70,8 @@ const STREAM_FRAG = /* glsl */ `
     else if (vKind > 1.5) base = coolBlue;
     else if (vKind > 0.5) base = salmon;
 
-    // Headlight illumination coming from the minimized car on the left (x ≈ -2.6, y ≈ -0.45)
-    vec2 fromLamp = vPos.xy - vec2(-2.6, -0.45 + (uBeamPitch < -0.08 ? -0.18 : 0.0));
-    float dx = max(0.0, fromLamp.x);
-    float beamCenterY = dx * uBeamPitch;
-    float halfWidth = 0.25 + dx * uBeamSpread;
-    float inBeam = (1.0 - smoothstep(halfWidth * 0.45, halfWidth, abs(fromLamp.y - beamCenterY))) *
-                   smoothstep(0.0, 0.6, dx) * exp(-dx * 0.14);
-
+    float dx;
+    float inBeam = illumination(vPos, dx);
     vec3 lit = mix(base, uBeamColor * 1.25, inBeam * 0.72);
     float alpha = uOpacity * draw * (vTone * 0.72 + inBeam * 0.38 + uBackscatter * exp(-dx * 0.45) * 0.12);
     gl_FragColor = vec4(lit, clamp(alpha, 0.0, 0.95));
@@ -61,20 +81,21 @@ const STREAM_FRAG = /* glsl */ `
 const PARTICLE_VERT = /* glsl */ `
   attribute float aPhase;
   attribute float aBand;
-  uniform float uTime;
+  ${FLOW}
   uniform float uOpacity;
   uniform float uPixelRatio;
   uniform vec3 uBeamColor;
   uniform float uBeamPitch;
   uniform float uBeamSpread;
   uniform float uBackscatter;
+  ${LIGHT_FIELD}
   varying float vAlpha;
   varying vec3 vCol;
 
   float flowY(float x, float band) {
     float t = (x + 2.8) / 10.6;
     float wave = -0.68 * sin(t * 4.4 - 0.5) + 0.34 * cos(t * 2.5) - t * 0.52;
-    return wave + band * 1.55 + 0.28;
+    return wave + (-.88 + band*2.3) * (1. - t*.28) + .25;
   }
 
   void main() {
@@ -84,18 +105,16 @@ const PARTICLE_VERT = /* glsl */ `
     p.x = -2.8 + shift;
     p.y = flowY(p.x, aBand) + 0.08 * sin(uTime * 1.4 + aPhase + p.x * 1.3);
 
-    vec2 fromLamp = p.xy - vec2(-2.6, -0.45 + (uBeamPitch < -0.08 ? -0.18 : 0.0));
-    float dx = max(0.0, fromLamp.x);
-    float beamCenterY = dx * uBeamPitch;
-    float halfWidth = 0.28 + dx * uBeamSpread;
-    float inBeam = (1.0 - smoothstep(halfWidth * 0.35, halfWidth, abs(fromLamp.y - beamCenterY))) *
-                   smoothstep(0.0, 0.5, dx) * exp(-dx * 0.15);
+    p = advect(p);
+    float dx;
+    float inBeam = illumination(p, dx);
     float glare = uBackscatter * exp(-dx * 0.5) * inBeam;
 
     vec3 baseCol = mix(vec3(0.84, 0.80, 0.72), vec3(0.68, 0.76, 0.86), aBand * 0.35);
     vCol = mix(baseCol, uBeamColor * 1.35, clamp(inBeam * 0.85 + glare * 0.4, 0.0, 1.0));
     vAlpha = uOpacity * (0.28 + 0.38 * (1.0 - aBand) + inBeam * 0.55 + glare * 0.45);
 
+    vAlpha *= smoothstep(0., .65, shift) * smoothstep(0., .65, span-shift);
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = clamp((1.5 + inBeam * 1.8) * uPixelRatio, 1.4, 5.0);
@@ -162,11 +181,11 @@ function buildFogFlowGeometry() {
   for (let l = 0; l < layers; l++) {
     const frac = l / (layers - 1); // 0 = bottom dense fog boundary, 1 = top vapor flow
     const lane = -0.9 + frac * 2.35;
-    const zDepth = (frac - 0.5) * 1.45 + (rand() - 0.5) * 0.25;
+    const zDepth = Math.sin(frac * Math.PI * 2) * .68 + (frac - .5) * 1.45;
     const isSalmonBoundary = l === 0 || l === 9 || l === 16;
     const isBlueGrad = l === 12;
     const kind = isSalmonBoundary ? 1 : isBlueGrad ? 2 : 0;
-    const tone = isSalmonBoundary ? 0.92 : frac > 0.62 ? 0.82 : 0.62;
+    const tone = isSalmonBoundary ? .92 : l % 4 === 0 ? .78 : .46;
 
     for (let i = 0; i < segs; i++) {
       const x1 = -2.8 + (i / segs) * 10.6;
@@ -211,10 +230,10 @@ function buildFogFlowGeometry() {
         kinds,
         v.cx + Math.cos(a1) * r1,
         v.cy + Math.sin(a1) * r1,
-        v.cz + (t1 - 0.5) * 0.2,
+        v.cz + (t1 - 0.5) * 0.72,
         v.cx + Math.cos(a2) * r2,
         v.cy + Math.sin(a2) * r2,
-        v.cz + (t2 - 0.5) * 0.2,
+        v.cz + (t2 - 0.5) * 0.72,
         0.78,
         v.kind,
       );
@@ -223,24 +242,35 @@ function buildFogFlowGeometry() {
 
   // 3. Terrain Contour Ridge & Wireframe Roadside Trees
   const terrainY = (x: number) => -1.85 + 0.16 * Math.sin(x * 0.8 + 0.6) + 0.12 * Math.cos(x * 1.5) - (x + 2.8) * 0.035;
-  for (const rz of [-0.55, 0, 0.55]) {
-    for (let i = 0; i < 64; i++) {
-      const x1 = -2.8 + (i / 64) * 10.6;
-      const x2 = -2.8 + ((i + 1) / 64) * 10.6;
-      pushSeg(pos, tones, kinds, x1, terrainY(x1), rz, x2, terrainY(x2), rz, rz === 0 ? 0.88 : 0.38, rz === 0 ? 0 : 3);
+  // Survey contours wrap over a bank, with transverse traces at intervals.
+  const bank = (x: number, z: number) => terrainY(x) - .26 * z * z + .11 * z * Math.cos(x * 2);
+  for (let row = -4; row <= 4; row++) {
+    const z = row * .24;
+    for (let i = 0; i < 96; i++) {
+      const x1 = -2.8 + (i / 96) * 10.6;
+      const x2 = -2.8 + ((i + 1) / 96) * 10.6;
+      pushSeg(pos, tones, kinds, x1, bank(x1, z), z, x2, bank(x2, z), z, row === 0 ? .95 : .34, 3);
+      if (row < 4 && i % 3 === 0) {
+        pushSeg(pos, tones, kinds, x1, bank(x1, z), z, x1, bank(x1, z + .24), z + .24, .25, 3);
+      }
     }
   }
   const treePositions = [-2.25, -1.78, 3.15, 3.68, 4.15];
   for (const tx of treePositions) {
-    const ty = terrainY(tx);
     const tz = (rand() - 0.5) * 0.6;
+    const ty = bank(tx, tz);
     const h = 0.65 + rand() * 0.45;
     pushSeg(pos, tones, kinds, tx, ty, tz, tx, ty + h, tz, 0.6, 3);
     for (let b = 0; b < 5; b++) {
-      const by = ty + h * (0.35 + b * 0.14);
-      const span = (1 - b * 0.16) * 0.22;
-      pushSeg(pos, tones, kinds, tx, by, tz, tx - span, by + 0.12, tz + (rand() - 0.5) * 0.12, 0.52, 3);
-      pushSeg(pos, tones, kinds, tx, by, tz, tx + span, by + 0.12, tz + (rand() - 0.5) * 0.12, 0.52, 3);
+      const by = ty + h * (0.28 + b * 0.14);
+      const span = (1 - b * 0.16) * h * .26;
+      for (let j = 0; j < 5; j++) {
+        const a = j * Math.PI * .4 + b * .45;
+        const x = tx + Math.cos(a) * span;
+        const z = tz + Math.sin(a) * span;
+        pushSeg(pos, tones, kinds, tx, by + span * .8, tz, x, by, z, .78, 3);
+        pushSeg(pos, tones, kinds, x, by, z, tx, by + span * .22, tz, .34, 3);
+      }
     }
   }
 
@@ -302,6 +332,7 @@ export function WireframeFogFlow({ motionRef }: FogFlowProps) {
         uniforms: {
           uOpacity: { value: 0 },
           uRevealX: { value: -3.2 },
+          uTime: { value: 0 },
           uBeamColor: { value: new THREE.Color("#FFE082") },
           uBeamPitch: { value: -0.05 },
           uBeamSpread: { value: 0.24 },
@@ -378,6 +409,7 @@ export function WireframeFogFlow({ motionRef }: FogFlowProps) {
     const beamSpread = headlightMode === "high" ? 0.28 : headlightMode === "fog" ? 0.22 : 0.24;
     const backscatter = headlightMode === "high" ? 0.95 : headlightMode === "fog" ? 0.14 : 0.32;
 
+    streamMat.uniforms.uTime.value = state.clock.elapsedTime;
     streamMat.uniforms.uOpacity.value = op;
     streamMat.uniforms.uRevealX.value = smoothReveal.current;
     streamMat.uniforms.uBeamColor.value.set(beamColor);

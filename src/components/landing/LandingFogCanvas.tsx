@@ -131,6 +131,43 @@ function pushBoxWireframe(
   }
 }
 
+// Keep the existing parchment lighting. Apply the drafting detail in local
+// building coordinates, filtering out lines smaller than a screen pixel.
+function towerMaterial() {
+  const material = new THREE.MeshLambertMaterial({
+    polygonOffset: true,
+    polygonOffsetFactor: 1.5,
+    polygonOffsetUnits: 1.5,
+  });
+  material.onBeforeCompile = shader => {
+    const varyings = "varying vec3 vBlock; varying vec3 vSize; varying vec3 vFace; varying float vStyle;\n";
+    shader.vertexShader = varyings + shader.vertexShader.replace("#include <begin_vertex>", `
+      #include <begin_vertex>
+      vBlock = position + 0.5;
+      vSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+      vFace = abs(normal);
+      vStyle = fract(dot(instanceMatrix[3].xy, vec2(5.71, 11.23)));
+    `);
+    shader.fragmentShader = varyings + shader.fragmentShader.replace("#include <color_fragment>", `
+      #include <color_fragment>
+      float width = dot(vSize.xy, vFace.yx);
+      float u = dot(vBlock.xy, vFace.yx);
+      vec2 count = max(vec2(2.), floor(vec2(width*8., vSize.z*6.) + .5));
+      vec2 cell = vec2(u, vBlock.z) * count;
+      vec2 aa = max(fwidth(cell), vec2(.001));
+      vec2 edge = abs(fract(cell + .5)-.5);
+      vec2 line = (1. - smoothstep(.15*aa, .95*aa, edge)) * (1. - smoothstep(.28,.8,aa));
+      float light = fract(sin(dot(floor(cell), vec2(7.21,31.3)) + vStyle)*783.2);
+      float band = mix(line.y, line.x, step(.5,vStyle));
+      float panes = (1.-line.x)*(1.-line.y)*step(.87,light)*(1.-smoothstep(.15,.45,max(aa.x,aa.y)));
+      float shade = .42 + .48*vBlock.z + .18*band + .07*(line.x+line.y);
+      diffuseColor.rgb *= mix(shade, 1.12, vFace.z);
+      diffuseColor.rgb += vec3(.16,.128,.083) * panes * (1.-vFace.z);
+    `);
+  };
+  return material;
+}
+
 function createCityData() {
   const random = seededRandom();
   const streetPositions: number[] = [];
@@ -235,15 +272,17 @@ function createCityData() {
 
         const cu = (l + r) / 2;
         const cv = (b + t) / 2;
+        // Leave clearance for the bridge approaches.
+        if (l < -.18 && r > -.62 && t > -7.1 && b < -3.1) continue;
         const [cx, cy] = cartesian(cu, cv);
 
         const baseH = 0.28 + random() * 0.65;
         const towerBoost = urbanDensity * (1.1 + random() * 3.2);
         const landmarkSpike = urbanDensity > 0.52 && random() < 0.28 ? 1.25 + random() * 1.6 : 0;
-        const h = baseH + towerBoost + landmarkSpike;
+        const h = baseH + .86 * towerBoost + .76 * landmarkSpike;
 
         const isTall = h > 1.8;
-        const shade = 0.068 + Math.min(0.045, h * 0.01) + random() * 0.018;
+        const shade = 0.055 + Math.min(0.04, h * 0.01) + random() * 0.018;
         const warmTint = isTall ? 0.016 : 0.008;
         buildings.push({
           x: cx,
@@ -258,43 +297,40 @@ function createCityData() {
         const edgeTone = Math.min(0.96, 0.45 + h * 0.14);
         pushBoxWireframe(bldgEdgePositions, bldgEdgeTones, cx, cy, w, d, 0, h, edgeTone, Math.min(1, edgeTone + 0.2));
 
-        // Architectural horizontal floor bands + stepped crown/spire on taller towers
-        if (h > 1.55) {
-          const tiers = Math.min(4, Math.floor(h / 0.85));
-          for (let k = 1; k < tiers; k++) {
-            const zTier = (h * k) / tiers;
-            const hw = w / 2;
-            const hd = d / 2;
-            const pts: Array<[number, number]> = [
-              [-hw, -hd],
-              [hw, -hd],
-              [hw, hd],
-              [-hw, hd],
-            ];
-            for (let p = 0; p < 4; p++) {
-              const [dx1, dy1] = cartesian(pts[p][0], pts[p][1]);
-              const [dx2, dy2] = cartesian(pts[(p + 1) % 4][0], pts[(p + 1) % 4][1]);
-              pushLine(bldgEdgePositions, bldgEdgeTones, cx + dx1, cy + dy1, zTier, cx + dx2, cy + dy2, zTier, edgeTone * 0.42);
+        // Roof parapets, mechanical penthouses and progressively inset crowns.
+        // All volumes reuse the same instanced box and batched edge geometry.
+        const style = Math.abs(Math.floor(cx * 37 + cy * 71)) % 4;
+        if (w > 0.35 && d > 0.35) {
+          pushBoxWireframe(bldgEdgePositions, bldgEdgeTones, cx, cy, w - .09, d - .09, h, h + .034, .35, .61);
+        }
+        if (h > 1.6 && style < 2) {
+          for (const side of [-1, 1]) {
+            for (const offset of [-.32, .32]) {
+              const [dx, dy] = cartesian(side * w * .501, d * offset);
+              pushLine(bldgEdgePositions, bldgEdgeTones, cx + dx, cy + dy, .01, cx + dx, cy + dy, h, .55);
             }
           }
         }
-        if (h > 2.45 && random() < 0.65) {
-          const crownH = 0.28 + random() * 0.35;
-          const cw = w * 0.58;
-          const cd = d * 0.58;
+        const tiers = h > 3.2 ? 1 + style % 3 : h > 1.45 || style === 2 ? 1 : 0;
+        let level = h;
+        for (let k = 0; k < tiers; k++) {
+          const rise = h > 3.2 ? .42 - .09 * k : .13;
+          const ratio = (style === 1 ? .52 : .75) * Math.pow(.68, k);
+          const cw = w * ratio;
+          const cd = d * (style === 2 ? ratio * .65 : ratio);
           buildings.push({
-            x: cx,
-            y: cy,
-            w: cw,
-            d: cd,
-            h: crownH,
-            z0: h,
-            tone: 0.85,
-            tint: [0.13, 0.125, 0.14],
+            x: cx, y: cy, w: cw, d: cd, h: rise, z0: level,
+            tone: edgeTone, tint: [shade, shade * .94, shade * .92],
           });
-          pushBoxWireframe(bldgEdgePositions, bldgEdgeTones, cx, cy, cw, cd, h, h + crownH, 0.72, 0.96);
-          if (h > 3.2 && random() < 0.6) {
-            pushLine(bldgEdgePositions, bldgEdgeTones, cx, cy, h + crownH, cx, cy, h + crownH + 0.55, 0.98);
+          pushBoxWireframe(bldgEdgePositions, bldgEdgeTones, cx, cy, cw, cd, level, level + rise, .62, .94);
+          level += rise;
+        }
+        if (h > 3.6 && style !== 0) {
+          const mast = .35 + .14 * style;
+          pushLine(bldgEdgePositions, bldgEdgeTones, cx, cy, level, cx, cy, level + mast, 1);
+          for (const sign of [-1, 1]) {
+            const [dx, dy] = cartesian(.1 * sign, 0);
+            pushLine(bldgEdgePositions, bldgEdgeTones, cx + dx, cy + dy, level, cx, cy, level + mast * .6, .52);
           }
         }
       }
@@ -316,6 +352,31 @@ function createCityData() {
       const z = bridge ? 0.09 : 0.02;
       segment(u - 0.065, v, u - 0.065, v + 0.8, 0.82, z);
       segment(u + 0.065, v, u + 0.065, v + 0.8, 0.82, z);
+    }
+  }
+
+  // Twin pylons and paired cable fans along the north-south arterial.
+  const crossing = -0.4;
+  const mid = riverCenterV(crossing);
+  const [deckX, deckY] = cartesian(crossing, mid);
+  buildings.push({
+    x: deckX, y: deckY, w: .4, d: 2.6, h: .09,
+    tone: .85, tint: [.12, .115, .11],
+  });
+  pushBoxWireframe(bldgEdgePositions, bldgEdgeTones, deckX, deckY, .4, 2.6, 0, .09, .75, 1);
+  for (const bank of [-1, 1]) {
+    const v = mid + bank * .62;
+    for (const side of [-1, 1]) {
+      const u = crossing + side * .18;
+      const [x, y] = cartesian(u, v);
+      const [topX, topY] = cartesian(crossing + side * .07, v);
+      pushLine(bldgEdgePositions, bldgEdgeTones, x, y, 0, topX, topY, 1.05, 1);
+      for (const dir of [-1, 1]) {
+        for (let k = 1; k <= 5; k++) {
+          const [ax, ay] = cartesian(u, v + dir * k * .12);
+          pushLine(bldgEdgePositions, bldgEdgeTones, ax, ay, .1, topX, topY, .74 + k * .06, .83);
+        }
+      }
     }
   }
 
@@ -438,12 +499,12 @@ function buildContourGeometry() {
 }
 
 const ROUTE_STOPS: Array<[number, number]> = [
-  [-4.2, -5.2],
-  [2.4, -5.2],
-  [2.4, -1.1],
-  [7.8, -1.1],
-  [7.8, 3.6],
-  [12.4, 3.6],
+  [-0.4, -7.1],
+  [-0.4, -3.1],
+  [4.5, -3.1],
+  [4.5, -1.0],
+  [9.8, -1.0],
+  [9.8, 1.4],
 ];
 const ROUTE_ORIGIN = cartesian(...ROUTE_STOPS[0]);
 const ROUTE_DESTINATION = cartesian(...ROUTE_STOPS[ROUTE_STOPS.length - 1]);
@@ -514,22 +575,31 @@ function buildRouteGeometry(stops: Array<[number, number]>) {
     Math.hypot(u - stops[index][0], v - stops[index][1]));
   const total = Math.max(0.001, lengths.reduce((sum, length) => sum + length, 0));
   let distance = 0;
-  stops.slice(1).forEach((stop, index) => {
-    const start = cartesian(...stops[index]);
-    const end = cartesian(...stop);
-    const length = Math.max(0.001, Math.hypot(end[0] - start[0], end[1] - start[1]));
-    const offsetX = -((end[1] - start[1]) / length) * 0.04;
-    const offsetY = ((end[0] - start[0]) / length) * 0.04;
-    for (const side of [-1, 0, 1]) {
-      positions.push(
-        start[0] + offsetX * side, start[1] + offsetY * side, 0.12,
-        end[0] + offsetX * side, end[1] + offsetY * side, 0.12,
-      );
-      progress.push(distance / total, (distance + lengths[index]) / total);
+  // A single ribbon keeps the width continuous even at a street corner.
+  // Routes only have straight or perpendicular joins, so the two adjacent
+  // unit normals sum to the exact corner offset for a right angle.
+  const points = stops.map(stop => new THREE.Vector2(...cartesian(...stop)));
+  const normals = points.slice(1).map((p, i) => {
+    const dir = p.clone().sub(points[i]).normalize();
+    return new THREE.Vector2(-dir.y, dir.x);
+  });
+  const indices: number[] = [];
+  points.forEach((p, i) => {
+    const normal = new THREE.Vector2();
+    if (i > 0) normal.copy(normals[i - 1]);
+    if (i < normals.length && normal.dot(normals[i]) < .5) normal.add(normals[i]);
+    for (const side of [-.042, .042]) {
+      positions.push(p.x + side * normal.x, p.y + side * normal.y, .12);
+      progress.push(distance / total);
     }
-    distance += lengths[index];
+    if (i < lengths.length) {
+      const j = i * 2;
+      indices.push(j, j + 1, j + 2, j + 1, j + 3, j + 2);
+      distance += lengths[i];
+    }
   });
   const geometry = new THREE.BufferGeometry();
+  geometry.setIndex(indices);
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("aRouteT", new THREE.Float32BufferAttribute(progress, 1));
   geometry.computeBoundingSphere();
@@ -541,7 +611,7 @@ attribute float aTone;
 varying float vTone;
 varying float vRadius;
 void main() {
-  vTone = aTone;
+  vTone = aTone * (1.0 - 0.55 * smoothstep(22.,38.,-(modelViewMatrix*vec4(position,1.)).z));
   vRadius = length(position.xy);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
@@ -563,6 +633,7 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 const ROUTE_FRAGMENT = `
+uniform float uFade;
 uniform float uRouteProgress;
 uniform float uSurge;
 uniform float uTime;
@@ -571,8 +642,9 @@ void main() {
   float progress = max(uRouteProgress, uSurge);
   float draw = 1.0 - smoothstep(progress - 0.018, progress + 0.008, vRouteT);
   float sweep = exp(-abs(vRouteT - uSurge) * 20.0) * step(0.01, uSurge) * 0.2;
-  float pulse = 0.88 + 0.08 * sin(uTime * 2.0 - vRouteT * 10.0) + sweep;
-  gl_FragColor = vec4(0.92, 0.29, 0.31, draw * pulse);
+  float pulse = exp(-abs(fract(vRouteT - uTime * .16) - .5) * 55.);
+  vec3 color = mix(vec3(.92,.29,.31), vec3(1.,.84,.72), pulse*.7 + sweep);
+  gl_FragColor = vec4(color, draw * .96 * uFade);
 }`;
 
 function LandingSceneDirector({
@@ -697,7 +769,7 @@ function WireframeCity({
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const instancedRef = useRef<THREE.InstancedMesh>(null);
-  const routeLineRef = useRef<THREE.LineSegments>(null);
+  const routeMeshRef = useRef<THREE.Mesh>(null);
   const originRef = useRef<THREE.Group>(null);
   const destinationRef = useRef<THREE.Group>(null);
   const smooth = useRef({ x: 0, y: 0 });
@@ -712,16 +784,7 @@ function WireframeCity({
   const activeRouteGeometry = useRef(initialRoute.geometry);
 
   const boxGeometry = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
-  const buildingBodyMaterial = useMemo(
-    () =>
-      new THREE.MeshLambertMaterial({
-        color: "#ffffff",
-        polygonOffset: true,
-        polygonOffsetFactor: 1.5,
-        polygonOffsetUnits: 1.5,
-      }),
-    [],
-  );
+  const buildingBodyMaterial = useMemo(towerMaterial, []);
   const streetMaterial = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -747,7 +810,9 @@ function WireframeCity({
   const routeMaterial = useMemo(
     () =>
       new THREE.ShaderMaterial({
-        uniforms: { uRouteProgress: { value: 0 }, uSurge: { value: 0 }, uTime: { value: 0 } },
+        uniforms: { uFade: { value: 1 }, uRouteProgress: { value: 0 }, uSurge: { value: 0 }, uTime: { value: 0 } },
+        side: THREE.DoubleSide,
+        forceSinglePass: true,
         vertexShader: ROUTE_VERTEX,
         fragmentShader: ROUTE_FRAGMENT,
         transparent: true,
@@ -811,15 +876,8 @@ function WireframeCity({
       duration: searching ? 0.75 : 1.9,
       ease: "power3.out",
     });
-    const route = searching ? null : gsap.timeline({ delay: 1.4 });
+    const route = searching ? null : gsap.timeline({ delay: 0.65 });
     route?.to(routeMaterial.uniforms.uRouteProgress, { value: 1, duration: 1.7, ease: "power2.inOut" });
-    route?.to(routeMaterial.uniforms.uRouteProgress, {
-      value: 0.95,
-      duration: 2.5,
-      repeat: -1,
-      yoyo: true,
-      ease: "sine.inOut",
-    });
     return () => {
       revealStreet.kill();
       revealEdges.kill();
@@ -873,27 +931,25 @@ function WireframeCity({
     orbit.polarOffset += (orbit.targetPolarOffset - orbit.polarOffset) * blend;
     orbit.distanceOffset += (orbit.targetDistanceOffset - orbit.distanceOffset) * blend;
 
-    // Base camera choreography per scroll stage:
-    // Stage 0 (City): azimuth -0.35, polar 0.72, dist 19.0
-    // Stage 1 (Car Showcase): azimuth 0.22, polar 1.44 (near side-elevation 3/4), dist 9.6
-    // Stage 2 (Minimized Car + Fog): azimuth 0.05, polar 1.50 (crisp schematic + 3D depth), dist 11.4
+    const aspect = state.size.width / state.size.height;
     const s01 = THREE.MathUtils.smoothstep(sp, 0.48, 0.95);
     const s12 = THREE.MathUtils.smoothstep(sp, 1.25, 1.92);
+    const portrait = searching ? 0 : THREE.MathUtils.smoothstep(1 - aspect, 0, .55);
     const baseAz = searching
       ? -0.45
-      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(-0.48, 0.2, s01), 0.04, s12);
+      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(-0.3 + portrait * .2, 0.2, s01), 0.04, s12);
     const basePol = searching
       ? 0.84
-      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.90, 1.45, s01), 1.51, s12);
+      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.90 + portrait * .16, 1.37, s01), 1.51, s12);
     const baseDist = searching
       ? 16.5
-      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(15.6, 10.2, s01), 12.2, s12);
+      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(22 - portrait, 10.2, s01), Math.max(12.2, 17 / aspect), s12);
 
     const parallaxAz = orbit.dragging ? 0 : smooth.current.x * 0.055;
     const parallaxPol = orbit.dragging ? 0 : smooth.current.y * 0.035;
     const az = baseAz + orbit.azimuthOffset + parallaxAz;
     const pol = THREE.MathUtils.clamp(basePol + orbit.polarOffset + parallaxPol - motion.dive * 0.14, 0.18, 1.55);
-    const dist = THREE.MathUtils.clamp(baseDist + orbit.distanceOffset, 5.5, 34) * (1 - motion.dive * 0.42);
+    const dist = THREE.MathUtils.clamp(baseDist + orbit.distanceOffset, 5.5, 48) * (1 - motion.dive * 0.42);
     const lookY = searching ? 0.35 : THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.35, -0.9, s01), -0.85, s12);
 
     const sinPol = Math.sin(pol);
@@ -907,11 +963,14 @@ function WireframeCity({
     // Fade & scale down the city wireframe cleanly before the car enters
     const cityFade = 1 - THREE.MathUtils.smoothstep(sp, 0.2, 0.6);
     if (groupRef.current) {
+      // Shift in camera space to leave the lettering over the lower blocks.
+      const shift = searching ? 0 : 6.3 * Math.min(aspect, 2.2) - 6.5 + portrait * .35;
+      groupRef.current.position.set(shift * Math.cos(az), 5.65 * portrait, -shift * Math.sin(az));
       groupRef.current.visible = cityFade > 0.01;
-      groupRef.current.scale.setScalar((1 + motion.dive * 0.12) * THREE.MathUtils.lerp(0.72, 1, cityFade));
+      groupRef.current.scale.setScalar((1 - portrait * .33) * (1 + motion.dive * 0.12) * THREE.MathUtils.lerp(0.72, 1, cityFade));
     }
-    streetMaterial.uniforms.uAlpha.value = 0.72 * cityFade;
-    buildingEdgeMaterial.uniforms.uAlpha.value = 0.56 * cityFade;
+    streetMaterial.uniforms.uAlpha.value = (0.72 - .32 * portrait) * cityFade;
+    buildingEdgeMaterial.uniforms.uAlpha.value = (0.5 - .18 * portrait) * cityFade;
     buildingBodyMaterial.opacity = cityFade;
     buildingBodyMaterial.transparent = cityFade < 0.99;
     charcoalMaterial.opacity = 0.58 * cityFade;
@@ -925,7 +984,7 @@ function WireframeCity({
         searchElapsed.current = 0;
         const stops = makeSearchStops(city.uLines, city.vLines);
         const nextGeometry = buildRouteGeometry(stops);
-        if (routeLineRef.current) routeLineRef.current.geometry = nextGeometry;
+        if (routeMeshRef.current) routeMeshRef.current.geometry = nextGeometry;
         activeRouteGeometry.current.dispose();
         activeRouteGeometry.current = nextGeometry;
         const origin = cartesian(...stops[0]);
@@ -938,6 +997,7 @@ function WireframeCity({
 
     routeMaterial.uniforms.uSurge.value = searching ? 0 : motion.routeProgress;
     routeMaterial.uniforms.uTime.value = state.clock.elapsedTime;
+    routeMaterial.uniforms.uFade.value = cityFade;
     const prog = Math.max(routeMaterial.uniforms.uRouteProgress.value, motion.routeProgress) * cityFade;
     originMaterial.opacity = Math.min(1, prog * 5) * cityFade;
     destinationMaterial.opacity = THREE.MathUtils.clamp((prog - 0.92) * 12, 0, 1) * cityFade;
@@ -961,7 +1021,7 @@ function WireframeCity({
         frustumCulled={false}
       />
       <lineSegments geometry={city.buildingEdgesGeometry} material={buildingEdgeMaterial} frustumCulled={false} />
-      <lineSegments ref={routeLineRef} geometry={initialRoute.geometry} material={routeMaterial} frustumCulled={false} />
+      <mesh renderOrder={1} ref={routeMeshRef} geometry={initialRoute.geometry} material={routeMaterial} frustumCulled={false} />
 
       {/* 3D Origin Beacon */}
       <group ref={originRef} position={[initOrig[0], initOrig[1], 0.12]}>
@@ -1124,7 +1184,7 @@ export function LandingFogCanvas({
         {!paused && <LandingResolution setDpr={setDpr} />}
       </Canvas>
       {!searching && (
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_74%_84%_at_24%_66%,rgba(13,12,11,0.88)_0%,rgba(13,12,11,0.42)_45%,rgba(13,12,11,0)_84%)]" />
+        <div style={{ opacity: showOrbitControls ? 0 : 1 }} className="pointer-events-none absolute inset-0 transition-opacity duration-500 bg-[radial-gradient(ellipse_74%_84%_at_24%_66%,rgba(13,12,11,0.88)_0%,rgba(13,12,11,0.42)_45%,rgba(13,12,11,0)_84%)]" />
       )}
       {searching && (
         <div className="pointer-events-none absolute bottom-4 right-4 z-10 rounded-full border border-line bg-surface px-3 py-1 text-[11px] text-ink-2">
