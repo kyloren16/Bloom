@@ -258,8 +258,9 @@ export function CommandView({ sharedHash = "" }: { sharedHash?: string }) {
     const map = new MapLibreMap({
       container: mapContainerRef.current,
       style: NIGHT_VECTOR_STYLE,
-      center: [79.0, 22.4],
-      zoom: 4.35,
+      // Request tiles for the final extent once, while the flythrough is playing.
+      bounds: INDIA_BOUNDS,
+      fitBoundsOptions: { padding: { top: 44, bottom: 56, left: 48, right: 48 } },
       minZoom: 3.6,
       maxZoom: 15,
       attributionControl: { compact: true },
@@ -267,8 +268,6 @@ export function CommandView({ sharedHash = "" }: { sharedHash?: string }) {
     mapRef.current = map;
 
     map.on("load", () => {
-      map.fitBounds(INDIA_BOUNDS, { padding: { top: 44, bottom: 56, left: 48, right: 48 }, duration: 0 });
-
       map.addSource("command-nh", {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },

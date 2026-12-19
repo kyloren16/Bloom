@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { buildLandscape } from "./commandLandscape";
 import {
   buildCharminar,
   buildGatewayOfIndia,
@@ -10,8 +11,9 @@ import {
 } from "@/components/command/landmarkWireframes";
 
 const PASS_DURATION_SEC = 6.0;
-const Z_START = 18;
-const Z_END = -442; // Just past Landmark #5 (Charminar at -400)
+const Z_START = 4;
+const Z_END = -375;
+const landmarkZ = { indiaGate: -56, taj: -142, sanchi: -228, gateway: -314, charminar: -400 };
 
 /** Generate a tiny soft radial glowing disc texture for ambient highway bokeh orbs. */
 function makeGlowOrbTexture() {
@@ -45,6 +47,7 @@ export interface IntroSize {
 export type IntroAction =
   | { type: "resize"; size: IntroSize }
   | { type: "pointer"; x: number; y: number }
+  | { type: "hold"; active: boolean }
   | { type: "exit" };
 
 export function startIntro(
@@ -55,7 +58,7 @@ export function startIntro(
   // Scene, camera & renderer
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x070709);
-  scene.fog = new THREE.FogExp2(0x070709, 0.0138);
+  scene.fog = new THREE.FogExp2(0x070709, 0.0115);
 
   const { width, height } = size;
   const camera = new THREE.PerspectiveCamera(56, width / Math.max(1, height), 0.5, 280);
@@ -67,46 +70,75 @@ export function startIntro(
     powerPreference: "high-performance",
     alpha: false,
   });
-  function resize({ width, height, dpr }: IntroSize) {
+  let viewport = size;
+  let resolution = 1;
+  let sampleTime = 0;
+  let sampleFrames = 0;
+  let slowFrames = 0;
+
+  function resize(next: IntroSize) {
+    viewport = next;
+    const { width, height, dpr } = next;
     camera.aspect = width / height;
-    camera.updateProjectionMatrix();
-    // Bound multisampled pixel cost while the dashboard also uses the GPU.
-    renderer.setPixelRatio(Math.min(dpr, 1.5, Math.sqrt(2_400_000 / (width * height))));
-    renderer.setSize(width, height, false);
+    const ratio = Math.min(dpr, 1.5, Math.sqrt(1_650_000 / (width * height)));
+    renderer.setDrawingBufferSize(width, height, ratio * resolution);
   }
   resize(size);
+
+  // The map shares the GPU during this short pass. Step down only on
+  // sustained misses and avoid bouncing between sizes during the flight.
+  function sampleFrame(dt: number) {
+    if (resolution <= .75 || dt <= 0 || dt > .2) return;
+    sampleTime += dt;
+    sampleFrames++;
+    if (dt > .022) slowFrames++;
+    if (sampleTime < .55) return;
+    if (slowFrames > sampleFrames * .35) {
+      resolution = sampleTime / sampleFrames > .03 ? .75 : Math.max(.75, resolution - .125);
+      resize(viewport);
+    }
+    sampleTime = sampleFrames = slowFrames = 0;
+  }
 
   // Shared materials (zero per-frame allocations)
   const mats = createLandmarkMaterials();
 
   // Continuous highway corridor
-  const corridor = buildHighwayCorridor(mats, 34, -520);
+  const corridor = buildHighwayCorridor(mats, 40, -540);
   scene.add(corridor);
 
   // 5 Iconic Indian Monuments along the highway
   const indiaGate = buildIndiaGate(mats);
-  indiaGate.position.set(0, 0, -56);
+  indiaGate.position.set(0, 0, landmarkZ.indiaGate);
   scene.add(indiaGate);
 
   const tajMahal = buildTajMahal(mats);
-  tajMahal.position.set(-21.5, 0, -142);
+  tajMahal.position.set(-21.5, 0, landmarkZ.taj);
   tajMahal.rotation.y = 0.28;
   scene.add(tajMahal);
 
   const sanchiStupa = buildSanchiStupa(mats);
-  sanchiStupa.position.set(20.5, 0, -228);
+  sanchiStupa.position.set(20.5, 0, landmarkZ.sanchi);
   sanchiStupa.rotation.y = -0.32;
   scene.add(sanchiStupa);
 
   const gateway = buildGatewayOfIndia(mats);
-  gateway.position.set(-20.0, 0, -314);
+  gateway.position.set(-20.0, 0, landmarkZ.gateway);
   gateway.rotation.y = 0.26;
   scene.add(gateway);
 
   const charminar = buildCharminar(mats);
-  charminar.position.set(19.5, 0, -400);
+  charminar.position.set(19.5, 0, landmarkZ.charminar);
   charminar.rotation.y = -0.3;
   scene.add(charminar);
+
+  // Keep the distant silhouettes, but skip the dense ornament until it
+  // clears the fog. Only the nearest one or two landmarks need those lines.
+  const monuments = [indiaGate, tajMahal, sanchiStupa, gateway, charminar];
+  const ornament = monuments.map(group => ({
+    z: group.position.z,
+    lines: group.children.find(child => child instanceof THREE.LineSegments && child.material === mats.heroAccentLine),
+  }));
 
   // Floating warm golden bokeh orbs (mirroring reference video velocity orbs)
   const orbCount = 124;
@@ -120,11 +152,12 @@ export function startIntro(
   const orbGeo = new THREE.BufferGeometry();
   orbGeo.setAttribute("position", new THREE.BufferAttribute(orbPositions, 3));
   const orbTex = makeGlowOrbTexture();
+  scene.add(buildLandscape(orbTex));
   const orbMat = new THREE.PointsMaterial({
     map: orbTex,
-    size: 2.3,
+    size: 1.15,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.54,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     sizeAttenuation: true,
@@ -164,44 +197,64 @@ export function startIntro(
   const pointer = new THREE.Vector2();
   const aim = new THREE.Vector2();
   let elapsed = 0;
+  let holding = false;
+  let speed = 1;
+  let clock = 0;
   let lastFrame = 0;
   let lastReport = -1;
   let exitTime: number | undefined;
   let frame = 0;
 
   function animate(now: number) {
-    // Cap movement after a late frame or a background tab resume.
-    const dt = lastFrame ? Math.min((now - lastFrame) / 1000, 1 / 30) : 0;
+    const interval = lastFrame ? (now - lastFrame) / 1000 : 0;
+    if (exitTime === undefined && !holding) sampleFrame(interval);
+    // A delayed frame should not teleport the camera past an arch.
+    const dt = Math.min(interval, 1 / 24);
     lastFrame = now;
-    elapsed += dt;
-    aim.lerp(pointer, 1 - Math.exp(-dt * 7));
-    const travel = Math.min(elapsed / PASS_DURATION_SEC, 1);
-    const dive = exitTime === undefined ? 0 : Math.min(1, (elapsed - exitTime) / 0.5);
-    // Let the camera coast past the final monument while the map finishes.
+    clock += dt;
+    speed = THREE.MathUtils.damp(speed, holding ? .12 : 1, 9, dt);
+    elapsed += dt * speed;
+    aim.lerp(pointer, 1 - Math.exp(-dt * 6));
+    // Ease away from the opening frame while the dashboard initializes.
+    // After the first second the flight continues at a constant velocity.
+    const ramp = Math.min(1, elapsed);
+    const travel = Math.min((elapsed - .5 * ramp * (2 - ramp)) / (PASS_DURATION_SEC - .5), 1);
+    const dive = exitTime === undefined ? 0 : THREE.MathUtils.smoothstep(clock - exitTime, 0, .7);
+    // Ease into the first arch and decelerate into a live view of Charminar.
     const coast = Math.max(0, elapsed - PASS_DURATION_SEC);
-    const z = THREE.MathUtils.lerp(Z_START, Z_END, travel)
-      - 28 * (1 - Math.exp(-coast * 2.74)) - 28 * dive ** 3;
+    const z = THREE.MathUtils.lerp(Z_START, Z_END, travel) - 6 * (1 - Math.exp(-coast * 9));
+    const opening = THREE.MathUtils.smoothstep(z, -47, Z_START);
+    const taj = gaussian(z, landmarkZ.taj + 31, 24);
+    const sanchi = gaussian(z, landmarkZ.sanchi + 31, 24);
+    const gateway = gaussian(z, landmarkZ.gateway + 31, 24);
+    const charminar = gaussian(z, landmarkZ.charminar + 21, 27);
+    const sweep = taj - sanchi + gateway - charminar;
+    const height = 2.1 + opening * 10 + taj * 6.8 + sanchi * 3.9 + gateway * 6 + charminar * 6.5;
+    const focus = THREE.MathUtils.smoothstep(z, -60, -19);
+    const portrait = THREE.MathUtils.clamp(1 - camera.aspect, 0, .65);
+    const turn = 1 + portrait * .64;
 
-    // Smooth lateral camera drift + subtle lookAt sweep per landmark (zero jumps)
-    const wGate = gaussian(z, -24, 18);
-    const wTaj = gaussian(z, -112, 22);
-    const wSanchi = gaussian(z, -198, 22);
-    const wGateway = gaussian(z, -284, 22);
-    const wCharminar = gaussian(z, -372, 22);
-
-    const camX = wTaj * 3.4 - wSanchi * 3.4 + wGateway * 3.4 - wCharminar * 3.2;
-    const camY = 3.1 + wGate * 0.4 + (wTaj + wGateway + wCharminar) * 0.55;
-
-    const lookX = -wTaj * 7.5 + wSanchi * 7.2 - wGateway * 7.0 + wCharminar * 6.8;
-    const lookY = 3.8 + wGate * 2.2 + wTaj * 2.4 + wSanchi * 1.4 + wGateway * 2.5 + wCharminar * 2.8;
-
-    camera.position.set(camX + aim.x * 1.1, camY + aim.y * 0.45, z);
-    lookTarget.set(lookX + aim.x * 4.5, lookY + aim.y * 2.5, z - 38);
+    // Translate the lens and rotate its sightline independently. Nearby lights
+    // move across the landmark even when the pointer holds the subject steady.
+    const x = -opening * 6.8 + sweep * 4.3 + aim.x * 3.1;
+    const y = height + aim.y * 1.42 + Math.sin(clock * 1.8) * .16;
+    camera.position.set(x * (1 - dive), y + dive * 32, z - dive * 11);
+    lookTarget.set(
+      ((-12 * sweep + 4.5 * charminar) * turn + aim.x * 9) * (1 - dive),
+      3.1 + focus * 6.4 + taj * 6.2 + sanchi * 3.5 + gateway * 5.9 + charminar * 8 + aim.y * 5,
+      z - 37 + dive * 19,
+    );
+    camera.fov = 63 + portrait * 30 - 11 * opening - 6 * charminar + 12 * dive - 6 * (1 - speed);
+    camera.updateProjectionMatrix();
     camera.lookAt(lookTarget);
+    camera.rotateZ((.061 * sweep - .048 * aim.x - .07 * opening) * (1 - dive));
 
     // Extend the particle field beyond the route so it never snaps back mid-pass.
     orbs.position.z = (travel * PASS_DURATION_SEC + coast * 0.2) * 6.5;
     streaks.position.z = (travel * PASS_DURATION_SEC + coast * 0.2) * 26;
+    for (const detail of ornament) {
+      if (detail.lines) detail.lines.visible = camera.position.z - detail.z < 145;
+    }
     renderer.render(scene, camera);
     if (lastReport < 1 && (travel === 1 || travel - lastReport >= 0.005)) {
       lastReport = travel;
@@ -209,13 +262,16 @@ export function startIntro(
     }
     frame = requestAnimationFrame(animate);
   }
-  frame = requestAnimationFrame(animate);
+  // Upload the initial buffers and shaders before starting the camera clock.
+  // The first RAF starts with zero delta even on a cold graphics context.
+  animate(0);
 
   return {
     update(action: IntroAction) {
       if (action.type === "resize") resize(action.size);
       if (action.type === "pointer") pointer.set(action.x, action.y);
-      if (action.type === "exit") exitTime = elapsed;
+      if (action.type === "exit") exitTime = clock;
+      if (action.type === "hold") holding = action.active;
     },
     dispose() {
       cancelAnimationFrame(frame);

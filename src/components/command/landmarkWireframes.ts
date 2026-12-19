@@ -13,22 +13,23 @@ export function createBuckets(): WireframeBuckets {
 
 /** Merge several BufferGeometries into one compact position-only BufferGeometry for 1 draw call. */
 export function mergePositionGeometries(geoms: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  let totalVerts = 0;
-  const nonIndexed: THREE.BufferGeometry[] = [];
-  for (const g of geoms) {
-    const ni = g.index ? g.toNonIndexed() : g;
-    const pos = ni.getAttribute("position");
-    if (pos) {
-      totalVerts += pos.count;
-      nonIndexed.push(ni);
-    }
-  }
-  const out = new Float32Array(totalVerts * 3);
+  // Read the index directly. Expanding normals and UVs here used to create
+  // hundreds of temporary buffers that never reached the renderer.
+  const count = geoms.reduce((sum, g) => sum + (g.index?.count ?? g.getAttribute("position").count), 0);
+  const out = new Float32Array(count * 3);
   let offset = 0;
-  for (const g of nonIndexed) {
-    const arr = g.getAttribute("position").array as Float32Array;
-    out.set(arr, offset);
-    offset += arr.length;
+  for (const g of geoms) {
+    const positions = g.getAttribute("position");
+    if (g.index) {
+      for (const i of g.index.array) {
+        out[offset++] = positions.getX(i);
+        out[offset++] = positions.getY(i);
+        out[offset++] = positions.getZ(i);
+      }
+    } else {
+      out.set(positions.array, offset);
+      offset += positions.array.length;
+    }
     g.dispose();
   }
   const merged = new THREE.BufferGeometry();
@@ -58,6 +59,7 @@ export function pushGeom(
   rot: [number, number, number] = [0, 0, 0],
   thresholdDeg = 14,
   addOccluder = true,
+  outline?: THREE.EdgesGeometry,
 ) {
   const mat = new THREE.Matrix4().compose(
     new THREE.Vector3(pos[0], pos[1], pos[2]),
@@ -65,7 +67,7 @@ export function pushGeom(
     new THREE.Vector3(1, 1, 1),
   );
 
-  const edges = new THREE.EdgesGeometry(geom, thresholdDeg);
+  const edges = outline ?? new THREE.EdgesGeometry(geom, thresholdDeg);
   const ePos = edges.getAttribute("position");
   const dest =
     target === "primary" ? buckets.heroPrimary : target === "accent" ? buckets.heroAccent : buckets.coolEnv;
@@ -74,14 +76,20 @@ export function pushGeom(
     v.fromBufferAttribute(ePos, i).applyMatrix4(mat);
     dest.push(v.x, v.y, v.z);
   }
-  edges.dispose();
+  if (!outline) edges.dispose();
 
   if (addOccluder) {
-    const clone = geom.clone();
+    const clone = new THREE.BufferGeometry();
+    clone.setAttribute("position", geom.getAttribute("position").clone());
+    clone.setIndex(geom.index);
     clone.applyMatrix4(mat);
     buckets.occluders.push(clone);
   }
 }
+
+// Reuse one box topology for the repeated masonry, posts and cornices.
+const unitBox = new THREE.BoxGeometry();
+const boxEdges = new THREE.EdgesGeometry(unitBox).getAttribute("position");
 
 /** Add a wireframe box (and optional internal architectural grid lines) + occluder. */
 function addArchitecturalBox(
@@ -97,9 +105,16 @@ function addArchitecturalBox(
   subdivsY = 0,
   addOccluder = true,
 ) {
-  const box = new THREE.BoxGeometry(w, h, d);
-  pushGeom(buckets, box, target, [x, y, z], [0, 0, 0], 10, addOccluder);
-  box.dispose();
+  const dest = target === "primary" ? buckets.heroPrimary : target === "accent" ? buckets.heroAccent : buckets.coolEnv;
+  for (let i = 0; i < boxEdges.count; i++) {
+    dest.push(x + w * boxEdges.getX(i), y + h * boxEdges.getY(i), z + d * boxEdges.getZ(i));
+  }
+  if (addOccluder) {
+    const box = new THREE.BufferGeometry();
+    box.setAttribute("position", unitBox.getAttribute("position").clone());
+    box.setIndex(unitBox.index);
+    buckets.occluders.push(box.scale(w, h, d).translate(x, y, z));
+  }
 
   const accent = target === "cool" ? buckets.coolEnv : buckets.heroAccent;
   const hw = w / 2;
@@ -124,6 +139,63 @@ function addArchitecturalBox(
   }
 }
 
+// Facade ornament shares the monument's line buffers and depth pass.
+function facade(b: WireframeBuckets, x: number, y: number, z: number, yaw = 0) {
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
+  function line(u: number, v: number, endU: number, endV: number, bright = false) {
+    pushSeg(bright ? b.heroPrimary : b.heroAccent, x + u * cos, y + v, z - u * sin,
+      x + endU * cos, y + endV, z - endU * sin);
+  }
+  function frame(cx: number, base: number, w: number, h: number, bright = false) {
+    const l = cx - w / 2, r = cx + w / 2;
+    line(l, base, r, base, bright);
+    line(l, base + h, r, base + h, bright);
+    line(l, base, l, base + h, bright);
+    line(r, base, r, base + h, bright);
+  }
+  function niche(cx: number, base: number, w: number, h: number, bright = false) {
+    const spring = base + h * .62;
+    for (const sign of [-1, 1]) {
+      let u = cx + sign * w / 2, v = spring;
+      line(u, base, u, v, bright);
+      for (let i = 1; i <= 8; i++) {
+        const t = i / 8;
+        const nextU = cx + sign * w * .5 * (1 - t) * (1 + .7 * t);
+        const nextV = spring + (base + h - spring) * t * (1.6 - .6 * t);
+        line(u, v, nextU, nextV, bright);
+        u = nextU;
+        v = nextV;
+      }
+    }
+    line(cx - w / 2, base, cx + w / 2, base, bright);
+  }
+  function lattice(cx: number, base: number, cols: number, rows: number, pitch: number) {
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        const u = cx + (i - cols / 2) * pitch, v = base + j * pitch;
+        const r = pitch / 2;
+        line(u, v + r, u + r, v);
+        line(u + r, v, u + pitch, v + r);
+        line(u + pitch, v + r, u + r, v + pitch);
+        line(u + r, v + pitch, u, v + r);
+      }
+    }
+  }
+  return { line, frame, niche, lattice };
+}
+
+function ring(arr: number[], x: number, y: number, z: number, radius: number, n = 32) {
+  for (let i = 0; i < n; i++) {
+    const a = i * 2 * Math.PI / n, b = (i + 1) * 2 * Math.PI / n;
+    pushSeg(arr, x + radius * Math.sin(a), y, z + radius * Math.cos(a),
+      x + radius * Math.sin(b), y, z + radius * Math.cos(b));
+  }
+}
+
+// Portals with identical proportions repeat across each facade. Triangulate
+// the shape and extract its edges just once per distinct set of dimensions.
+const portals = new Map<string, { solid: THREE.BufferGeometry; outline: THREE.EdgesGeometry }>();
+
 /** Extruded arch wall panel (pointed Mughal / Indo-Saracenic OR semicircular Roman/British). */
 function addArchFacade(
   buckets: WireframeBuckets,
@@ -141,32 +213,34 @@ function addArchFacade(
 ) {
   const hw = width / 2;
   const haw = archW / 2;
-  const shape = new THREE.Shape();
-  shape.moveTo(-hw, 0);
-  shape.lineTo(-haw, 0);
-  shape.lineTo(-haw, archSpringY);
+  const key = [width, height, depth, archW, archSpringY, archApexY, pointed].join("/");
+  let portal = portals.get(key);
+  if (!portal) {
+    const shape = new THREE.Shape();
+    shape.moveTo(-hw, 0);
+    shape.lineTo(-haw, 0);
+    shape.lineTo(-haw, archSpringY);
+    if (pointed) {
+      shape.quadraticCurveTo(-haw * .85, archApexY * .88, 0, archApexY);
+      shape.quadraticCurveTo(haw * .85, archApexY * .88, haw, archSpringY);
+    } else {
+      shape.absarc(0, archSpringY, haw, Math.PI, 0, true);
+    }
+    shape.lineTo(haw, 0);
+    shape.lineTo(hw, 0);
+    shape.lineTo(hw, height);
+    shape.lineTo(-hw, height);
+    shape.closePath();
 
-  if (pointed) {
-    shape.quadraticCurveTo(-haw * 0.85, archApexY * 0.88, 0, archApexY);
-    shape.quadraticCurveTo(haw * 0.85, archApexY * 0.88, haw, archSpringY);
-  } else {
-    shape.absarc(0, archSpringY, haw, Math.PI, 0, true);
+    const solid = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 16 });
+    solid.translate(0, 0, -depth / 2);
+    solid.deleteAttribute("normal");
+    solid.deleteAttribute("uv");
+    const outline = new THREE.EdgesGeometry(solid, 14);
+    portal = { solid, outline };
+    portals.set(key, portal);
   }
-
-  shape.lineTo(haw, 0);
-  shape.lineTo(hw, 0);
-  shape.lineTo(hw, height);
-  shape.lineTo(-hw, height);
-  shape.closePath();
-
-  const extrude = new THREE.ExtrudeGeometry(shape, {
-    depth,
-    bevelEnabled: false,
-    curveSegments: 16,
-  });
-  extrude.translate(0, 0, -depth / 2);
-  pushGeom(buckets, extrude, target, pos, [0, rotY, 0], 14, true);
-  extrude.dispose();
+  pushGeom(buckets, portal.solid, target, pos, [0, rotY, 0], 14, true, portal.outline);
 
   // Add inner coffered barrel-vault ribs inside the arch soffit
   if (vaultRibs > 0) {
@@ -174,7 +248,7 @@ function addArchFacade(
     const origin = new THREE.Vector3(...pos);
     const pt = new THREE.Vector3();
     const pt2 = new THREE.Vector3();
-    const ringSteps = 12;
+    const ringSteps = 24;
 
     const archPoint = (t: number): [number, number] => {
       if (pointed) {
@@ -193,6 +267,25 @@ function addArchFacade(
       return [Math.cos(ang) * haw, archSpringY + Math.sin(ang) * haw];
     };
 
+    // Concentric mouldings and individual wedge stones follow the same
+    // profile as the opening, including the returns on the rear face.
+    const band = Math.min((hw - haw) * .55, (height - archApexY) * .58, haw * .24);
+    for (const face of [-1, 1]) {
+      const offset = face * (depth / 2 + .025);
+      const f = facade(buckets, pos[0] + Math.sin(rotY) * offset, pos[1], pos[2] + Math.cos(rotY) * offset, rotY);
+      for (const amount of [.18, .84, 1]) {
+        const k = 1 + amount * band / haw;
+        const ky = 1 + amount * band / (archApexY - archSpringY);
+        for (const side of [-1, 1]) f.line(side * haw * k, 0, side * haw * k, archSpringY);
+        for (let i = 0; i < ringSteps; i++) {
+          const [x, y] = archPoint(i / ringSteps);
+          const [x2, y2] = archPoint((i + 1) / ringSteps);
+          const v = archSpringY + (y - archSpringY) * ky;
+          f.line(x * k, v, x2 * k, archSpringY + (y2 - archSpringY) * ky, amount === 1);
+          if (amount === 1 && (haw > 2 || i % 2 === 0)) f.line(x, y, x * k, v);
+        }
+      }
+    }
     for (let r = 1; r < vaultRibs; r++) {
       const zOff = -depth / 2 + (depth * r) / vaultRibs;
       for (let s = 0; s < ringSteps; s++) {
@@ -256,49 +349,42 @@ function addOnionDome(
   meridians = 16,
   rings = 10,
 ) {
-  // Lathe profile for classic Indo-Islamic onion dome + spire finial
-  const profile: THREE.Vector2[] = [];
-  const profileSteps = 18;
-  for (let i = 0; i <= profileSteps; i++) {
-    const t = i / profileSteps;
-    let r: number;
-    let y: number;
-    if (t < 0.72) {
-      const u = t / 0.72;
-      // Swells wider above collar, then curves to pointed shoulder
-      r = radius * (0.88 + 0.24 * Math.sin(u * Math.PI * 0.92)) * Math.cos(u * Math.PI * 0.44);
-      y = u * height * 0.76;
-    } else {
-      const u = (t - 0.72) / 0.28;
-      // Lotus necking -> tapering kalasha spire
-      const bulge = u < 0.35 ? 0.14 * Math.sin((u / 0.35) * Math.PI) : 0;
-      r = Math.max(0.01, radius * (0.16 * (1 - u) + bulge * 0.6));
-      y = height * (0.76 + u * 0.28);
-    }
-    profile.push(new THREE.Vector2(Math.max(0.01, r), y));
-  }
-
+  // A continuous ogee silhouette, lotus crown and bead finial. Drawing the
+  // ribs explicitly avoids the diagonal edges of a triangulated sphere.
+  const [x, y, z] = pos;
+  const shape = [
+    [.84, 0], [.92, .03], [.92, .06], [1, .16], [1.035, .26], [1, .37],
+    [.91, .46], [.76, .54], [.56, .60], [.35, .66], [.20, .73],
+    [.14, .76], [.15, .79], [.06, .81], [.09, .85], [.045, .89], [.008, 1],
+  ];
+  const profile = shape.map(([r, h]) => new THREE.Vector2(r * radius, h * height));
   const lathe = new THREE.LatheGeometry(profile, meridians);
-  pushGeom(buckets, lathe, target, pos, [0, 0, 0], 10, true);
-  lathe.dispose();
-
-  // Explicit latitude & meridian highlight lines for architectural wireframe shimmer
-  const dest = target === "primary" ? buckets.heroPrimary : buckets.heroAccent;
-  for (let r = 1; r <= rings; r++) {
-    const idx = Math.min(profile.length - 1, Math.round((r / rings) * (profile.length - 4)));
-    const pt = profile[idx];
-    for (let m = 0; m < meridians; m++) {
-      const a1 = (m / meridians) * Math.PI * 2;
-      const a2 = ((m + 1) / meridians) * Math.PI * 2;
-      pushSeg(
-        dest,
-        pos[0] + Math.cos(a1) * pt.x,
-        pos[1] + pt.y,
-        pos[2] + Math.sin(a1) * pt.x,
-        pos[0] + Math.cos(a2) * pt.x,
-        pos[1] + pt.y,
-        pos[2] + Math.sin(a2) * pt.x,
-      );
+  lathe.translate(x, y, z);
+  buckets.occluders.push(lathe);
+  const ink = target === "primary" ? buckets.heroPrimary : buckets.heroAccent;
+  for (const index of [0, 2, 10, 12, 14]) {
+    const p = profile[index];
+    ring(ink, x, y + p.y, z, p.x, meridians);
+  }
+  const courses = Math.min(8, rings);
+  for (let j = 1; j < courses; j++) {
+    const p = profile[2 + Math.round(8 * j / courses)];
+    ring(buckets.heroAccent, x, y + p.y, z, p.x, meridians);
+  }
+  for (let i = 0; i < meridians; i++) {
+    const a = i * Math.PI * 2 / meridians;
+    const dx = Math.sin(a), dz = Math.cos(a);
+    for (let j = 1; j < profile.length; j++) {
+      const p = profile[j - 1], q = profile[j];
+      pushSeg(i % 2 ? buckets.heroAccent : ink,
+        x + p.x * dx, y + p.y, z + p.x * dz, x + q.x * dx, y + q.y, z + q.x * dz);
+    }
+    if (radius > 2) {
+      for (const sign of [-1, 1]) {
+        const side = a + sign * Math.PI / meridians;
+        pushSeg(ink, x + .59 * radius * dx, y + .60 * height, z + .59 * radius * dz,
+          x + .255 * radius * Math.sin(side), y + .72 * height, z + .255 * radius * Math.cos(side));
+      }
     }
   }
 }
@@ -340,6 +426,17 @@ function addMinaret(
     const balc = new THREE.CylinderGeometry(curR * 1.48, curR * 1.15, 0.45, 10);
     pushGeom(buckets, balc, "primary", [pos[0], by, pos[2]], [0, 0, 0], 14, true);
     balc.dispose();
+    // Balcony rails, corbels and stone courses around the shaft.
+    ring(buckets.heroPrimary, pos[0], by + .69, pos[2], curR * 1.48, 16);
+    ring(buckets.heroAccent, pos[0], by + .43, pos[2], curR * 1.48, 16);
+    ring(buckets.heroAccent, pos[0], by - .38, pos[2], curR * 1.12, 16);
+    for (let i = 0; i < 16; i++) {
+      const dx = curR * Math.sin(i * Math.PI / 8), dz = curR * Math.cos(i * Math.PI / 8);
+      pushSeg(buckets.heroAccent, pos[0] + 1.48 * dx, by + .19, pos[2] + 1.48 * dz,
+        pos[0] + 1.48 * dx, by + .69, pos[2] + 1.48 * dz);
+      pushSeg(buckets.heroAccent, pos[0] + dx, by - .68, pos[2] + dz,
+        pos[0] + 1.45 * dx, by + .14, pos[2] + 1.45 * dz);
+    }
   }
 
   // Open top lantern colonnade + onion cupola
@@ -351,6 +448,10 @@ function addMinaret(
     const px = pos[0] + Math.cos(a) * topR * 0.9;
     const pz = pos[2] + Math.sin(a) * topR * 0.9;
     pushSeg(buckets.heroPrimary, px, topY, pz, px, topY + chhatriH, pz);
+  }
+  for (const h of [0, .12, chhatriH - .15, chhatriH]) ring(buckets.heroPrimary, pos[0], topY + h, pos[2], topR * 1.25, 16);
+  for (let j = 1; j < 16; j++) {
+    ring(buckets.heroAccent, pos[0], pos[1] + height * j / 16, pos[2], THREE.MathUtils.lerp(baseR, topR, j / 16), radial);
   }
   addOnionDome(buckets, topR * 1.18, 2.4, [pos[0], topY + chhatriH, pos[2]], "primary", 12, 5);
 }
@@ -482,7 +583,7 @@ export function createLandmarkMaterials(): LandmarkMaterials {
       depthWrite: false,
     }),
     envLine: new THREE.LineBasicMaterial({
-      color: 0x484c54,
+      color: 0x80796f,
       transparent: true,
       opacity: 0.56,
     }),
@@ -531,6 +632,42 @@ export function buildIndiaGate(mats: LandmarkMaterials): THREE.Group {
     addArchitecturalBox(b, 5.4, 0.5, 6.9, sx, 7.4, 0, "primary", 0, 0, false);
   }
 
+  // Projecting imposts, masonry joints, and recessed stone panels.
+  for (const side of [-1, 1]) {
+    const cx = side * 7.9;
+    for (const h of [1.94, 7.42, 7.78, 14.58]) {
+      addArchitecturalBox(b, 5.1, .16, 7.04, cx, h, 0);
+    }
+    const end = facade(b, side * 10.35, 0, 0, side * Math.PI / 2);
+    end.frame(0, 2.24, 5.65, 11.9, true);
+    end.niche(0, 2.26, 4.65, 9.74, true);
+    end.niche(0, 2.26, 4.16, 9.18);
+    for (const face of [-1, 1]) {
+      const f = facade(b, cx, 0, face * 3.37);
+      f.frame(0, 2.25, 3.95, 4.83, true);
+      f.frame(0, 2.48, 3.52, 4.38);
+      f.frame(0, 8.18, 3.95, 5.94);
+      for (let j = 0; j < 8; j++) {
+        const y = 2.56 + j * .59;
+        f.line(-1.76, y, 1.76, y);
+        const u = j % 2 ? .65 : -.65;
+        f.line(u, y, u, y + .59);
+      }
+      for (const u of [-2.24, 2.24]) f.line(u, 2, u, 14.5, true);
+      f.frame(side * .44, 8.52, 2.72, 1.54, true);
+      f.lattice(side * .44, 8.69, 6, 3, .4);
+    }
+  }
+  for (const [h, w, d] of [[14.92, 21.3, 7.15], [16.18, 21.1, 7.22], [18.46, 20.1, 6.1], [20.21, 18.2, 5.4]]) {
+    addArchitecturalBox(b, w, .15, d, 0, h, 0);
+  }
+  for (let i = -19; i <= 19; i++) addArchitecturalBox(b, .29, .32, 7.28, i * .53, 14.75, 0, "accent");
+  const frieze = facade(b, 0, 0, 2.96);
+  frieze.frame(0, 16.44, 8.74, 1.67, true);
+  frieze.frame(0, 16.63, 8.36, 1.29);
+  for (let i = -5; i <= 5; i++) addMedallion(b.heroAccent, i * .7, 17.25, 2.99, .26);
+  for (const h of [21.52, 21.85, 22.06]) ring(b.heroPrimary, 0, h, 0, 4.48 - (h - 21.52) * .84);
+
   // Rear Canopy (Chhatri) offset slightly behind and to the right
   const cx = 13.5;
   const cz = -16.0;
@@ -562,7 +699,7 @@ export function buildTajMahal(mats: LandmarkMaterials): THREE.Group {
   // Raised square marble terrace plinth
   addArchitecturalBox(b, 27.0, 2.8, 27.0, 0, 1.4, 0, "primary", 11, 2);
 
-  // Blind arcade niches etched along the front & side plinth wall
+  // Inner outlines of the front arcade
   for (let i = -5; i <= 5; i++) {
     const nx = i * 2.25;
     pushSeg(b.heroPrimary, nx - 0.55, 0.25, 13.56, nx - 0.55, 1.85, 13.56);
@@ -573,30 +710,58 @@ export function buildTajMahal(mats: LandmarkMaterials): THREE.Group {
 
   const py = 2.8;
 
-  // Main chamfered cube mausoleum core
-  addArchitecturalBox(b, 15.6, 10.6, 15.6, 0, py + 5.3, 0, "accent", 6, 5);
-
-  // Monumental protruding front Pishtaq with pointed Mughal arch
-  addArchFacade(b, 7.6, 12.6, 1.8, 5.1, 4.2, 9.8, true, [0, py, 7.6], 0, "primary", 5);
-  // Inner recessed arch screens inside the Pishtaq iwan
-  addArchFacade(b, 4.9, 9.4, 0.6, 2.8, 3.0, 6.2, true, [0, py, 6.7], 0, "accent", 2);
-
-  // Symmetrical two-story flanking pointed bays
-  for (const sx of [-5.5, 5.5]) {
-    addArchFacade(b, 3.8, 5.2, 1.2, 2.2, 2.1, 4.1, true, [sx, py, 7.4], 0, "primary", 2);
-    addArchFacade(b, 3.8, 5.2, 1.2, 2.2, 2.1, 4.1, true, [sx, py + 5.3, 7.4], 0, "primary", 2);
+  // Set the walls back behind the projecting portals so the inner screens
+  // remain visible across the full camera sweep.
+  addArchitecturalBox(b, 14.6, 10.6, 14.6, 0, py + 5.3, 0, "accent");
+  for (let i = 0; i < 4; i++) {
+    const angle = i * Math.PI / 2;
+    const dx = Math.sin(angle), dz = Math.cos(angle);
+    const at = (u: number, h: number, depth: number): [number, number, number] =>
+      [u * dz + depth * dx, py + h, depth * dz - u * dx];
+    addArchFacade(b, 7.6, 12.6, 1.7, 5.1, 4.2, 9.8, true, at(0, 0, 7.75), angle);
+    const outer = facade(b, ...at(0, 0, 8.63), angle);
+    outer.frame(0, .16, 7.22, 12.16, true);
+    outer.frame(0, .3, 6.91, 11.84);
+    outer.lattice(0, 10.74, 14, 2, .44);
+    const inner = facade(b, ...at(0, 0, 7.335), angle);
+    inner.niche(0, 0, 4.42, 8.98, true);
+    inner.frame(0, .04, 3.4, 5.37, true);
+    inner.niche(0, 0, 2.4, 4.8, true);
+    inner.lattice(0, .16, 6, 8, .39);
+    addMedallion(b.heroPrimary, ...at(0, 6.4, 7.36), .62, angle);
+    const plinth = facade(b, ...at(0, -py, 13.57), angle);
+    for (let j = -5; j <= 5; j++) plinth.niche(j * 2.25, .21, 1.65, 2.26);
+    for (const side of [-1, 1]) {
+      const u = side * 5.59;
+      for (const h of [0, 5.25]) {
+        addArchFacade(b, 3.58, 5.24, .92, 2.44, 2.1, 4.16, true, at(u, h, 7.52), angle, "primary", 2);
+        const bay = facade(b, ...at(u, h, 8.01), angle);
+        bay.frame(0, .1, 3.28, 4.94);
+        inner.niche(u, h + .26, 1.78, 3.32, true);
+        inner.lattice(u, h + .32, 5, 6, .32);
+      }
+      for (const u of [side * 3.69, side * 7.33]) {
+        const top = Math.abs(u) < 4 ? 13.21 : 11.8;
+        const [px, , pz] = at(u, 0, Math.abs(u) < 4 ? 8.65 : 8.02);
+        for (const off of [-.08, .08]) {
+          pushSeg(b.heroPrimary, px + off * dz, py, pz - off * dx, px + off * dz, py + top, pz - off * dx);
+        }
+        addOnionDome(b, .2, .95, [px, py + top, pz], "accent", 8, 3);
+      }
+      addMedallion(b.heroPrimary, ...at(side * 2.45, 9.24, 8.65), .43, angle);
+    }
   }
-  // Side iwan facades (for 3/4 view angle)
-  addArchFacade(b, 7.2, 12.2, 1.6, 4.8, 4.0, 9.5, true, [7.6, py, 0], Math.PI / 2, "primary", 4);
-  addArchFacade(b, 7.2, 12.2, 1.6, 4.8, 4.0, 9.5, true, [-7.6, py, 0], Math.PI / 2, "primary", 4);
-
-  // Roof parapet & slender guldasta pinnacles on corners
-  addArchitecturalBox(b, 16.0, 0.65, 16.0, 0, py + 10.9, 0, "primary", 8, 1);
+  for (const h of [10.55, 10.94, 11.18]) addArchitecturalBox(b, 16, .13, 16, 0, py + h, 0);
 
   // Tall circular drum + iconic bulbous Onion Dome + Lotus Finial
   const drum = new THREE.CylinderGeometry(4.2, 4.25, 3.4, 24);
   pushGeom(b, drum, "primary", [0, py + 12.6, 0], [0, 0, 0], 10, true);
   drum.dispose();
+  for (const h of [11.28, 11.59, 13.92, 14.24]) ring(b.heroPrimary, 0, py + h, 0, 4.34);
+  for (let i = 0; i < 24; i++) {
+    const a = i * Math.PI / 12;
+    facade(b, 4.28 * Math.sin(a), py, 4.28 * Math.cos(a), a).niche(0, 11.63, .88, 2.15);
+  }
   addOnionDome(b, 4.45, 9.8, [0, py + 14.3, 0], "primary", 24, 12);
 
   // 4 Octagonal Chhatri domes around the central dome
@@ -604,6 +769,11 @@ export function buildTajMahal(mats: LandmarkMaterials): THREE.Group {
     const baseC = new THREE.CylinderGeometry(1.4, 1.4, 2.2, 8);
     pushGeom(b, baseC, "accent", [cx, py + 12.1, cz], [0, 0, 0], 14, true);
     baseC.dispose();
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      facade(b, cx + 1.43 * Math.sin(a), py, cz + 1.43 * Math.cos(a), a).niche(0, 11.23, .83, 1.86, true);
+    }
+    ring(b.heroPrimary, cx, py + 13.17, cz, 1.73, 16);
     addOnionDome(b, 1.55, 3.0, [cx, py + 13.2, cz], "primary", 12, 5);
   }
 
@@ -620,7 +790,7 @@ export function buildTajMahal(mats: LandmarkMaterials): THREE.Group {
     pushSeg(b.coolEnv, px, 0.04, 13.6, px, 0.04, 32.0);
   }
   addWireframeTree(b.coolEnv, -15, 18, 0.95);
-  addWireframeTree(b.coolEnv, 15, 18, 0.95);
+  addWireframeTree(b.coolEnv, 9, 18, 0.95);
 
   return finalizeMonumentGroup(b, mats);
 }
@@ -642,11 +812,12 @@ export function buildSanchiStupa(mats: LandmarkMaterials): THREE.Group {
   for (let i = 0; i < posts; i++) {
     const a1 = (i / posts) * Math.PI * 2;
     const a2 = ((i + 1) / posts) * Math.PI * 2;
-    // Leave clean opening around +Z axis (angle ~ Math.PI/2 in cos/sin? Wait: z = cos(a), x = sin(a))
-    const frontGap = Math.abs(Math.sin(a1)) < 0.22 && Math.cos(a1) > 0;
+    const frontGap = Math.abs(Math.sin((a1 + a2) / 2)) < .26 && Math.cos(a1) > 0;
     const px = Math.sin(a1) * outerR;
     const pz = Math.cos(a1) * outerR;
-    pushSeg(b.heroAccent, px, 0, pz, px, 2.2, pz);
+    if (!frontGap || Math.abs(Math.sin(a1)) > .26) {
+      addArchitecturalBox(b, .36, 2.32, .36, px, 1.16, pz, "accent");
+    }
     if (!frontGap) {
       const nx = Math.sin(a2) * outerR;
       const nz = Math.cos(a2) * outerR;
@@ -676,24 +847,25 @@ export function buildSanchiStupa(mats: LandmarkMaterials): THREE.Group {
   pushGeom(b, sphere, "primary", [0, domeBaseY, 0], [0, 0, 0], 10, true);
   sphere.dispose();
 
-  for (let lat = 1; lat <= 9; lat++) {
-    const phi = (lat / 10) * (Math.PI * 0.48);
-    const rr = Math.sin(phi) * domeR * 1.004;
-    const ry = domeBaseY + Math.cos(phi) * domeR * 1.004;
-    const segs = 32;
-    for (let s = 0; s < segs; s++) {
-      const a1 = (s / segs) * Math.PI * 2;
-      const a2 = ((s + 1) / segs) * Math.PI * 2;
-      pushSeg(
-        b.heroAccent,
-        Math.cos(a1) * rr,
-        ry,
-        Math.sin(a1) * rr,
-        Math.cos(a2) * rr,
-        ry,
-        Math.sin(a2) * rr,
-      );
+  // Staggered masonry follows the hemisphere, with fewer joints near the top.
+  for (let row = 0; row < 18; row++) {
+    const a = row * Math.PI / 36;
+    const r = domeR + .035;
+    ring(row % 3 ? b.heroAccent : b.heroPrimary, 0, domeBaseY + r * Math.sin(a), 0, r * Math.cos(a), 56);
+    const count = Math.max(8, Math.round(40 * Math.cos(a)));
+    for (let j = 0; j < count; j++) {
+      const az = (j + (row % 2) * .5) * 2 * Math.PI / count;
+      const point = (angle: number): [number, number, number] =>
+        [r * Math.cos(angle) * Math.sin(az), domeBaseY + r * Math.sin(angle), r * Math.cos(angle) * Math.cos(az)];
+      pushSeg(b.heroAccent, ...point(a), ...point(a + Math.PI / 36));
     }
+  }
+  for (const h of [.22, .57, 1.16, 1.78, 2.37, 2.85, 3.13]) {
+    ring(b.heroAccent, 0, h, 0, medhiR + .42 - h * .11, 48);
+  }
+  for (let i = 0; i < 10; i++) {
+    const h = (i + 1) * medhiH / 10;
+    addArchitecturalBox(b, 3.9, h, .43, 0, h / 2, 15.5 - i * .42, "primary", 4);
   }
 
   // Crown: Square Harmika enclosure + 3-tier Chattra umbrella spire
@@ -727,7 +899,26 @@ export function buildSanchiStupa(mats: LandmarkMaterials): THREE.Group {
       addArchitecturalBox(b, 0.34, 0.58, 0.45, sx, ay, tz, "accent");
     }
   }
-  addMedallion(b.heroPrimary, 0, 8.65, tz, 0.62, 0, 8);
+  addMedallion(b.heroPrimary, 0, 8.86, tz, .81, 0, 16);
+  for (const side of [-1, 1]) {
+    const x = side * 2.05;
+    for (const h of [.36, 1.15, 4.43, 5.28]) addArchitecturalBox(b, 1.04, .16, .98, x, h, tz);
+    const post = facade(b, x, 0, tz + .38);
+    post.frame(0, 1.32, .52, 2.97, true);
+    for (const h of [1.75, 2.77, 3.81]) addMedallion(b.heroAccent, x, h, tz + .4, .23);
+    for (const h of [5.5, 6.65, 7.8]) {
+      const beam = facade(b, 0, h, tz + .32);
+      for (let i = 1; i <= 8; i++) {
+        const u = side * .42 * i;
+        beam.line(u - .2, 0, u, .22);
+        beam.line(u, .22, u + .2, 0);
+      }
+      for (const dy of [-.24, .24]) {
+        beam.line(3.72 * side, dy, 4.42 * side, dy + .24, true);
+        beam.line(4.42 * side, dy + .24, 4.65 * side, dy + .62, true);
+      }
+    }
+  }
 
   addWireframeTree(b.coolEnv, -17, -4, 1.15);
   addWireframeTree(b.coolEnv, 17, 2, 1.2);
@@ -767,6 +958,40 @@ export function buildGatewayOfIndia(mats: LandmarkMaterials): THREE.Group {
   addArchitecturalBox(b, 10.8, 3.4, 6.4, 0, py + 19.1, 0, "primary", 8, 2);
   addOnionDome(b, 2.15, 3.2, [0, py + 20.8, 0], "accent", 12, 5);
 
+  // Projecting cornices, pierced screens and crenellated roof edges.
+  for (const h of [13.07, 14.08]) addArchitecturalBox(b, 27.86, .13, 8.46, 0, py + h, 0);
+  for (const h of [17.42, 20.74]) addArchitecturalBox(b, 11.34, .26, 7.66, 0, py + h, 0);
+  for (const face of [-1, 1]) {
+    const attic = facade(b, 0, py, face * 3.25);
+    for (let j = -4; j <= 4; j++) {
+      attic.niche(j * 1.03, 17.9, .74, 2.36, true);
+      attic.niche(j * 1.03, 18.02, .47, 1.76);
+    }
+    const center = facade(b, 0, py, face * 3.65);
+    center.frame(0, 14.34, 8.44, 2.63, true);
+    center.lattice(0, 14.66, 20, 5, .4);
+    for (const side of [-1, 1]) {
+      const x = side * 9.4;
+      const wing = facade(b, x, py, face * 3.04);
+      wing.frame(0, 9.35, 4.78, 2.56, true);
+      wing.lattice(0, 9.62, 10, 5, .4);
+      wing.frame(0, .28, 4.99, 8.54);
+      for (let i = -3; i <= 3; i++) wing.niche(i * .96, 14.03, .84, .89, true);
+      for (const offset of [-2.73, 2.73]) {
+        addArchitecturalBox(b, .36, 12.92, .55, x + offset, py + 6.46, face * 3);
+        for (const h of [.4, 3.6, 8.15, 12.74]) addArchitecturalBox(b, .65, .21, .81, x + offset, py + h, face * 3);
+      }
+      for (let i = 0; i < 5; i++) {
+        const u = side * (7.21 + i * 1.31);
+        addArchitecturalBox(b, .86, .67, .68, u, py + 15.43, face * 3.13);
+      }
+      addArchitecturalBox(b, 6.96, .22, .8, x, py + 15, face * 3.13);
+    }
+  }
+  for (let j = -5; j <= 5; j++) {
+    addArchitecturalBox(b, .52, .64, 6.82, j * .9, py + 21.13, 0, "accent");
+  }
+
   // 4 Corner octagonal projecting turrets bounding the central bay
   for (const [tx, tz] of [[-5.6, 3.5], [5.6, 3.5], [-5.6, -3.5], [5.6, -3.5]]) {
     const turret = new THREE.CylinderGeometry(1.15, 1.32, 18.8, 8, 5);
@@ -776,6 +1001,13 @@ export function buildGatewayOfIndia(mats: LandmarkMaterials): THREE.Group {
     const collar = new THREE.CylinderGeometry(1.48, 1.25, 0.55, 8);
     pushGeom(b, collar, "primary", [tx, py + 13.6, tz], [0, Math.PI / 8, 0], 14, true);
     collar.dispose();
+    for (const h of [.52, 1.07, 5.73, 6.16, 12.97, 14, 17.98, 18.83, 20.72]) {
+      ring(b.heroPrimary, tx, py + h, tz, h > 13 ? 1.37 : 1.44, 16);
+    }
+    for (let j = 0; j < 8; j++) {
+      const a = j * Math.PI / 4;
+      facade(b, tx + 1.29 * Math.sin(a), py, tz + 1.29 * Math.cos(a), a).niche(0, 6.5, .72, 5.96);
+    }
 
     // Open turret lantern ring & ribbed onion dome
     for (let p = 0; p < 8; p++) {
@@ -815,29 +1047,35 @@ export function buildCharminar(mats: LandmarkMaterials): THREE.Group {
   addArchFacade(b, 11.4, 11.0, 1.8, 6.4, 5.2, 9.6, true, [5.1, py, 0], Math.PI / 2, "primary", 4);
   addArchFacade(b, 11.4, 11.0, 1.8, 6.4, 5.2, 9.6, true, [-5.1, py, 0], Math.PI / 2, "primary", 4);
 
-  // Medallions above the pointed arches on every face
-  for (const [mx, mz, ry] of [[0, 6.08, 0], [0, -6.08, 0], [6.08, 0, Math.PI / 2], [-6.08, 0, Math.PI / 2]]) {
-    addMedallion(b.heroPrimary, mx, py + 9.4, mz, 0.68, ry, 8);
-  }
-
-  // Overhanging upper gallery cornice
-  addArchitecturalBox(b, 13.8, 0.65, 13.8, 0, py + 11.2, 0, "primary", 10, 1);
-
-  // Double-tier open arcade gallery wrapping all 4 faces
-  addArchitecturalBox(b, 12.6, 3.6, 12.6, 0, py + 13.3, 0, "primary", 12, 2);
-  // Row of 7 arched openings etched on each upper gallery face
-  for (let i = -3; i <= 3; i++) {
-    const off = i * 1.45;
-    for (const sgn of [-1, 1]) {
-      pushSeg(b.heroPrimary, off - 0.35, py + 11.8, sgn * 6.34, off - 0.35, py + 13.4, sgn * 6.34);
-      pushSeg(b.heroPrimary, off - 0.35, py + 13.4, sgn * 6.34, off, py + 13.9, sgn * 6.34);
-      pushSeg(b.heroPrimary, off, py + 13.9, sgn * 6.34, off + 0.35, py + 13.4, sgn * 6.34);
-      pushSeg(b.heroPrimary, off + 0.35, py + 13.4, sgn * 6.34, off + 0.35, py + 11.8, sgn * 6.34);
-
-      pushSeg(b.heroPrimary, sgn * 6.34, py + 11.8, off - 0.35, sgn * 6.34, py + 13.4, off - 0.35);
-      pushSeg(b.heroPrimary, sgn * 6.34, py + 13.4, off - 0.35, sgn * 6.34, py + 13.9, off);
-      pushSeg(b.heroPrimary, sgn * 6.34, py + 13.9, off, sgn * 6.34, py + 13.4, off + 0.35);
-      pushSeg(b.heroPrimary, sgn * 6.34, py + 13.4, off + 0.35, sgn * 6.34, py + 11.8, off + 0.35);
+  // Four clock faces and two levels of arcades, aligned with the main openings.
+  addArchitecturalBox(b, 13.8, .65, 13.8, 0, py + 11.2, 0, "primary", 10);
+  addArchitecturalBox(b, 12.03, 3.6, 12.03, 0, py + 13.3, 0, "accent");
+  for (const h of [10.81, 11.62, 13.83, 14.99]) addArchitecturalBox(b, 13.18, .14, 13.18, 0, py + h, 0);
+  for (let i = 0; i < 4; i++) {
+    const yaw = i * Math.PI / 2;
+    const dx = Math.sin(yaw), dz = Math.cos(yaw);
+    const front = facade(b, 6.1 * dx, py, 6.1 * dz, yaw);
+    const gallery = facade(b, 6.37 * dx, py, 6.37 * dz, yaw);
+    addMedallion(b.heroPrimary, 6.21 * dx, py + 10.01, 6.21 * dz, .71, yaw, 12);
+    front.line(0, 10.01, -.28, 10.29, true);
+    front.line(0, 10.01, .41, 10.24, true);
+    for (const side of [-1, 1]) {
+      front.frame(side * 4.37, .35, .84, 4.55);
+      front.niche(side * 4.37, .58, .6, 3.94, true);
+      addMedallion(b.heroPrimary, dx * 6.12 + side * dz * 3.24, py + 9.25, dz * 6.12 - side * dx * 3.24, .56, yaw, 12);
+      for (const h of [1.07, 5, 5.27]) front.line(side * 3.21, h, side * 5.56, h, true);
+    }
+    for (let j = -3; j <= 3; j++) {
+      const u = j * 1.42;
+      gallery.niche(u, 11.71, 1.12, 1.94, true);
+      front.niche(u, 11.74, .78, 1.64);
+      gallery.lattice(u, 11.78, 4, 2, .26);
+      const x = dx * 6.32 + dz * (u + .67), z = dz * 6.32 - dx * (u + .67);
+      addArchitecturalBox(b, .33, 1.98, .33, x, py + 12.67, z);
+    }
+    for (let j = -6; j <= 6; j++) {
+      gallery.niche(j * .76, 14.04, .58, .86, true);
+      gallery.niche(j * .76, 15.98, .58, .51);
     }
   }
   // Ornate parapet roof cresting
@@ -849,6 +1087,15 @@ export function buildCharminar(mats: LandmarkMaterials): THREE.Group {
     const buttress = new THREE.CylinderGeometry(1.72, 1.88, 11.2, 12, 4);
     pushGeom(b, buttress, "primary", [mx, py + 5.6, mz], [0, 0, 0], 12, true);
     buttress.dispose();
+    for (const h of [.25, .47, 1.14, 4.84, 5.2, 5.47, 9.9, 10.26, 10.85]) {
+      ring(b.heroPrimary, mx, py + h, mz, 2.02 - h * .012, 24);
+    }
+    for (let j = 0; j < 12; j++) {
+      const a = j * Math.PI / 6;
+      const panel = facade(b, mx + 1.88 * Math.sin(a), py, mz + 1.88 * Math.cos(a), a);
+      panel.niche(0, 1.33, .71, 3.24);
+      panel.niche(0, 5.72, .71, 3.86);
+    }
     // Soaring fluted minaret rising high above gallery
     addMinaret(b, 1.48, 1.12, 11.5, [mx, py + 11.2, mz], 2, true);
   }
@@ -861,7 +1108,7 @@ export function buildCharminar(mats: LandmarkMaterials): THREE.Group {
 }
 
 /** Build the continuous multi-lane NH wireframe highway deck, poles, roadside trees & sky perspective rays. */
-export function buildHighwayCorridor(mats: LandmarkMaterials, zStart = 30, zEnd = -500) {
+export function buildHighwayCorridor(mats: LandmarkMaterials, zStart = 32, zEnd = -500) {
   const group = new THREE.Group();
   const length = zStart - zEnd;
   const zMid = (zStart + zEnd) / 2;
@@ -869,7 +1116,33 @@ export function buildHighwayCorridor(mats: LandmarkMaterials, zStart = 30, zEnd 
   // Matte dark road deck plane (prevents distant star/ground lines bleeding under road)
   const deckGeo = new THREE.PlaneGeometry(24, length);
   deckGeo.rotateX(-Math.PI / 2);
-  const deckMat = new THREE.MeshBasicMaterial({ color: 0x070709 });
+  // Project the guide lights onto the asphalt in world units. Derivatives
+  // keep the highlights thin and stable at the vanishing point.
+  const deckMat = new THREE.ShaderMaterial({
+    vertexShader: `
+      varying vec3 world;
+      void main() {
+        world = (modelMatrix * vec4(position, 1.)).xyz;
+        gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
+      }`,
+    fragmentShader: `
+      varying vec3 world;
+      void main() {
+        float x = abs(world.x);
+        float z = world.z;
+        float dist = length(world - cameraPosition);
+        float aa = max(fwidth(x), .008);
+        float edge = abs(x - 5.18);
+        float center = abs(x - .24);
+        float glow = .19 * exp(-edge * 3.) + .11 * exp(-center * 5.);
+        float strip = 1. - smoothstep(.015, .038 + aa, min(edge, center));
+        float pools = pow(.5 + .5 * cos(z * .2617994), 5.) * exp(-abs(x - 5.5) * .48);
+        vec3 gold = vec3(1., .57, .21);
+        vec3 base = vec3(.046, .045, .051) + vec3(.038, .043, .058) * exp(-x*.25);
+        base += gold * (glow + .78 * strip / (1. + 8. * aa) + pools * .18);
+        gl_FragColor = vec4(mix(base, vec3(.035), smoothstep(30., 118., dist)), 1.);
+      }`,
+  });
   const deck = new THREE.Mesh(deckGeo, deckMat);
   deck.position.set(0, -0.02, zMid);
   group.add(deck);
@@ -890,8 +1163,17 @@ export function buildHighwayCorridor(mats: LandmarkMaterials, zStart = 30, zEnd 
     pushSeg(roadLines, x, 0.01, zStart, x, 0.01, zEnd);
   }
 
+  // Guard rails and reflectors provide a close depth reference during banks.
+  for (const side of [-1, 1]) {
+    for (const h of [.46, .67]) pushSeg(roadLines, side * 5.9, h, zStart, side * 5.9, h, zEnd);
+    for (let z = zStart; z >= zEnd; z -= 4) {
+      pushSeg(roadLines, side * 5.9, 0, z, side * 5.9, .72, z);
+      pushSeg(accentLines, side * 5.9, .72, z, side * 5.9, .72, z - 1.8);
+    }
+  }
+
   // Dashed lane markings, transverse grid expansion joints, lampposts & roadside trees
-  for (let z = zStart; z >= zEnd; z -= 8) {
+  for (let z = Math.floor(zStart / 8) * 8; z >= zEnd; z -= 8) {
     // Dashed lane dividers
     pushSeg(accentLines, -3.9, 0.02, z, -3.9, 0.02, z - 3.6);
     pushSeg(accentLines, 3.9, 0.02, z, 3.9, 0.02, z - 3.6);
