@@ -67,9 +67,9 @@ function telemetryColorExpression(mode: CommandMetricMode): ExpressionSpecificat
       150,
       "#EF4444", // 150–400 m Severe
       400,
-      "#F59E0B", // 400–1000 m Moderate
-      1000,
-      "#10B981", // >= 1000 m Safe
+      "#F59E0B", // 400–1500 m Moderate
+      1500,
+      "#10B981", // >= 1500 m Safe
     ];
   }
   if (mode === "pm25") {
@@ -428,8 +428,8 @@ export function CommandView({ sharedHash = "" }: { sharedHash?: string }) {
   const legendItems = useMemo(() => {
     if (metricMode === "visibility") {
       return [
-        { color: "#10B981", label: "≥ 1.0 km Clear" },
-        { color: "#F59E0B", label: "400–1k m Haze" },
+        { color: "#10B981", label: "≥ 1.5 km Clear" },
+        { color: "#F59E0B", label: "400 m–1.5 km Haze" },
         { color: "#EF4444", label: "150–400 m Dense" },
         { color: "#991B1B", label: "< 150 m Critical" },
       ];

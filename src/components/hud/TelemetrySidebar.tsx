@@ -432,17 +432,17 @@ export function TelemetrySidebar() {
               <div className="overline mb-2.5">Risk factors</div>
               <div className="space-y-2">
                 {riskRows.map((r) => {
-                  const v = t.breakdown[r.key];
+                  const pct = Math.round(t.breakdown[r.key] * 100);
                   return (
-                    <div key={r.key}>
+                    <div key={r.key} title={`Model weight: ${r.weight}`}>
                       <div className="flex justify-between text-[11px]">
                         <span className="text-ink-2">{r.label}</span>
-                        <span className="font-mono tnum text-ink-2">{r.weight}</span>
+                        <span className="font-mono tnum text-ink-2">{pct}%</span>
                       </div>
                       <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-surface-3">
                         <div
                           className="h-full rounded-full transition-[width] duration-500 ease-out"
-                          style={{ width: `${Math.round(v * 100)}%`, background: dangerColor(v * 100) }}
+                          style={{ width: `${pct}%`, background: dangerColor(pct) }}
                         />
                       </div>
                     </div>

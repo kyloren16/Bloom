@@ -4,3 +4,7 @@ dist/
 .env.*
 !.env.example
 backend/data/nh-national.geojson
+
+# Local Bloom demo assets and exports
+/Bloom-Demo/
+/Bloom-Demo-Final/
