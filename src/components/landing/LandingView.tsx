@@ -2,7 +2,7 @@ import gsap from "gsap";
 import { ArrowDown, ArrowUpRight, ChevronsRight, Loader2, MapPin, Navigation, Route } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import type { HeadlightMode, RoutePreset } from "@/types";
+import type { HeadlightMode, RoutePreset, VehicleClass } from "@/types";
 import { BloomLogo } from "@/components/hud/BloomLogo";
 import { PlaceInput } from "@/components/hud/PlaceInput";
 import { LandingEditorial } from "@/components/landing/LandingEditorial";
@@ -43,6 +43,7 @@ export function LandingView() {
 
   const [departing, setDeparting] = useState(false);
   const [activeStage, setActiveStage] = useState<LandingStage>(0);
+  const [vehicleClass, setVehicleClass] = useState<VehicleClass>("hatchback");
   const [fogHeadlight, setFogHeadlight] = useState<Exclude<HeadlightMode, "off">>("low");
   const rootRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLElement>(null);
@@ -86,6 +87,7 @@ export function LandingView() {
     let height = 1;
     let headlineBottom = 0;
     let sectionTop = 0;
+    let cardsTop = Infinity;
     let cardsBottom = Infinity;
     const clampUnit = (value: number) => Math.min(1, Math.max(0, value));
 
@@ -101,6 +103,7 @@ export function LandingView() {
         const pastCards = height * 0.45 - cardsBottom + scrollTop;
         progress = 1 + Math.min(1.05, pastCards / (height * 0.42));
       }
+      motionRef.current.blueprintRoom = clampUnit((cardsTop - scrollTop) / height);
       motionRef.current.scrollProgress = progress;
       motionRef.current.wake?.();
     };
@@ -113,6 +116,7 @@ export function LandingView() {
       const origin = el.getBoundingClientRect().top - el.scrollTop;
       headlineBottom = (headlineRef.current?.getBoundingClientRect().bottom ?? height * 0.5) - origin;
       sectionTop = (section1Ref.current?.getBoundingClientRect().top ?? 0) - origin;
+      cardsTop = (section1CardsRef.current?.firstElementChild?.getBoundingClientRect().top ?? Infinity) - origin;
       cardsBottom = (section1CardsRef.current?.getBoundingClientRect().bottom ?? Infinity) - origin;
       scheduleUpdate();
     };
@@ -129,6 +133,23 @@ export function LandingView() {
       window.cancelAnimationFrame(frame);
     };
   }, []);
+
+  const selectVehicle = (vehicle: VehicleClass) => {
+    setVehicleClass(vehicle);
+    const root = rootRef.current;
+    const panel = section1CardsRef.current?.firstElementChild;
+    if (!root || !panel) return;
+    // Reveal the blueprint if the user has scrolled the panel over the model.
+    const clearance = panel.getBoundingClientRect().top - root.getBoundingClientRect().top;
+    const target = root.clientHeight * .42;
+    if (clearance < target - 2) {
+      root.scrollBy({
+        top: clearance - target,
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
+    }
+    motionRef.current.wake?.();
+  };
 
   const launchWithTransition = (startAnalysis: boolean) => {
     if (departing) return;
@@ -174,6 +195,7 @@ export function LandingView() {
       {/* Sticky full-viewport 3D stage (City -> Blueprint Car -> Minimized Car + Fog Flow) */}
       <div className="sticky top-0 z-0 h-screen w-full">
         <LandingFogCanvas
+          vehicleClass={vehicleClass}
           motionRef={motionRef}
           showOrbitControls={activeStage >= 1}
           paused={appStage !== "landing"}
@@ -320,6 +342,8 @@ export function LandingView() {
 
         {/* Below-the-fold sections: Car Stopping Physics + Atmospheric Fog & Headlights */}
         <LandingEditorial
+          vehicleClass={vehicleClass}
+          onSelectVehicle={selectVehicle}
           section1Ref={section1Ref}
           section1CardsRef={section1CardsRef}
           section2Ref={section2Ref}

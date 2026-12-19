@@ -2,8 +2,12 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { LandingMotionRef } from "@/components/landing/LandingFogCanvas";
+import type { VehicleClass } from "@/types";
+import { BLUEPRINTS, FOG_POSE, lampPosition } from "./vehicleBlueprints";
+import { buildVehicleGeometry } from "./vehicleGeometry";
 
 export interface CarProps {
+  vehicleClass: VehicleClass;
   motionRef: React.MutableRefObject<LandingMotionRef>;
 }
 
@@ -464,13 +468,19 @@ function buildBlueprintCarGeometry() {
   dimGeom.setAttribute("aTone", new THREE.Float32BufferAttribute(dimTones, 1));
   dimGeom.computeBoundingSphere();
 
-  return { carGeom, dimGeom, shell, S };
+  return { carGeom, dimGeom, shell };
 }
 
-export function WireframeBlueprintCar({ motionRef }: CarProps) {
+export function WireframeBlueprintCar({ motionRef, vehicleClass }: CarProps) {
+  const model = BLUEPRINTS[vehicleClass];
+  const lamps = useMemo(() => ({
+    main: lampPosition(model, false),
+    fog: lampPosition(model, true),
+  }), [model]);
   const groupRef = useRef<THREE.Group>(null);
   const beamGroupRef = useRef<THREE.Group>(null);
-  const { carGeom, dimGeom, shell, S } = useMemo(buildBlueprintCarGeometry, []);
+  const { carGeom, dimGeom, shell } = useMemo(() => vehicleClass === "hatchback"
+    ? buildBlueprintCarGeometry() : buildVehicleGeometry(vehicleClass), [vehicleClass]);
 
   const carMat = useMemo(
     () =>
@@ -581,7 +591,7 @@ export function WireframeBlueprintCar({ motionRef }: CarProps) {
     const headlightMode = motionRef.current.fogHeadlightMode ?? "low";
     const op = THREE.MathUtils.smoothstep(stageProgress, 0.58, 0.94);
     const min = THREE.MathUtils.smoothstep(stageProgress, 1.25, 1.9);
-    reveal.current = THREE.MathUtils.damp(reveal.current, op > 0.05 ? 4.2 : 0, 5, dt);
+    reveal.current = THREE.MathUtils.damp(reveal.current, op > 0.05 ? model.span / 2 + 1 : 0, 5, dt);
 
     carMat.uniforms.uOpacity.value = op;
     carMat.uniforms.uReveal.value = reveal.current;
@@ -592,10 +602,16 @@ export function WireframeBlueprintCar({ motionRef }: CarProps) {
 
     if (groupRef.current) {
       groupRef.current.visible = op > 0.01;
-      // Turn the three-quarter view into a side elevation facing the fog.
-      const posX = THREE.MathUtils.lerp(0.15, -4.95, min);
-      const posY = THREE.MathUtils.lerp(-1.42, -0.78, min);
-      const scale = THREE.MathUtils.lerp(Math.min(1.14, size.width / size.height * 1.02), 0.56, min);
+      // Fit the blueprint between the header and the rising selector. The fog
+      // pose stays fixed so the headlamps still meet the atmospheric flow.
+      const room = motionRef.current.blueprintRoom ?? 1;
+      const fit = THREE.MathUtils.clamp((room - .16) / .55, .44, 1);
+      const maxScale = vehicleClass === "hatchback" ? 1.14 : 1.02;
+      const previewScale = Math.min(maxScale * fit, size.width / size.height * 1.02);
+      const previewY = -1.42 + (1 - fit) * 3.65;
+      const posX = THREE.MathUtils.lerp(0.15, FOG_POSE.x, min);
+      const posY = THREE.MathUtils.lerp(previewY, FOG_POSE.y, min);
+      const scale = THREE.MathUtils.lerp(previewScale, FOG_POSE.scale, min);
       const yaw = THREE.MathUtils.lerp(Math.PI + 0.78, 0, min);
       groupRef.current.position.set(posX, posY, 0);
       groupRef.current.scale.setScalar(scale);
@@ -606,7 +622,10 @@ export function WireframeBlueprintCar({ motionRef }: CarProps) {
     const beamVis = THREE.MathUtils.smoothstep(min, 0.45, 0.95) * op;
     if (beamGroupRef.current) {
       beamGroupRef.current.visible = beamVis > 0.01;
-      beamGroupRef.current.position.y = headlightMode === "fog" ? (360 / 1000) * S : (690 / 1000) * S;
+      const [x, y, z] = headlightMode === "fog" ? lamps.fog : lamps.main;
+      beamGroupRef.current.position.set(x, y, 0);
+      beamGroupRef.current.children[0].position.z = -z;
+      if (beamGroupRef.current.children[1]) beamGroupRef.current.children[1].position.z = z;
       const pitchRad =
         headlightMode === "high" ? 0.05 : headlightMode === "fog" ? -0.11 : -0.05;
       beamGroupRef.current.rotation.z = pitchRad;
@@ -630,14 +649,12 @@ export function WireframeBlueprintCar({ motionRef }: CarProps) {
     }
   });
 
-  const lampX = (1680 / 1000) * S;
-  const lampY = (690 / 1000) * S;
-  const lampZ = (560 / 1000) * S;
+  const S = model.span / (model.length / 1000);
 
   return (
     <group ref={groupRef}>
       <mesh geometry={shell} material={skin} renderOrder={-2} />
-      {[-1, 1].flatMap(axle => [-1, 1].map(side => (
+      {vehicleClass === "hatchback" && [-1, 1].flatMap(axle => [-1, 1].map(side => (
         <mesh key={axle + ":" + side} material={tire} renderOrder={-2}
           rotation={[Math.PI / 2, 0, 0]} position={[axle * 1.225 * S, .305 * S, side * .696 * S]}>
           <cylinderGeometry args={[.302 * S, .302 * S, .168 * S, 48]} />
@@ -646,9 +663,9 @@ export function WireframeBlueprintCar({ motionRef }: CarProps) {
       <lineSegments geometry={carGeom} material={hidden} renderOrder={-1} />
       <lineSegments geometry={carGeom} material={carMat} frustumCulled={false} />
       <lineSegments geometry={dimGeom} material={dimMat} frustumCulled={false} />
-      <group ref={beamGroupRef} position={[lampX, lampY, 0]}>
-        <mesh geometry={beamGeom} material={beamMat} position={[0, 0, -lampZ]} frustumCulled={false} />
-        <mesh geometry={beamGeom} material={beamMat} position={[0, 0, lampZ]} frustumCulled={false} />
+      <group ref={beamGroupRef}>
+        <mesh geometry={beamGeom} material={beamMat} frustumCulled={false} />
+        {lamps.main[2] > 0 && <mesh geometry={beamGeom} material={beamMat} frustumCulled={false} />}
       </group>
     </group>
   );

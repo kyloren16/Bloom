@@ -1,7 +1,8 @@
 import { ArrowUp, Cpu, Database, Eye, Flashlight, Layers, Radio } from "lucide-react";
 import { useId } from "react";
 import { BEAM_OPTICS } from "@/components/three/beamOptics";
-import type { HeadlightMode } from "@/types";
+import type { HeadlightMode, VehicleClass } from "@/types";
+import { BLUEPRINTS } from "./vehicleBlueprints";
 import { modelAtmosphere } from "@/utils/atmosphere";
 import { cn } from "@/utils/cn";
 
@@ -27,17 +28,20 @@ const BEAMS = {
     kelvin: 3000,
     color: "#FBBF24",
     active: "border-[#FBBF24]/80 bg-[#38270D] text-[#FDE68A]",
-    summary: "Mounted at 0.38 m, the amber beam aims below the D-03 dew point boundary and reduces short-wavelength scatter.",
+    summary: "The lower amber beam aims below the D-03 dew point boundary and reduces short-wavelength scatter.",
   },
 };
 
-function BeamProfile({ mode }: { mode: Beam }) {
+function BeamProfile({ mode, vehicleClass }: { mode: Beam; vehicleClass: VehicleClass }) {
   const gradientId = useId();
   const { color } = BEAMS[mode];
-  const lampY = mode === "fog" ? 58 : 51;
+  const model = BLUEPRINTS[vehicleClass];
+  const [lampX, height] = mode === "fog" ? model.fogLamp : model.lamp;
+  const lampY = 68 - height * 94 / model.length;
   const pitch = BEAM_OPTICS[mode].pitch;
+  const start = 57 + lampX * 94 / model.length;
   const endX = mode === "fog" ? 215 : 400;
-  const endY = lampY - (endX - 105) * Math.tan(pitch * Math.PI / 180);
+  const endY = lampY - (endX - start) * Math.tan(pitch * Math.PI / 180);
 
   return (
     <svg viewBox="0 0 400 85" aria-hidden="true" className="cad-grid-bg w-full bg-[#0C0C0D]">
@@ -50,22 +54,33 @@ function BeamProfile({ mode }: { mode: Beam }) {
       <path d="M0 68H400 M0 74H400" stroke="#5B5244" />
       <path d="M0 71H400" stroke="#B9AA8B" strokeDasharray="15 11" strokeOpacity=".6" />
       <g stroke="#D8C9A9" strokeWidth=".9" fill="none" strokeLinejoin="round">
-        <path d="M17 59L10 57 9 46 15 42 21 28 17 26Q34 22 54 26L77 40 96 44 104 50 105 58 95 60
+        {vehicleClass === "hatchback" && <>
+          <path d="M17 59L10 57 9 46 15 42 21 28 17 26Q34 22 54 26L77 40 96 44 104 50 105 58 95 60
           M37 60H75 M17 59a10 10 0 0 1 20 1 M75 60a10 10 0 0 1 20 0" />
-        <path d="M17 42L24 29Q41 26 52 29L72 41Z M40 28V42 M44 28V42 M10 46L101 48
+          <path d="M17 42L24 29Q41 26 52 29L72 41Z M40 28V42 M44 28V42 M10 46L101 48
           M43 42L45 57H69L70 41 M49 50H54 M35 50H40 M15 42L24 46 M96 48L100 52H104" opacity=".7" />
-        {[27, 85].map((x) => (
-          <g key={x}>
+        </>}
+        {vehicleClass === "suv" && <path d="M18 60H10V42L15 25H66L82 40L104 43V60H94M36 60H76
+          M18 60a9 9 0 0 1 18 0 M76 60a9 9 0 0 1 18 0 M17 40L20 28H65L77 40Z
+          M33 28V40M51 28V60M78 40V53M12 45H104M20 24L24 21H60L64 24M39 54H73"/>}
+        {vehicleClass === "heavy_truck" && <path d="M10 55V29H72V55ZM75 55V31L89 29L99 34L104 49V62H99
+          M79 46V36H98L101 46ZM88 36V46 M11 58H87M36 60H84M44 59V65H68V59M78 30V54M97 53H104
+          M15 32V53M22 32V53M29 32V53M36 32V53M43 32V53M50 32V53M57 32V53M64 32V53"/>}
+        {vehicleClass === "two_wheeler" && <path d="M27 56L47 52L36 33L17 30L15 26L36 27L49 33L61 25L73 25L81 33L69 54H48
+          M48 52L80 33L49 34ZM88 56L75 22L64 19M93 56L79 22L72 14M75 23H85V33H81M23 42L49 51
+          M19 32L49 42M54 39H70M55 43H68M56 47H67M76 50Q77 38 95 43"/>}
+        {(vehicleClass === "heavy_truck" ? [24, 37, 90] : [27, 85]).map((x) => (
+          <g key={x} transform={vehicleClass === "heavy_truck" ? `translate(${x} 68) scale(.64) translate(${-x} -68)` : undefined}>
             <circle cx={x} cy="60" r="8" />
             <circle cx={x} cy="60" r="5" />
             <path d={`M${x - 5} 60h10 M${x} 55v10`} opacity=".7" />
           </g>
         ))}
       </g>
-      <path d={`M105 ${lampY} H400`} stroke="#B9AA8B" strokeOpacity=".5" strokeDasharray="4 5" />
-      <path d={`M103 ${lampY - 2} L${endX} ${mode === "high" ? 4 : lampY} V68 H${mode === "high" ? 290 : 158} L103 ${lampY + 2}Z`} fill={`url(#${gradientId})`} />
-      <path d={`M104 ${lampY} L${endX} ${Math.min(68, endY)}`} stroke={color} />
-      <circle cx="104" cy={lampY} r="2.5" fill={color} />
+      <path d={`M${start} ${lampY} H400`} stroke="#B9AA8B" strokeOpacity=".5" strokeDasharray="4 5" />
+      <path d={`M${start - 1} ${lampY - 2} L${endX} ${mode === "high" ? 4 : lampY} V68 H${mode === "high" ? 290 : 158} L${start - 1} ${lampY + 2}Z`} fill={`url(#${gradientId})`} />
+      <path d={`M${start} ${lampY} L${endX} ${Math.min(68, endY)}`} stroke={color} />
+      <circle cx={start} cy={lampY} r="2.5" fill={color} />
       {Array.from({ length: 85 }, (_, i) => (
         <circle key={i} cx={117 + (i * 73) % 280} cy={6 + (i * i * 7) % 61} r={i % 3 ? 0.65 : 1} fill={color} opacity=".45" />
       ))}
@@ -142,7 +157,8 @@ function DataSources({ onScrollTop }: { onScrollTop: () => void }) {
   );
 }
 
-export function BeamBreakdown({ headlightMode, onSelectHeadlight, onScrollTop }: {
+export function BeamBreakdown({ vehicleClass, headlightMode, onSelectHeadlight, onScrollTop }: {
+  vehicleClass: VehicleClass;
   headlightMode: Beam;
   onSelectHeadlight: (mode: Beam) => void;
   onScrollTop: () => void;
@@ -171,7 +187,7 @@ export function BeamBreakdown({ headlightMode, onSelectHeadlight, onScrollTop }:
             </button>
           ))}
         </div>
-        <BeamProfile mode={headlightMode} />
+        <BeamProfile vehicleClass={vehicleClass} mode={headlightMode} />
         <div aria-live="polite" className="mt-3 text-xs leading-relaxed text-ink-2">
           <div className="mb-2.5 flex flex-wrap gap-x-9 gap-y-1">
             <span>Color temperature <span className="block font-mono text-lg" style={{ color: beam.color }}>{beam.kelvin} K</span></span>

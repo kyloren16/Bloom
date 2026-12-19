@@ -2,8 +2,11 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { LandingMotionRef } from "@/components/landing/LandingFogCanvas";
+import type { VehicleClass } from "@/types";
+import { BLUEPRINTS, FOG_POSE, lampPosition } from "./vehicleBlueprints";
 
 interface FogFlowProps {
+  vehicleClass: VehicleClass;
   motionRef: React.MutableRefObject<LandingMotionRef>;
 }
 
@@ -22,11 +25,12 @@ const FLOW = /* glsl */ `
 
 // Transform the two lamp positions into the fog group's local coordinates.
 const LIGHT_FIELD = /* glsl */ `
+  uniform vec3 uLamp;
   float illumination(vec3 p, out float dx) {
-    vec3 offset = p - vec3(-4.82, uBeamPitch < -.08 ? -.54 : -.23, 0.);
+    vec3 offset = p - vec3(uLamp.xy, 0.);
     dx = max(0., offset.x);
     float radius = .14 + dx * uBeamSpread;
-    float distanceToAxis = length(vec2(offset.y - dx*uBeamPitch, abs(offset.z)-.53));
+    float distanceToAxis = length(vec2(offset.y - dx*uBeamPitch, abs(offset.z)-uLamp.z));
     return (1.-smoothstep(radius*.25, radius, distanceToAxis)) * exp(-dx*.14);
   }
 `;
@@ -322,7 +326,12 @@ function buildFogFlowGeometry() {
   return { streamGeom, particleGeom };
 }
 
-export function WireframeFogFlow({ motionRef }: FogFlowProps) {
+export function WireframeFogFlow({ motionRef, vehicleClass }: FogFlowProps) {
+  const lamps = useMemo(() => {
+    const position = (fog: boolean) => new THREE.Vector3(...lampPosition(BLUEPRINTS[vehicleClass], fog))
+      .multiplyScalar(FOG_POSE.scale).add(new THREE.Vector3(FOG_POSE.x, FOG_POSE.y, 0));
+    return { main: position(false), fog: position(true) };
+  }, [vehicleClass]);
   const groupRef = useRef<THREE.Group>(null);
   const { streamGeom, particleGeom } = useMemo(buildFogFlowGeometry, []);
 
@@ -333,6 +342,7 @@ export function WireframeFogFlow({ motionRef }: FogFlowProps) {
           uOpacity: { value: 0 },
           uRevealX: { value: -3.2 },
           uTime: { value: 0 },
+          uLamp: { value: new THREE.Vector3() },
           uBeamColor: { value: new THREE.Color("#FFE082") },
           uBeamPitch: { value: -0.05 },
           uBeamSpread: { value: 0.24 },
@@ -353,6 +363,7 @@ export function WireframeFogFlow({ motionRef }: FogFlowProps) {
           uTime: { value: 0 },
           uOpacity: { value: 0 },
           uPixelRatio: { value: 1 },
+          uLamp: { value: new THREE.Vector3() },
           uBeamColor: { value: new THREE.Color("#FFE082") },
           uBeamPitch: { value: -0.05 },
           uBeamSpread: { value: 0.24 },
@@ -402,6 +413,9 @@ export function WireframeFogFlow({ motionRef }: FogFlowProps) {
     smoothReveal.current = THREE.MathUtils.damp(smoothReveal.current, op > 0.05 ? 8.2 : -3.2, 4, dt);
     if (groupRef.current) {
       groupRef.current.visible = op > 0.01;
+      streamMat.uniforms.uLamp.value.copy(headlightMode === "fog" ? lamps.fog : lamps.main)
+        .sub(groupRef.current.position);
+      particleMat.uniforms.uLamp.value.copy(streamMat.uniforms.uLamp.value);
     }
 
     const beamColor = headlightMode === "high" ? "#A8CCFF" : headlightMode === "fog" ? "#FBBF24" : "#FFE49E";

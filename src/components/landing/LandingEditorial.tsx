@@ -1,11 +1,15 @@
 import { ChevronDown, Gauge, Sigma, SunMedium } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
-import type { HeadlightMode } from "@/types";
+import { BLUEPRINTS } from "./vehicleBlueprints";
+import { VEHICLE_SPECS } from "@/utils/physics";
+import type { HeadlightMode, VehicleClass } from "@/types";
 import { cn } from "@/utils/cn";
 import { BeamBreakdown, ScatteringEquations } from "./BeamBreakdown";
 import { StoppingBreakdown, StoppingEquations } from "./StoppingBreakdown";
 
 interface LandingEditorialProps {
+  vehicleClass: VehicleClass;
+  onSelectVehicle: (vehicle: VehicleClass) => void;
   section1Ref: React.RefObject<HTMLElement | null>;
   section1CardsRef: React.RefObject<HTMLDivElement | null>;
   section2Ref: React.RefObject<HTMLElement | null>;
@@ -58,6 +62,8 @@ function EditorialPanel({ label, title, equations, children }: {
 }
 
 export function LandingEditorial({
+  vehicleClass,
+  onSelectVehicle,
   section1Ref,
   section1CardsRef,
   section2Ref,
@@ -66,6 +72,7 @@ export function LandingEditorial({
   onSelectHeadlight,
   onScrollTop,
 }: LandingEditorialProps) {
+  const model = BLUEPRINTS[vehicleClass];
   return (
     <div className="pointer-events-none relative">
       {/* ---------------- SECTION 1: VEHICLE STOPPING PHYSICS & FRICTION ---------------- */}
@@ -81,27 +88,20 @@ export function LandingEditorial({
           )}
         >
           <div className="rounded-sm border border-[#3A352B] bg-[#0C0C0D]/80 px-2.5 py-1.5 font-mono tnum text-[10px] leading-relaxed text-[#B9AA8B]">
-            <div>Scale &nbsp;&nbsp;&nbsp;&nbsp; 1:34</div>
-            <div>Vertices &nbsp; 85,633</div>
-            <div>Triangles 137,264</div>
-            <div>Chassis &nbsp;&nbsp; C-01 Hatchback</div>
+            <div>{model.code} · {VEHICLE_SPECS[vehicleClass].label}</div>
+            <div>Length &nbsp;{model.length} mm</div>
+            <div>Width &nbsp;&nbsp;{model.width} mm</div>
+            <div>Height &nbsp;{model.height} mm</div>
           </div>
 
           <div className="hidden flex-wrap justify-end gap-2 sm:mr-52 sm:flex">
-            {[
-              { code: "H-05", label: "4-Seater Cabin" },
-              { code: "S-04", label: "Compact Suspension" },
-              { code: "W-10", label: "15-inch Wheels" },
-              { code: "B-18", label: "Underfloor Pack" },
-              { code: "3750mm", label: "2450mm WB · 71.5°" },
-            ].map((tag) => (
+            {[...model.features, `${model.axles[model.axles.length - 1] - model.axles[0]} mm wheelbase`].map((tag) => (
               <span
-                key={tag.code}
+                key={tag}
                 className="inline-flex items-center gap-1.5 rounded-sm border border-[#3A352B] bg-[#0C0C0D]/85 px-2 py-1 font-mono tnum text-[10px] text-[#D8C9A9]"
               >
                 <span className="h-1.5 w-1.5 rounded-[1px] bg-[#E5987E]" />
-                <span className="text-[#E5987E]">{tag.code}</span>
-                <span className="text-[#9E9584]">{tag.label}</span>
+                {tag}
               </span>
             ))}
           </div>
@@ -113,7 +113,7 @@ export function LandingEditorial({
             title="Never overdrive what you can actually see."
             equations={<StoppingEquations />}
           >
-            <StoppingBreakdown />
+            <StoppingBreakdown vehicleClass={vehicleClass} onSelectVehicle={onSelectVehicle} />
           </EditorialPanel>
         </div>
       </section>
@@ -167,6 +167,7 @@ export function LandingEditorial({
             equations={<ScatteringEquations />}
           >
             <BeamBreakdown
+              vehicleClass={vehicleClass}
               headlightMode={headlightMode}
               onSelectHeadlight={onSelectHeadlight}
               onScrollTop={onScrollTop}

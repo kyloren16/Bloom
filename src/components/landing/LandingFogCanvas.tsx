@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import type { HeadlightMode } from "@/types";
+import type { HeadlightMode, VehicleClass } from "@/types";
 import { WireframeBlueprintCar } from "@/components/landing/WireframeBlueprintCar";
 import { WireframeFogFlow } from "@/components/landing/WireframeFogFlow";
 
@@ -14,6 +14,7 @@ export interface LandingMotionRef {
   pointerY: number;
   dive: number;
   routeProgress: number;
+  blueprintRoom?: number;
   scrollProgress?: number;
   smoothedScrollProgress?: number;
   wake?: () => void;
@@ -649,11 +650,13 @@ void main() {
 }`;
 
 function LandingSceneDirector({
+  vehicleClass,
   motionRef,
   orbitRef,
   searching,
   onStageChange,
 }: {
+  vehicleClass: VehicleClass;
   motionRef: React.MutableRefObject<LandingMotionRef>;
   orbitRef: React.MutableRefObject<OrbitRef>;
   searching: boolean;
@@ -769,10 +772,10 @@ function LandingSceneDirector({
       {!searching && (
         <>
           <group ref={car}>
-            <WireframeBlueprintCar motionRef={motionRef} />
+            <WireframeBlueprintCar key={vehicleClass} vehicleClass={vehicleClass} motionRef={motionRef} />
           </group>
           <group ref={fog}>
-            <WireframeFogFlow motionRef={motionRef} />
+            <WireframeFogFlow vehicleClass={vehicleClass} motionRef={motionRef} />
           </group>
         </>
       )}
@@ -1075,6 +1078,7 @@ function WireframeCity({
 }
 
 interface LandingFogCanvasProps {
+  vehicleClass?: VehicleClass;
   motionRef: React.MutableRefObject<LandingMotionRef>;
   searching?: boolean;
   showOrbitControls?: boolean;
@@ -1114,6 +1118,7 @@ function LandingResolution({ setDpr }: { setDpr: React.Dispatch<React.SetStateAc
 
 /** Full-bleed interactive 3D procedural cartography, CAD car, and atmospheric fog stage. */
 export function LandingFogCanvas({
+  vehicleClass = "hatchback",
   motionRef,
   searching = false,
   showOrbitControls = false,
@@ -1202,7 +1207,7 @@ export function LandingFogCanvas({
         <hemisphereLight args={["#D6DCE8", "#18191D", 1.1]} />
         <directionalLight position={[18, 28, 16]} intensity={1.7} color="#FFEBD2" />
         <directionalLight position={[-16, 14, -14]} intensity={0.8} color="#8FA8D6" />
-        <LandingSceneDirector motionRef={motionRef} orbitRef={orbitRef} searching={searching} onStageChange={onStageChange} />
+        <LandingSceneDirector vehicleClass={vehicleClass} motionRef={motionRef} orbitRef={orbitRef} searching={searching} onStageChange={onStageChange} />
         {!paused && <LandingResolution setDpr={setDpr} />}
       </Canvas>
       {!searching && (
@@ -1214,7 +1219,7 @@ export function LandingFogCanvas({
         </div>
       )}
       {!searching && showOrbitControls && (
-        <div className="pointer-events-auto absolute top-20 right-6 z-20 flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] text-ink-2">
+        <div className="pointer-events-auto absolute top-16 right-6 z-20 sm:top-20 flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] text-ink-2">
           <span className="px-1">Drag 3D model to orbit</span>
           <button
             type="button"

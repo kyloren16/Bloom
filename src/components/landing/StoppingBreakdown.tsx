@@ -1,9 +1,10 @@
 import { Ruler, Layers, ShieldAlert } from "lucide-react";
 import { useState } from "react";
+import type { VehicleClass } from "@/types";
 import { cn } from "@/utils/cn";
 import {
   CRUISE_BRAKE_UTILIZATION, G, MU_DRY, MU_POOR, MU_WET, REACTION_TIME,
-  SIGHT_CLEARANCE_M, SIGHT_CONTRAST_RATIO, stoppingDistanceM, VEHICLE_CLASS_LIST,
+  VEHICLE_SPECS, SIGHT_CLEARANCE_M, SIGHT_CONTRAST_RATIO, stoppingDistanceM, VEHICLE_CLASS_LIST,
 } from "@/utils/physics";
 
 const SURFACES = [
@@ -29,7 +30,7 @@ function StoppingDistance({ mu }: { mu: number }) {
   const braking = distance - reaction;
 
   return (
-    <div>
+    <div className="max-lg:order-1 max-lg:border-t">
       <h3><Ruler size={15} className="text-[#E6A259]" /> Stopping distance</h3>
       <div className="mt-4 flex items-end justify-between gap-2">
         <output aria-label="Estimated stopping distance" className="font-mono text-4xl tracking-tight text-ink">
@@ -73,7 +74,7 @@ function StoppingDistance({ mu }: { mu: number }) {
 
 function RiskWeights() {
   return (
-    <div>
+    <div className="max-sm:order-2 sm:max-lg:!border-t-0">
       <h3><ShieldAlert size={15} className="text-danger" /> Corridor risk weights</h3>
       <div className="mt-4 flex items-center gap-4">
         <svg viewBox="0 0 100 100" className="w-[30%] max-w-28 shrink-0" aria-hidden="true">
@@ -118,14 +119,17 @@ function RiskWeights() {
   );
 }
 
-export function StoppingBreakdown() {
+export function StoppingBreakdown({ vehicleClass, onSelectVehicle }: {
+  vehicleClass: VehicleClass;
+  onSelectVehicle: (vehicle: VehicleClass) => void;
+}) {
   const [surface, setSurface] = useState(SURFACES[1]);
-  const [vehicle, setVehicle] = useState(VEHICLE_CLASS_LIST[0]);
+  const vehicle = VEHICLE_SPECS[vehicleClass];
 
   return (
     <>
       <StoppingDistance mu={surface.mu * vehicle.brakeFactor} />
-      <div>
+      <div className="max-lg:!border-t-0">
         <h3><Layers size={15} className="text-[#E6A259]" /> Road friction &amp; vehicle</h3>
         <div className="mt-3 divide-y divide-line/70" role="group" aria-label="Road surface">
           {SURFACES.map((item) => (
@@ -148,7 +152,7 @@ export function StoppingBreakdown() {
               type="button"
               key={item.id}
               aria-pressed={vehicle === item}
-              onClick={() => setVehicle(item)}
+              onClick={() => onSelectVehicle(item.id)}
               className="flex flex-wrap items-center justify-between gap-1 rounded-sm border border-line px-2 py-2.5 text-xs text-ink-2 @max-[270px]:px-1 @max-[270px]:text-[11px] hover:border-line-strong aria-pressed:border-[#E6A259]/70 aria-pressed:bg-[#332B18] aria-pressed:text-[#FFF3C4]"
             >
               {item.id === "heavy_truck" ? item.label : item.shortLabel}
