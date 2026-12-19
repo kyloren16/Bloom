@@ -1,5 +1,5 @@
 import gsap from "gsap";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -7,12 +7,15 @@ import type { HeadlightMode } from "@/types";
 import { WireframeBlueprintCar } from "@/components/landing/WireframeBlueprintCar";
 import { WireframeFogFlow } from "@/components/landing/WireframeFogFlow";
 
+export type LandingStage = 0 | 1 | 2;
+
 export interface LandingMotionRef {
   pointerX: number;
   pointerY: number;
   dive: number;
   routeProgress: number;
   scrollProgress?: number;
+  smoothedScrollProgress?: number;
   fogHeadlightMode?: Exclude<HeadlightMode, "off">;
 }
 
@@ -576,18 +579,107 @@ function LandingSceneDirector({
   motionRef,
   orbitRef,
   searching,
+  onStageChange,
 }: {
   motionRef: React.MutableRefObject<LandingMotionRef>;
   orbitRef: React.MutableRefObject<OrbitRef>;
   searching: boolean;
+  onStageChange?: (stage: LandingStage) => void;
 }) {
+  const city = useRef<THREE.Group>(null);
+  const car = useRef<THREE.Group>(null);
+  const fog = useRef<THREE.Group>(null);
+  const stage = useRef<LandingStage>(0);
+  const pendingWarmup = useRef<THREE.Group[]>([]);
+  const { gl, scene, camera } = useThree();
+  const scissor = useMemo(() => new THREE.Vector4(), []);
+
+  useFrame(() => {
+    const group = pendingWarmup.current.shift();
+    if (!group || gl.getContext().isContextLost()) return;
+
+    const visibility = new Map<THREE.Object3D, boolean>();
+    for (const root of [city.current, car.current, fog.current]) {
+      if (!root) continue;
+      visibility.set(root, root.visible);
+      root.visible = root === group;
+    }
+    group.traverse((object) => {
+      if (object.visible) return;
+      visibility.set(object, false);
+      object.visible = true;
+    });
+
+    // Draw on the canvas so Three.js uses its final color space and tone mapping.
+    // The normal R3F render replaces this small draw before the browser presents it.
+    gl.getScissor(scissor);
+    const previousScissorTest = gl.getScissorTest();
+    try {
+      gl.setScissor(0, 0, 16, 16);
+      gl.setScissorTest(true);
+      gl.render(scene, camera);
+    } finally {
+      gl.setScissor(scissor);
+      gl.setScissorTest(previousScissorTest);
+      visibility.forEach((visible, object) => { object.visible = visible; });
+    }
+  }, -2);
+
+  useFrame((_, delta) => {
+    const motion = motionRef.current;
+    const progress = THREE.MathUtils.damp(
+      motion.smoothedScrollProgress ?? 0,
+      searching ? 0 : (motion.scrollProgress ?? 0),
+      7,
+      Math.min(delta, 0.05),
+    );
+    motion.smoothedScrollProgress = progress;
+    const next = progress < 0.58 ? 0 : progress < 1.32 ? 1 : 2;
+    if (next !== stage.current) {
+      stage.current = next;
+      onStageChange?.(next);
+    }
+  }, -1);
+
+  useEffect(() => {
+    if (searching || !gl.extensions.has("KHR_parallel_shader_compile")) return;
+
+    // Let the city paint first and prepare each hidden stage in a separate task.
+    let cancelled = false;
+    let timer: number;
+
+    const warmUp = async (group: THREE.Group | null) => {
+      if (!group || gl.getContext().isContextLost()) return;
+      await gl.compileAsync(group, camera, scene);
+      if (!cancelled) pendingWarmup.current.push(group);
+    };
+
+    timer = window.setTimeout(() => {
+      void warmUp(car.current).then(() => {
+        if (!cancelled) timer = window.setTimeout(() => { void warmUp(fog.current); }, 100);
+      });
+    }, 150);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      pendingWarmup.current.length = 0;
+    };
+  }, [camera, gl, scene, searching]);
+
   return (
     <>
-      <WireframeCity motionRef={motionRef} orbitRef={orbitRef} searching={searching} />
+      <group ref={city}>
+        <WireframeCity motionRef={motionRef} orbitRef={orbitRef} searching={searching} />
+      </group>
       {!searching && (
         <>
-          <WireframeBlueprintCar motionRef={motionRef} />
-          <WireframeFogFlow motionRef={motionRef} />
+          <group ref={car}>
+            <WireframeBlueprintCar motionRef={motionRef} />
+          </group>
+          <group ref={fog}>
+            <WireframeFogFlow motionRef={motionRef} />
+          </group>
         </>
       )}
     </>
@@ -608,7 +700,7 @@ function WireframeCity({
   const routeLineRef = useRef<THREE.LineSegments>(null);
   const originRef = useRef<THREE.Group>(null);
   const destinationRef = useRef<THREE.Group>(null);
-  const smooth = useRef({ x: 0, y: 0, scroll: 0 });
+  const smooth = useRef({ x: 0, y: 0 });
   const searchElapsed = useRef(0);
 
   const city = useMemo(createCityData, []);
@@ -771,13 +863,11 @@ function WireframeCity({
     const dt = Math.min(delta, 0.05);
     const motion = motionRef.current;
     const orbit = orbitRef.current;
-    const blend = Math.min(1, dt * 7);
+    const blend = 1 - Math.exp(-dt * 7);
 
     smooth.current.x += (THREE.MathUtils.clamp(motion.pointerX, -1, 1) - smooth.current.x) * blend;
     smooth.current.y += (THREE.MathUtils.clamp(motion.pointerY, -1, 1) - smooth.current.y) * blend;
-    const rawScroll = searching ? 0 : (motion.scrollProgress ?? 0);
-    smooth.current.scroll += (rawScroll - smooth.current.scroll) * blend;
-    const sp = smooth.current.scroll;
+    const sp = motion.smoothedScrollProgress ?? 0;
 
     orbit.azimuthOffset += (orbit.targetAzimuthOffset - orbit.azimuthOffset) * blend;
     orbit.polarOffset += (orbit.targetPolarOffset - orbit.polarOffset) * blend;
@@ -907,6 +997,37 @@ interface LandingFogCanvasProps {
   searching?: boolean;
   showOrbitControls?: boolean;
   paused?: boolean;
+  onStageChange?: (stage: LandingStage) => void;
+}
+
+const maxLandingDpr = () => Math.min(window.devicePixelRatio || 1, 1.5);
+
+function LandingResolution({ setDpr }: { setDpr: React.Dispatch<React.SetStateAction<number>> }) {
+  const sample = useRef({ seconds: 0, frames: 0, slowFrames: 0, fastWindows: 0 });
+  useFrame((_, delta) => {
+    const windowSample = sample.current;
+    if (document.hidden || delta > 0.25) {
+      sample.current = { seconds: 0, frames: 0, slowFrames: 0, fastWindows: 0 };
+      return;
+    }
+    windowSample.seconds += delta;
+    windowSample.frames++;
+    if (delta > 0.02) windowSample.slowFrames++;
+    if (windowSample.seconds < 0.75) return;
+
+    // Give sustained slow frames time to accumulate and recover more gradually.
+    const slowFraction = windowSample.slowFrames / windowSample.frames;
+    const lower = slowFraction >= 0.25;
+    windowSample.fastWindows = slowFraction <= 0.05 ? windowSample.fastWindows + 1 : 0;
+    const raise = windowSample.fastWindows >= 4;
+    const maxDpr = maxLandingDpr();
+    const minDpr = Math.min(maxDpr, 0.85);
+    setDpr((current) =>
+      THREE.MathUtils.clamp(current + (lower ? -0.125 : raise ? 0.125 : 0), minDpr, maxDpr),
+    );
+    sample.current = { seconds: 0, frames: 0, slowFrames: 0, fastWindows: raise ? 0 : windowSample.fastWindows };
+  });
+  return null;
 }
 
 /** Full-bleed interactive 3D procedural cartography, CAD car, and atmospheric fog stage. */
@@ -915,6 +1036,7 @@ export function LandingFogCanvas({
   searching = false,
   showOrbitControls = false,
   paused = false,
+  onStageChange,
 }: LandingFogCanvasProps) {
   const orbitRef = useRef<OrbitRef>({
     azimuthOffset: 0,
@@ -928,6 +1050,7 @@ export function LandingFogCanvas({
     lastY: 0,
   });
   const [dragging, setDragging] = useState(false);
+  const [dpr, setDpr] = useState(maxLandingDpr);
 
   const resetOrbit = () => {
     orbitRef.current.targetAzimuthOffset = 0;
@@ -988,8 +1111,8 @@ export function LandingFogCanvas({
     >
       <Canvas
         frameloop={paused ? "never" : "always"}
-        dpr={[1, 1.5]}
-        gl={{ antialias: true, powerPreference: "high-performance", stencil: false, preserveDrawingBuffer: true }}
+        dpr={dpr}
+        gl={{ antialias: true, powerPreference: "high-performance", stencil: false }}
         camera={{ fov: 46, near: 0.1, far: 140, position: [0, 14, 14] }}
       >
         <color attach="background" args={["#0C0C0D"]} />
@@ -997,7 +1120,8 @@ export function LandingFogCanvas({
         <hemisphereLight args={["#D6DCE8", "#18191D", 1.1]} />
         <directionalLight position={[18, 28, 16]} intensity={1.7} color="#FFEBD2" />
         <directionalLight position={[-16, 14, -14]} intensity={0.8} color="#8FA8D6" />
-        <LandingSceneDirector motionRef={motionRef} orbitRef={orbitRef} searching={searching} />
+        <LandingSceneDirector motionRef={motionRef} orbitRef={orbitRef} searching={searching} onStageChange={onStageChange} />
+        {!paused && <LandingResolution setDpr={setDpr} />}
       </Canvas>
       {!searching && (
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_74%_84%_at_24%_66%,rgba(13,12,11,0.88)_0%,rgba(13,12,11,0.42)_45%,rgba(13,12,11,0)_84%)]" />

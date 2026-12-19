@@ -361,19 +361,14 @@ export function WireframeFogFlow({ motionRef }: FogFlowProps) {
     };
   }, [streamGeom, particleGeom, streamMat, particleMat, hazeMat]);
 
-  const smoothOp = useRef(0);
   const smoothReveal = useRef(-3.2);
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
-    const stageProgress = motionRef.current.scrollProgress ?? 0;
+    const stageProgress = motionRef.current.smoothedScrollProgress ?? 0;
     const headlightMode = motionRef.current.fogHeadlightMode ?? "low";
-    const targetOp = THREE.MathUtils.smoothstep(stageProgress, 1.32, 1.92);
-    const targetReveal = targetOp > 0.05 ? 8.2 : -3.2;
-    smoothOp.current += (targetOp - smoothOp.current) * (1 - Math.exp(-dt * 7));
-    smoothReveal.current += (targetReveal - smoothReveal.current) * (1 - Math.exp(-dt * 4));
-
-    const op = smoothOp.current;
+    const op = THREE.MathUtils.smoothstep(stageProgress, 1.32, 1.92);
+    smoothReveal.current = THREE.MathUtils.damp(smoothReveal.current, op > 0.05 ? 8.2 : -3.2, 4, dt);
     if (groupRef.current) {
       groupRef.current.visible = op > 0.01;
     }

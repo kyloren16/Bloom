@@ -6,7 +6,7 @@ import type { HeadlightMode, RoutePreset } from "@/types";
 import { BloomLogo } from "@/components/hud/BloomLogo";
 import { PlaceInput } from "@/components/hud/PlaceInput";
 import { LandingEditorial } from "@/components/landing/LandingEditorial";
-import { LandingFogCanvas, type LandingMotionRef } from "@/components/landing/LandingFogCanvas";
+import { LandingFogCanvas, type LandingMotionRef, type LandingStage } from "@/components/landing/LandingFogCanvas";
 import { ROUTE_PRESETS } from "@/services/geocode";
 import { useDrishtiStore } from "@/store/useDrishtiStore";
 
@@ -42,7 +42,7 @@ export function LandingView() {
   );
 
   const [departing, setDeparting] = useState(false);
-  const [activeStage, setActiveStage] = useState<0 | 1 | 2>(0);
+  const [activeStage, setActiveStage] = useState<LandingStage>(0);
   const [fogHeadlight, setFogHeadlight] = useState<Exclude<HeadlightMode, "off">>("low");
   const rootRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLElement>(null);
@@ -50,7 +50,8 @@ export function LandingView() {
   const section1CardsRef = useRef<HTMLDivElement>(null);
   const section2Ref = useRef<HTMLElement>(null);
   const badgeRef = useRef<HTMLDivElement>(null);
-  const headlineRef = useRef<HTMLHeadingElement>(null);
+  const headlineRef = useRef<HTMLDivElement>(null);
+  const heroContentRef = useRef<HTMLDivElement>(null);
   const subtitleRef = useRef<HTMLParagraphElement>(null);
   const commandRef = useRef<HTMLFormElement>(null);
   const presetsRef = useRef<HTMLDivElement>(null);
@@ -78,34 +79,55 @@ export function LandingView() {
     if (presetTimerRef.current !== null) window.clearTimeout(presetTimerRef.current);
   }, []);
 
-  const handleScroll = () => {
+  useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
-    const vh = Math.max(1, window.innerHeight);
-    const headlineBottom = headlineRef.current?.getBoundingClientRect().bottom ?? vh * 0.5;
-    const cards1Rect = section1CardsRef.current?.getBoundingClientRect();
+    let frame = 0;
+    let height = 1;
+    let headlineBottom = 0;
+    let sectionTop = 0;
+    let cardsBottom = Infinity;
+    const clampUnit = (value: number) => Math.min(1, Math.max(0, value));
 
-    let sp = 0;
-    if (headlineBottom > 64) {
-      // Hero still visible: keep sp inside [0, 0.52] so city fades out before the car enters
-      const heroLeave = Math.min(1, Math.max(0, el.scrollTop / (vh * 0.55)));
-      sp = heroLeave * 0.52;
-    } else if (!cards1Rect || cards1Rect.bottom > vh * 0.45) {
-      // Stopping-Distance Physics cards are on screen (or approaching): show ONLY the big 3D car (sp -> 1.0)
-      const sec1Top = section1Ref.current?.getBoundingClientRect().top ?? 0;
-      const enterT = Math.min(1, Math.max(0, (vh * 0.65 - sec1Top) / (vh * 0.55)));
-      sp = 0.55 + enterT * 0.45;
-    } else {
-      // User has scrolled past the Stopping-Distance Physics cards: minimize car & reveal 3D fog (1.0 -> 2.0)
-      const pastPx = vh * 0.45 - cards1Rect.bottom;
-      const fogT = Math.min(1.05, Math.max(0, pastPx / (vh * 0.42)));
-      sp = 1.0 + fogT;
+    const update = () => {
+      frame = 0;
+      const scrollTop = el.scrollTop;
+      let progress: number;
+      if (headlineBottom - scrollTop > 64) {
+        progress = clampUnit(scrollTop / (height * 0.55)) * 0.52;
+      } else if (cardsBottom - scrollTop > height * 0.45) {
+        progress = 0.55 + clampUnit((height * 0.65 - sectionTop + scrollTop) / (height * 0.55)) * 0.45;
+      } else {
+        const pastCards = height * 0.45 - cardsBottom + scrollTop;
+        progress = 1 + Math.min(1.05, pastCards / (height * 0.42));
+      }
+      motionRef.current.scrollProgress = progress;
+    };
+
+    const scheduleUpdate = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    };
+    const measure = () => {
+      height = Math.max(1, el.clientHeight);
+      const origin = el.getBoundingClientRect().top - el.scrollTop;
+      headlineBottom = (headlineRef.current?.getBoundingClientRect().bottom ?? height * 0.5) - origin;
+      sectionTop = (section1Ref.current?.getBoundingClientRect().top ?? 0) - origin;
+      cardsBottom = (section1CardsRef.current?.getBoundingClientRect().bottom ?? Infinity) - origin;
+      scheduleUpdate();
+    };
+
+    const observer = new ResizeObserver(measure);
+    for (const node of [el, heroRef.current, heroContentRef.current, headlineRef.current, section1Ref.current, section1CardsRef.current]) {
+      if (node) observer.observe(node);
     }
-
-    motionRef.current.scrollProgress = sp;
-    const nextStage: 0 | 1 | 2 = sp < 0.58 ? 0 : sp < 1.32 ? 1 : 2;
-    setActiveStage((prev) => (prev === nextStage ? prev : nextStage));
-  };
+    el.addEventListener("scroll", scheduleUpdate, { passive: true });
+    measure();
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", scheduleUpdate);
+      window.cancelAnimationFrame(frame);
+    };
+  }, []);
 
   const launchWithTransition = (startAnalysis: boolean) => {
     if (departing) return;
@@ -142,7 +164,6 @@ export function LandingView() {
   return (
     <div
       ref={rootRef}
-      onScroll={handleScroll}
       onPointerMove={(event) => {
         motionRef.current.pointerX = (event.clientX / window.innerWidth) * 2 - 1;
         motionRef.current.pointerY = (event.clientY / window.innerHeight) * 2 - 1;
@@ -155,6 +176,7 @@ export function LandingView() {
           motionRef={motionRef}
           showOrbitControls={activeStage >= 1}
           paused={appStage !== "landing"}
+          onStageChange={setActiveStage}
         />
       </div>
 
@@ -200,7 +222,7 @@ export function LandingView() {
           ref={heroRef}
           className="pointer-events-none relative flex min-h-screen items-end px-4 pb-6 pt-20 sm:px-8 sm:pb-8 sm:pt-24 md:pb-[7vh]"
         >
-          <div className="mx-auto w-full max-w-[1180px]">
+          <div ref={heroContentRef} className="mx-auto w-full max-w-[1180px]">
             <div ref={headlineRef} className="flex items-center gap-3 sm:gap-6">
               <BloomLogo className="h-12 w-12 shrink-0 text-[#E8DEC8] drop-shadow-[0_0_20px_rgba(247,213,139,0.28)] sm:h-24 sm:w-24" />
               <h1 className="font-display max-w-[850px] text-[clamp(2.25rem,8.5vw,7rem)] leading-[1.02] tracking-[-0.035em] text-[#F4EFE4]">

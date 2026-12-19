@@ -586,27 +586,18 @@ export function WireframeBlueprintCar({ motionRef }: CarProps) {
     };
   }, [carGeom, dimGeom, beamGeom, carMat, dimMat, beamMat]);
 
-  const smoothState = useRef({ opacity: 0, minimize: 0, reveal: 0 });
+  const reveal = useRef(0);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-    const blend = 1 - Math.exp(-dt * 9);
-
-    const stageProgress = motionRef.current.scrollProgress ?? 0;
+    const stageProgress = motionRef.current.smoothedScrollProgress ?? 0;
     const headlightMode = motionRef.current.fogHeadlightMode ?? "low";
-    const visibleWeight = THREE.MathUtils.smoothstep(stageProgress, 0.58, 0.94);
-    const minimize = THREE.MathUtils.smoothstep(stageProgress, 1.25, 1.9);
-    const revealTarget = visibleWeight > 0.05 ? 4.2 : 0;
-
-    smoothState.current.opacity += (visibleWeight - smoothState.current.opacity) * blend;
-    smoothState.current.minimize += (minimize - smoothState.current.minimize) * blend;
-    smoothState.current.reveal += (revealTarget - smoothState.current.reveal) * (1 - Math.exp(-dt * 5));
-
-    const op = smoothState.current.opacity;
-    const min = smoothState.current.minimize;
+    const op = THREE.MathUtils.smoothstep(stageProgress, 0.58, 0.94);
+    const min = THREE.MathUtils.smoothstep(stageProgress, 1.25, 1.9);
+    reveal.current = THREE.MathUtils.damp(reveal.current, op > 0.05 ? 4.2 : 0, 5, dt);
 
     carMat.uniforms.uOpacity.value = op;
-    carMat.uniforms.uReveal.value = smoothState.current.reveal;
+    carMat.uniforms.uReveal.value = reveal.current;
     dimMat.uniforms.uOpacity.value = op * (1 - THREE.MathUtils.smoothstep(min, 0.05, 0.55)) * 0.78;
 
     if (groupRef.current) {
