@@ -16,7 +16,8 @@ import { LandingFogCanvas, type LandingMotionRef } from "@/components/landing/La
 import { MapCanvas } from "@/components/map/MapCanvas";
 import { CockpitScene } from "@/components/three/CockpitScene";
 import { GOOGLE_MAPS_API_KEY, hasGoogleKey } from "@/services/routing";
-import { selectIsLoading, useDrishtiStore } from "@/store/useDrishtiStore";
+import { applySharedView, selectIsLoading, useDrishtiStore } from "@/store/useDrishtiStore";
+import { parseSharedLink } from "@/utils/shareLinks";
 
 const CommandView = lazy(() =>
   import("@/components/command/CommandView").then((m) => ({ default: m.CommandView })),
@@ -315,17 +316,34 @@ function StageRouter() {
   const commandDashboardReady = useDrishtiStore((s) => s.commandDashboardReady);
   const setCommandOverlayActive = useDrishtiStore((s) => s.setCommandOverlayActive);
   const [holdLanding, setHoldLanding] = useState(appStage === "landing");
+  const [commandHash, setCommandHash] = useState("");
+  const handledHash = useRef<string | null>(null);
 
   useEffect(() => {
     const onNav = () => {
       const s = useDrishtiStore.getState();
-      const wantsCommand = window.location.hash === "#command";
-      if (wantsCommand && s.appStage !== "command") {
-        s.enterCommand({ syncHash: false });
-      } else if (!wantsCommand && s.appStage === "command") {
+      const hash = window.location.hash;
+      if (handledHash.current === hash) return;
+      handledHash.current = hash;
+      const link = parseSharedLink(hash);
+      setCommandHash(link?.kind === "command" ? hash : "");
+      if (link?.kind === "command") {
+        if (s.appStage !== "command") s.enterCommand({ syncHash: false });
+      } else if (link?.kind === "route") {
+        s.setRoute(link.route.origin, link.route.destination, link.route.via);
+        s.setActiveTab("map");
+        s.setAppStage("workspace", { syncHash: false });
+        void s.analyze().then(() => {
+          const current = useDrishtiStore.getState();
+          if (window.location.hash === hash && current.appStage === "workspace" && current.stage === "done" && current.analyzedRoute?.origin === link.route.origin) {
+            applySharedView(link.view);
+          }
+        });
+      } else if (s.appStage === "command") {
         s.setAppStage(s.analysis ? "workspace" : "landing", { syncHash: false });
       }
     };
+    onNav();
     window.addEventListener("hashchange", onNav);
     window.addEventListener("popstate", onNav);
     return () => {
@@ -333,6 +351,11 @@ function StageRouter() {
       window.removeEventListener("popstate", onNav);
     };
   }, []);
+
+  useEffect(() => {
+    // In-app stage changes use pushState, which does not fire hashchange.
+    if (handledHash.current !== window.location.hash) handledHash.current = null;
+  }, [appStage]);
 
   useEffect(() => {
     if (appStage === "landing") {
@@ -349,7 +372,7 @@ function StageRouter() {
       {appStage === "workspace" && <WorkspaceShell />}
       {appStage === "command" && (
         <Suspense fallback={<div className="h-screen w-screen bg-[#0C0C0D]" />}>
-          <CommandView />
+          <CommandView sharedHash={window.location.hash === commandHash ? commandHash : ""} />
         </Suspense>
       )}
       {(appStage === "landing" || holdLanding) && <LandingView />}

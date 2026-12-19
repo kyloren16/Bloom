@@ -101,6 +101,10 @@ test('official GeoJSON import feeds the grid and the protected refresh endpoint'
     try {
       const duringRefresh = await originalFetch(`${base}/api/command/nh-grid`);
       assert.equal((await duringRefresh.json()).pipeline.syncedAt, grid.pipeline.syncedAt);
+      const progress = await (await originalFetch(`${base}/api/command/nh-grid/status`)).json();
+      assert.equal(progress.phase, 'refreshing');
+      assert.deepEqual(progress.progress, { completedCells: 0, totalCells: 2 });
+      assert.equal(progress.syncedAt, grid.pipeline.syncedAt);
       assert.equal(await readFile(snapshotPath, 'utf8'), originalSnapshot);
     } finally {
       pauseWeather = null;
@@ -116,6 +120,13 @@ test('official GeoJSON import feeds the grid and the protected refresh endpoint'
     assert.equal(JSON.parse(updatedSnapshot).payload.pipeline.syncedAt, newGrid.pipeline.syncedAt);
     assert.notEqual(updatedSnapshot, originalSnapshot);
     assert.equal((await originalFetch(`${base}/api/health/ready`)).status, 200);
+    const status = await (await originalFetch(`${base}/api/command/nh-grid/status`)).json();
+    assert.equal(status.phase, 'ready');
+    assert.equal(status.cellCount, 2);
+    assert.equal(status.syncedAt, newGrid.pipeline.syncedAt);
+    assert.equal((await originalFetch(`${base}/api/command/trend`)).status, 400);
+    const trend = await (await originalFetch(`${base}/api/command/trend?corridorId=NH-44`)).json();
+    assert.deepEqual(trend, { status: 'history_unavailable', trend: [] });
 
     rateLimited = true;
     const refresh = () => originalFetch(`${base}/internal/refresh-nh-grid`, {

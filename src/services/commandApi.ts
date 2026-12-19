@@ -31,6 +31,8 @@ export interface NhGridCell {
   safeSpeedKmh: number;
   mu: number;
   airSource: string;
+  visibilitySource?: string;
+  observedAt?: string;
 }
 
 export interface NhCommandAlert {
@@ -82,6 +84,43 @@ export interface NhPointDetails {
   nearestStation: { name: string; distanceKm: number; aqi: number; pm25DerivedFromAqi?: boolean } | null;
   nearestMetar: { id: string; distanceKm: number; observedAt: string } | null;
   nearestBlackspot: (Blackspot & { distanceKm: number }) | null;
+  atmosphere?: { limitingSource?: string; airSource?: string } | null;
+}
+
+export interface NhGridStatus {
+  phase: "refreshing" | "refresh_failed" | "ready" | "waiting";
+  progress: { completedCells: number; totalCells: number } | null;
+  syncedAt: string | null;
+  nextRefreshAt: string | null;
+  cellCount: number;
+  segmentCount: number;
+  coverage: NhCommandPipeline["coverage"] | null;
+  stale: boolean;
+}
+
+export interface CorridorTrendPoint {
+  timestamp: string;
+  count: number;
+  meanDangerScore: number | null;
+  minVisibilityM: number | null;
+  peakPm25: number | null;
+}
+
+async function fetchCommandJson<T>(path: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch(`${API_BASE}/command/${path}`, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+  });
+  if (!response.ok) throw new Error(`Command API HTTP ${response.status}`);
+  return response.json() as Promise<T>;
+}
+
+export function fetchNhGridStatus(signal: AbortSignal) {
+  return fetchCommandJson<NhGridStatus>("nh-grid/status", signal);
+}
+
+export function fetchCorridorTrend(corridorId: string, signal: AbortSignal) {
+  const params = new URLSearchParams({ corridorId });
+  return fetchCommandJson<{ status: "ok" | "history_unavailable"; trend: CorridorTrendPoint[] }>(`trend?${params}`, signal);
 }
 
 function hydrateGeoJson(base: NhFeatureCollection, payload: NhCommandGridResponse): NhFeatureCollection {
@@ -107,6 +146,8 @@ function hydrateGeoJson(base: NhFeatureCollection, payload: NhCommandGridRespons
           safeSpeedKmh: cell.safeSpeedKmh,
           mu: cell.mu,
           airSource: cell.airSource,
+          visibilitySource: cell.visibilitySource,
+          observedAt: cell.observedAt,
         },
       };
     }),
@@ -356,6 +397,6 @@ export async function fetchNhPointDetails(
     road,
     nearestStation: null,
     nearestMetar: null,
-    nearestBlackspot: bs ? { ...bs.spot, distanceKm: Math.round(bs.distanceKm * 10) / 10 } : null,
+    nearestBlackspot: bs ? { ...bs.spot, locationAccuracy: "approximate_centroid", distanceKm: Math.round(bs.distanceKm * 10) / 10 } : null,
   };
 }

@@ -123,6 +123,9 @@ let gridCheckpoint = null;
 let latestGrid = null;
 let snapshotLoad = null;
 let gridScheduled = false;
+let gridProgress = null;
+let nextGridRefreshAt = null;
+let lastGridFailureAt = null;
 
 function geometryFingerprint(segments) {
   return createHash('sha256').update(JSON.stringify(segments)).digest('hex');
@@ -174,6 +177,7 @@ export function startNhGridSchedule() {
     let nextIn = intervalMs - ageMs;
     if (nextIn <= 0) {
       const startedAt = Date.now();
+      nextGridRefreshAt = startedAt + intervalMs;
       try {
         await refreshNhGrid(true);
       } catch (error) {
@@ -181,12 +185,16 @@ export function startNhGridSchedule() {
       }
       nextIn = Math.max(1000, startedAt + intervalMs - Date.now(), (gridCooldown?.until ?? 0) - Date.now());
     }
-    if (!stopped) timer = setTimeout(tick, nextIn).unref();
+    if (!stopped) {
+      nextGridRefreshAt = Date.now() + nextIn;
+      timer = setTimeout(tick, nextIn).unref();
+    }
   };
   void tick();
   return () => {
     stopped = true;
     gridScheduled = false;
+    nextGridRefreshAt = null;
     clearTimeout(timer);
   };
 }
@@ -217,7 +225,11 @@ export async function refreshNhGrid(force = false) {
       error.status = 503;
       throw error;
     }
-    gridPending = buildNhGrid().finally(() => {
+    gridPending = buildNhGrid().catch((error) => {
+      lastGridFailureAt = new Date().toISOString();
+      throw error;
+    }).finally(() => {
+      gridProgress = null;
       gridPending = null;
     });
   }
@@ -248,12 +260,14 @@ async function buildNhGrid() {
     gridCheckpoint = { segments, startedAt: Date.now(), nextBatch: 0, readings: [] };
   }
   const checkpoint = gridCheckpoint;
+  gridProgress = { completedCells: checkpoint.readings.length, totalCells: anchors.length };
   for (let index = checkpoint.nextBatch; index < batches.length; index++) {
     // Weather and air quality each charge for multiple locations in a batch.
     if (index > 0) await delay(10_000);
     try {
       checkpoint.readings.push(...await fetchCurrentAtmosphereBatch(batches[index]));
       checkpoint.nextBatch = index + 1;
+      gridProgress.completedCells = checkpoint.readings.length;
     } catch (error) {
       const timedOut = error.name === 'TimeoutError';
       if (!timedOut && ![429, 502, 503, 504].includes(error.upstreamStatus)) throw error;
@@ -324,6 +338,8 @@ async function buildNhGrid() {
       safeSpeedKmh,
       mu,
       airSource: station ? 'cpcb_ground' : 'cams_model',
+      visibilitySource: fused.limitingSource,
+      observedAt: new Date(slot.timestampMs).toISOString(),
     };
 
     publish('corridor.telemetry.raw', {
@@ -403,6 +419,7 @@ async function buildNhGrid() {
 
   await saveGrid(segments, payload);
   latestGrid = payload;
+  lastGridFailureAt = null;
   await set(NH_GRID_CACHE_KEY, payload, config.ttl.nhGrid);
   gridCheckpoint = null;
   return payload;
@@ -419,13 +436,17 @@ function summarizeHourlyTrend(items) {
         timestamp: hourKey,
         count: 0,
         dangerSum: 0,
+        dangerCount: 0,
         minVisibilityM: null,
         peakPm25: null,
       };
       buckets.set(hourKey, bucket);
     }
     bucket.count += 1;
-    if (Number.isFinite(item.dangerScore)) bucket.dangerSum += item.dangerScore;
+    if (Number.isFinite(item.dangerScore)) {
+      bucket.dangerSum += item.dangerScore;
+      bucket.dangerCount++;
+    }
     if (Number.isFinite(item.effectiveVisibilityM)) {
       bucket.minVisibilityM =
         bucket.minVisibilityM === null
@@ -445,13 +466,41 @@ function summarizeHourlyTrend(items) {
     .map((b) => ({
       timestamp: b.timestamp,
       count: b.count,
-      meanDangerScore: b.count ? Math.round((b.dangerSum / b.count) * 10) / 10 : null,
+      meanDangerScore: b.dangerCount ? Math.round((b.dangerSum / b.dangerCount) * 10) / 10 : null,
       minVisibilityM: b.minVisibilityM,
       peakPm25: b.peakPm25,
     }));
 }
 
 router.get('/nh-grid', async (_req, res) => res.json(await refreshNhGrid()));
+
+router.get('/nh-grid/status', async (_req, res) => {
+  snapshotLoad ??= restoreGrid();
+  await snapshotLoad;
+  const pipeline = (latestGrid ?? await get(NH_GRID_CACHE_KEY))?.pipeline ?? null;
+  res.set('Cache-Control', 'no-store').json({
+    phase: gridPending ? 'refreshing' : lastGridFailureAt ? 'refresh_failed' : pipeline ? 'ready' : 'waiting',
+    progress: gridProgress,
+    syncedAt: pipeline?.syncedAt ?? null,
+    nextRefreshAt: nextGridRefreshAt ? new Date(nextGridRefreshAt).toISOString() : null,
+    cellCount: pipeline?.cellCount ?? 0,
+    segmentCount: pipeline?.segmentCount ?? 0,
+    coverage: pipeline?.coverage ?? null,
+    stale: !!pipeline && Date.now() - Date.parse(pipeline.syncedAt) >= config.ttl.nhGrid * 1000,
+  });
+});
+
+router.get('/trend', async (req, res) => {
+  const corridorId = typeof req.query.corridorId === 'string' ? req.query.corridorId.trim() : '';
+  if (!corridorId || corridorId.length > 120) return res.status(400).json({ error: 'Expected corridorId' });
+  if (!config.dynamodbTablePrefix) return res.json({ status: 'history_unavailable', trend: [] });
+  try {
+    const items = await getCorridorHistory(corridorId, 24);
+    res.json({ status: 'ok', trend: summarizeHourlyTrend(items) });
+  } catch {
+    res.status(503).json({ error: 'Corridor history is temporarily unavailable' });
+  }
+});
 
 router.get('/overview', async (req, res) => {
   if (config.dynamodbTablePrefix) {

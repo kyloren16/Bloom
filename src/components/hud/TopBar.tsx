@@ -17,10 +17,12 @@ import { useShallow } from "zustand/react/shallow";
 import type { ApiName } from "@/types";
 import { BloomLogo } from "@/components/hud/BloomLogo";
 import { PlaceInput } from "@/components/hud/PlaceInput";
+import { ShareLinkButton } from "@/components/hud/ShareLinkButton";
 import { ROUTE_PRESETS } from "@/services/geocode";
 import { hasGoogleKey } from "@/services/routing";
-import { selectIsLoading, useDrishtiStore } from "@/store/useDrishtiStore";
+import { readSharedView, selectIsLoading, useDrishtiStore } from "@/store/useDrishtiStore";
 import { cn } from "@/utils/cn";
+import { makeShareUrl } from "@/utils/shareLinks";
 
 const API_LABEL: Record<ApiName, string> = {
   routing: "Routing",
@@ -88,6 +90,7 @@ export function TopBar() {
     })),
   );
   const loading = useDrishtiStore(selectIsLoading);
+  const shareable = useDrishtiStore((s) => Boolean(s.analyzedRoute || s.commandCockpitPoint));
   const [helpOpen, setHelpOpen] = useState(false);
   const [corridorsOpen, setCorridorsOpen] = useState(false);
   const helpRef = useRef<HTMLDivElement>(null);
@@ -165,6 +168,18 @@ export function TopBar() {
 
         {/* Right Controls: Telemetry drawer (mobile) + NHAI Command + Corridors Menu + Help */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:order-3">
+          {shareable && !loading && (
+            <ShareLinkButton
+              label="Copy route or cockpit link"
+              className="grid h-8 w-8 place-items-center rounded-sm border border-line bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink lg:h-9"
+              getUrl={() => {
+                const { analyzedRoute, commandCockpitPoint } = useDrishtiStore.getState();
+                const view = readSharedView();
+                if (commandCockpitPoint) return makeShareUrl(window.location.href, { kind: "command", point: commandCockpitPoint, cockpit: { ...view, tab: "cockpit" } });
+                return analyzedRoute ? makeShareUrl(window.location.href, { kind: "route", route: analyzedRoute, view }) : window.location.href;
+              }}
+            />
+          )}
           <button
             type="button"
             onClick={toggleMobileSidebar}

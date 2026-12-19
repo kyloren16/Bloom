@@ -4,12 +4,10 @@ import {
   ArrowLeft,
   ArrowRight,
   Crosshair,
-  Database,
   Eye,
   Gauge,
   Layers,
   MapPin,
-  RefreshCw,
   ShieldAlert,
   Wind,
   X,
@@ -17,6 +15,10 @@ import {
 import { LngLatBounds, Map as MapLibreMap, type ExpressionSpecification, type GeoJSONSource } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BloomLogo } from "@/components/hud/BloomLogo";
+import { ShareLinkButton } from "@/components/hud/ShareLinkButton";
+import { CommandDataStatus } from "@/components/command/CommandDataStatus";
+import { CorridorTrend } from "@/components/command/CorridorTrend";
+import { HighwayProvenance } from "@/components/command/HighwayProvenance";
 import { ensureMapLibreWorker } from "@/components/map/maplibreWorker";
 import { NIGHT_VECTOR_STYLE } from "@/components/map/mapStyle";
 import {
@@ -32,9 +34,10 @@ import {
   type NhHydratedCommandData,
   type NhPointDetails,
 } from "@/services/commandApi";
-import { useDrishtiStore } from "@/store/useDrishtiStore";
+import { applySharedView, useDrishtiStore } from "@/store/useDrishtiStore";
 import { cn } from "@/utils/cn";
 import { computePhysics, severityFor } from "@/utils/physics";
+import { makeShareUrl, parseSharedLink, type SharedHighway, type SharedView } from "@/utils/shareLinks";
 
 function formatVisibility(m: number): string {
   return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
@@ -104,19 +107,11 @@ function severityBadge(score: number): { label: string; color: string; bg: strin
   return { label: "SAFE", color: "#10B981", bg: "rgba(16, 185, 129, 0.16)" };
 }
 
-function formatSyncTime(iso: string | undefined): string {
-  if (!iso) return "--:--";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "--:--";
-  const date = d.toDateString() === new Date().toDateString() ? {} : { month: "short", day: "numeric" } as const;
-  return d.toLocaleString([], { ...date, hour: "2-digit", minute: "2-digit" });
-}
-
 /**
  * All-India NHAI National Highway Command Dashboard (#command).
  * Styled cleanly in the enscribe.dev dark monochrome aesthetic (#0C0C0D / #131315 / #242428).
  */
-export function CommandView() {
+export function CommandView({ sharedHash = "" }: { sharedHash?: string }) {
   const setAppStage = useDrishtiStore((s) => s.setAppStage);
   const setCommandDashboardReady = useDrishtiStore((s) => s.setCommandDashboardReady);
   const inspectCommandSegmentInCockpit = useDrishtiStore((s) => s.inspectCommandSegmentInCockpit);
@@ -125,6 +120,8 @@ export function CommandView() {
   const mapRef = useRef<MapLibreMap | null>(null);
   const dataRef = useRef<NhFeatureCollection>(buildBaseNhGeoJson());
   const pointAbortRef = useRef<AbortController | null>(null);
+  const openedShare = useRef("");
+  const focusedShare = useRef("");
 
   const [metricMode, setMetricMode] = useState<CommandMetricMode>("danger");
   const [mapReady, setMapReady] = useState(false);
@@ -142,10 +139,18 @@ export function CommandView() {
       if (hydrated.pipeline.cacheBackend === "unavailable") {
         pointAbortRef.current?.abort();
         setInspected(null);
+      } else {
+        setInspected((point) => {
+          if (!point) return null;
+          const feature = hydrated.geojson.features.find(({ properties }) => properties.id === point.segment.id);
+          return feature && Number.isFinite(feature.properties.visibilityM) ? { ...point, segment: feature.properties } : null;
+        });
       }
       const map = mapRef.current;
       const src = map?.getSource("command-nh") as GeoJSONSource | undefined;
       src?.setData(hydrated.geojson);
+    } catch (error) {
+      if (!signal?.aborted) console.warn("Could not refresh the Command Map", error);
     } finally {
       if (!signal?.aborted) setRefreshing(false);
     }
@@ -173,18 +178,24 @@ export function CommandView() {
     }
   }, [mapReady, gridData, setCommandDashboardReady]);
 
-  const inspectPoint = useCallback((lat: number, lng: number, seg: NhSegmentProperties) => {
+  const openCockpit = useCallback((point: InspectedPoint) => {
+    const { lat, lng, segment, details } = point;
+    inspectCommandSegmentInCockpit({
+      lat, lng, nh: segment.nh, name: segment.name,
+      segmentId: segment.id.startsWith("alert-") ? undefined : segment.id,
+      visibilityM: segment.visibilityM, pm2_5: segment.pm2_5, pm10: segment.pm10,
+      humidity: segment.humidity, temperature: segment.temperature, precipitation: segment.precipitation,
+      road: details?.road ?? corridorToRoadMeta(segment), nearestBlackspot: details?.nearestBlackspot ?? null,
+    });
+  }, [inspectCommandSegmentInCockpit]);
+
+  const inspectPoint = useCallback((lat: number, lng: number, seg: NhSegmentProperties, cockpit?: SharedView) => {
     pointAbortRef.current?.abort();
     const ctrl = new AbortController();
     pointAbortRef.current = ctrl;
 
-    setInspected({
-      lat,
-      lng,
-      segment: seg,
-      details: null,
-      loadingDetails: true,
-    });
+    const point = { lat, lng, segment: seg, details: null, loadingDetails: true };
+    setInspected(point);
 
     const map = mapRef.current;
     const ptSrc = map?.getSource("command-selected-pt") as GeoJSONSource | undefined;
@@ -202,6 +213,11 @@ export function CommandView() {
     void fetchNhPointDetails(lat, lng, seg.nh, seg, ctrl.signal)
       .then((details) => {
         if (!ctrl.signal.aborted) {
+          if (cockpit) {
+            openCockpit({ ...point, details, loadingDetails: false });
+            applySharedView(cockpit);
+            return;
+          }
           setInspected((prev) =>
             prev && Math.abs(prev.lat - lat) < 1e-4 && Math.abs(prev.lng - lng) < 1e-4
               ? { ...prev, details, loadingDetails: false }
@@ -211,10 +227,35 @@ export function CommandView() {
       })
       .catch(() => {
         if (!ctrl.signal.aborted) {
+          if (cockpit) {
+            openCockpit(point);
+            applySharedView(cockpit);
+            return;
+          }
           setInspected((prev) => (prev ? { ...prev, loadingDetails: false } : prev));
         }
       });
-  }, []);
+  }, [openCockpit]);
+
+  useEffect(() => {
+    if (!sharedHash) {
+      openedShare.current = "";
+      focusedShare.current = "";
+      return;
+    }
+    const link = parseSharedLink(sharedHash);
+    if (!mapReady || !gridData || link?.kind !== "command" || !link.point || openedShare.current === sharedHash) return;
+    const { point } = link;
+    const segment = gridData.geojson.features.find(({ properties }) => properties.id === point.segmentId)?.properties;
+    if (!segment) return;
+    if (focusedShare.current !== sharedHash) {
+      mapRef.current?.jumpTo({ center: [point.lng, point.lat], zoom: 8 });
+      focusedShare.current = sharedHash;
+    }
+    if (!Number.isFinite(segment.visibilityM)) return;
+    openedShare.current = sharedHash;
+    inspectPoint(point.lat, point.lng, segment, link.cockpit);
+  }, [sharedHash, mapReady, gridData, inspectPoint]);
 
   // Initialize MapLibre dark All-India canvas
   useEffect(() => {
@@ -468,6 +509,9 @@ export function CommandView() {
 
   const pipeline = gridData?.pipeline;
   const alerts = gridData?.alerts ?? [];
+  const sharedPoint: SharedHighway | undefined = inspected && !inspected.segment.id.startsWith("alert-")
+    ? { segmentId: inspected.segment.id, lat: inspected.lat, lng: inspected.lng }
+    : undefined;
 
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#0C0C0D] font-sans text-[#EDEDED] select-none">
@@ -632,14 +676,23 @@ export function CommandView() {
                   {inspected.lat.toFixed(4)}°N, {inspected.lng.toFixed(4)}°E · {inspected.segment.h3Res4}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setInspected(null)}
-                aria-label="Close inspection drawer"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border border-[#242428] text-[#8B8B93] transition-colors hover:bg-[#1E1E22] hover:text-[#EDEDED]"
-              >
-                <X size={14} />
-              </button>
+              <div className="flex shrink-0 gap-1.5">
+                {sharedPoint && (
+                  <ShareLinkButton
+                    label="Copy link to this highway"
+                    getUrl={() => makeShareUrl(window.location.href, { kind: "command", point: sharedPoint })}
+                    className="grid h-7 w-7 place-items-center rounded-sm border border-[#242428] text-[#9D9DA5] hover:bg-[#1E1E22] hover:text-[#EDEDED]"
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={() => { pointAbortRef.current?.abort(); setInspected(null); }}
+                  aria-label="Close inspection drawer"
+                  className="grid h-7 w-7 place-items-center rounded-sm border border-[#242428] text-[#9D9DA5] hover:bg-[#1E1E22] hover:text-[#EDEDED]"
+                >
+                  <X size={14} />
+                </button>
+              </div>
             </div>
 
             {/* Stage 1 Immediate Metrics */}
@@ -679,7 +732,7 @@ export function CommandView() {
                   {drawerStats.safeSpeed} <span className="text-xs font-normal text-[#8B8B93]">km/h</span>
                 </div>
                 <div className="mt-0.5 font-mono text-[10px] text-[#6F6F78]">
-                  Posted {drawerStats.road.maxspeed} km/h
+                  Road speed input {drawerStats.road.maxspeed} km/h
                 </div>
               </div>
 
@@ -703,7 +756,7 @@ export function CommandView() {
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[#8B8B93]">
                     <Layers size={11} />
-                    120m OSM Carriageway
+                    Carriageway
                   </span>
                   {inspected.loadingDetails && (
                     <span className="font-mono text-[10px] text-[#6F6F78]">Hydrating…</span>
@@ -721,37 +774,9 @@ export function CommandView() {
                 </div>
               </div>
 
-              <div className="rounded-sm border border-[#242428] bg-[#0C0C0D] p-3">
-                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[#8B8B93]">
-                  <Database size={11} />
-                  Ground Telemetry Fusion
-                </div>
-                {inspected.loadingDetails ? (
-                  <div className="mt-2 space-y-1.5">
-                    <div className="h-3 w-3/4 animate-pulse rounded bg-[#1E1E22]" />
-                    <div className="h-3 w-1/2 animate-pulse rounded bg-[#1E1E22]" />
-                  </div>
-                ) : (
-                  <div className="mt-2 space-y-1 font-mono text-[11px]">
-                    <div className="flex justify-between gap-2">
-                      <span className="text-[#8B8B93]">CPCB Sensor</span>
-                      <span className="truncate text-[#EDEDED]">
-                        {inspected.details?.nearestStation
-                          ? `${inspected.details.nearestStation.name} (${inspected.details.nearestStation.distanceKm.toFixed(1)} km)`
-                          : "Model calibrated"}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-[#8B8B93]">METAR Airport</span>
-                      <span className="text-[#EDEDED]">
-                        {inspected.details?.nearestMetar
-                          ? `${inspected.details.nearestMetar.id} (${inspected.details.nearestMetar.distanceKm.toFixed(0)} km)`
-                          : "CAMS Aerosol"}
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </div>
+              <HighwayProvenance segment={inspected.segment} details={inspected.details} loading={inspected.loadingDetails} />
+
+              <CorridorTrend key={inspected.segment.nh} corridorId={inspected.segment.nh} />
 
               <div className="rounded-sm border border-[#242428] bg-[#0C0C0D] p-3">
                 <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[#8B8B93]">
@@ -773,7 +798,7 @@ export function CommandView() {
                     </p>
                   </div>
                 ) : (
-                  <p className="mt-1.5 text-[11px] text-[#8B8B93]">No MoRTH blackspot within 35 km.</p>
+                  <p className="mt-1.5 text-[11px] text-[#8B8B93]">{inspected.details ? "No nearby MoRTH record returned." : "Blackspot lookup unavailable."}</p>
                 )}
               </div>
             </div>
@@ -782,22 +807,7 @@ export function CommandView() {
             <div className="border-t border-[#242428] p-4">
               <button
                 type="button"
-                onClick={() =>
-                  inspectCommandSegmentInCockpit({
-                    lat: inspected.lat,
-                    lng: inspected.lng,
-                    nh: inspected.segment.nh,
-                    name: inspected.segment.name,
-                    visibilityM: inspected.segment.visibilityM,
-                    pm2_5: inspected.segment.pm2_5,
-                    pm10: inspected.segment.pm10,
-                    humidity: inspected.segment.humidity,
-                    temperature: inspected.segment.temperature,
-                    precipitation: inspected.segment.precipitation,
-                    road: drawerStats.road,
-                    nearestBlackspot: drawerStats.blackspot,
-                  })
-                }
+                onClick={() => openCockpit(inspected)}
                 className="flex w-full items-center justify-center gap-2 rounded-sm bg-[#EDEDED] px-4 py-2.5 text-xs font-semibold text-[#0C0C0D] transition-colors hover:bg-white"
               >
                 <span>Inspect in 3D Cockpit</span>
@@ -809,11 +819,12 @@ export function CommandView() {
       </div>
 
       {/* Compact Bottom Authority Strip */}
-      <footer className="z-20 flex h-11 shrink-0 items-center justify-between gap-4 border-t border-[#242428] bg-[#131315] px-4 text-xs">
+      <footer className="relative z-40 flex h-11 shrink-0 items-center justify-between gap-2 border-t border-[#242428] bg-[#131315] px-3 text-xs sm:gap-4 sm:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
           <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-wider text-[#8B8B93]">
             <AlertTriangle size={12} className="text-[#F59E0B]" />
-            High-Danger NH Alerts
+            <span className="hidden sm:inline">High-Danger NH Alerts</span>
+            <span className="sm:hidden">Alerts</span>
           </span>
           <div className="hud-scroll flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1">
             {alerts.length === 0 ? (
@@ -844,37 +855,9 @@ export function CommandView() {
           </div>
         </div>
 
-        {/* Live AWS / Telemetry Pipeline Status Pills */}
-        <div className="hidden shrink-0 items-center gap-2 font-mono text-[10px] lg:flex">
-          <span className="rounded-sm border border-[#242428] bg-[#0C0C0D] px-2 py-0.5 text-[#8B8B93]">
-            {pipeline?.coverage === "imported" ? "Imported NH network" : "Sample corridors"}
-          </span>
-          <span className="flex items-center gap-1.5 rounded-sm border border-[#242428] bg-[#0C0C0D] px-2 py-0.5 text-[#8B8B93]">
-            <span
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ background: pipeline?.cacheBackend === "valkey" ? "#10B981" : "#F59E0B" }}
-            />
-            Valkey H3 Cache: <span className="text-[#EDEDED]">{pipeline?.cacheBackend ?? "syncing"}</span>
-          </span>
-          <span className="flex items-center gap-1.5 rounded-sm border border-[#242428] bg-[#0C0C0D] px-2 py-0.5 text-[#8B8B93]">
-            <span
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ background: pipeline?.openSearchStatus === "ok" ? "#10B981" : "#8B8B93" }}
-            />
-            OpenSearch Blackspots
-          </span>
-          <span className="rounded-sm border border-[#242428] bg-[#0C0C0D] px-2 py-0.5 text-[#8B8B93]">
-            {pipeline?.stale ? "Older grid · " : "Updated "}{formatSyncTime(pipeline?.syncedAt)}
-          </span>
-          <button
-            type="button"
-            onClick={() => void loadGrid()}
-            disabled={refreshing}
-            title="Refresh live NH grid"
-            className="flex h-6 w-6 items-center justify-center rounded-sm border border-[#242428] bg-[#0C0C0D] text-[#8B8B93] transition-colors hover:text-[#EDEDED] disabled:opacity-50"
-          >
-            <RefreshCw size={11} className={refreshing ? "animate-spin" : ""} />
-          </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <CommandDataStatus pipeline={pipeline} refreshing={refreshing} onRefresh={() => void loadGrid()} />
+          <ShareLinkButton label="Copy Command Map link" getUrl={() => makeShareUrl(window.location.href, { kind: "command" })} className="grid h-7 w-7 place-items-center rounded-sm border border-[#242428] bg-[#0C0C0D] text-[#9D9DA5] hover:text-[#EDEDED]" />
         </div>
       </footer>
     </div>

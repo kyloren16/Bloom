@@ -66,6 +66,7 @@ export interface RouteStepHint {
 }
 
 export interface Blackspot {
+  locationAccuracy?: "approximate_centroid" | "source_coordinate";
   id: string;
   name: string;
   nh: string;
@@ -253,6 +254,7 @@ export interface HourlyForecastPoint {
   maxHumidity: number;
   safeDurationSec: number;
   bufferMin: number;
+  worstSegment?: { name: string; distanceKm: number };
 }
 
 export interface DangerZone {

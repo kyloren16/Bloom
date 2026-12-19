@@ -26,6 +26,7 @@ import { effectiveVisibilityFor } from "@/utils/atmosphere";
 import { computePhysics } from "@/utils/physics";
 import { runPipeline } from "@/services/pipeline";
 import { buildRouteSnapshot } from "@/utils/forecastOptimizer";
+import { isSharedCommandHash, type SharedHighway, type SharedRoute, type SharedView } from "@/utils/shareLinks";
 
 export type ViewMode = WorkspaceTab;
 
@@ -54,6 +55,7 @@ const initialLandingAnchor = (): LandingAnchorTelemetry => ({
 });
 
 export interface CommandCockpitInput {
+  segmentId?: string;
   lat: number;
   lng: number;
   nh: string;
@@ -69,7 +71,7 @@ export interface CommandCockpitInput {
 }
 
 function initialStageFromHash(): AppStage {
-  if (typeof window !== "undefined" && window.location.hash === "#command") {
+  if (typeof window !== "undefined" && isSharedCommandHash(window.location.hash)) {
     return "command";
   }
   return "landing";
@@ -77,10 +79,10 @@ function initialStageFromHash(): AppStage {
 
 function syncCommandHash(stage: AppStage) {
   if (typeof window === "undefined") return;
-  const isCommandHash = window.location.hash === "#command";
+  const isCommandHash = isSharedCommandHash(window.location.hash);
   if (stage === "command" && !isCommandHash) {
     window.history.pushState(null, "", "#command");
-  } else if (stage !== "command" && isCommandHash) {
+  } else if (stage !== "command" && (isCommandHash || window.location.hash.startsWith("#route?"))) {
     window.history.pushState(null, "", window.location.pathname + window.location.search);
   }
 }
@@ -100,6 +102,8 @@ interface DrishtiState {
   destination: Place | null;
   via: LatLng[] | undefined;
   analysis: RouteAnalysis | null;
+  analyzedRoute: SharedRoute | null;
+  commandCockpitPoint: SharedHighway | null;
   stage: PipelineStage;
   stageMessage: string;
   error: string | null;
@@ -204,6 +208,8 @@ export const useDrishtiStore = create<DrishtiState>()(
     destination: null,
     via: undefined,
     analysis: null,
+    analyzedRoute: null,
+    commandCockpitPoint: null,
     stage: "idle",
     stageMessage: "Awaiting route",
     error: null,
@@ -258,6 +264,7 @@ export const useDrishtiStore = create<DrishtiState>()(
     setCommandDashboardReady: (commandDashboardReady) => set({ commandDashboardReady }),
 
     inspectCommandSegmentInCockpit: (input) => {
+      abortController?.abort();
       syncCommandHash("workspace");
       const now = Date.now();
       const hourlyTimestamps = Array.from({ length: 25 }, (_, h) => now + h * 3600_000);
@@ -367,6 +374,8 @@ export const useDrishtiStore = create<DrishtiState>()(
         destination: destPlace,
         via: undefined,
         analysis,
+        analyzedRoute: null,
+        commandCockpitPoint: input.segmentId ? { segmentId: input.segmentId, lat: input.lat, lng: input.lng } : null,
         stage: "done",
         stageMessage: `Inspecting ${input.nh}`,
         error: null,
@@ -472,7 +481,7 @@ export const useDrishtiStore = create<DrishtiState>()(
           controller.signal,
         );
         if (controller.signal.aborted) return;
-        set({ analysis, stage: "done", progress: 0, playing: false, unsafeSim: false, departureHourOffset: 0 });
+        set({ analysis, analyzedRoute: { origin, destination, via }, commandCockpitPoint: null, stage: "done", progress: 0, playing: false, unsafeSim: false, departureHourOffset: 0 });
       } catch (e) {
         if (controller.signal.aborted) return;
         const message = e instanceof Error ? e.message : String(e);
@@ -572,3 +581,22 @@ export const useDrishtiStore = create<DrishtiState>()(
 export const selectAnalysis = (s: DrishtiState) => s.analysis;
 export const selectIsLoading = (s: DrishtiState) =>
   s.stage !== "idle" && s.stage !== "done" && s.stage !== "error";
+
+export function readSharedView(): SharedView {
+  const { activeTab, departureHourOffset, progress, vehicleClass, headlightMode, hazardMode, defoggerOn, demoFogOverride } = useDrishtiStore.getState();
+  return { tab: activeTab, hour: departureHourOffset, progress, vehicleClass, headlightMode, hazardMode, defoggerOn, demoFogOverride };
+}
+
+export function applySharedView(view: SharedView) {
+  const store = useDrishtiStore.getState();
+  store.setDepartureHourOffset(view.hour);
+  store.setActiveTab(view.tab);
+  useDrishtiStore.setState({
+    progress: view.progress,
+    vehicleClass: view.vehicleClass,
+    headlightMode: view.headlightMode,
+    hazardMode: view.hazardMode,
+    defoggerOn: view.defoggerOn,
+    demoFogOverride: view.demoFogOverride,
+  });
+}

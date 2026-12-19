@@ -142,6 +142,7 @@ export function computeDepartureCurve(
   const hours: HourlyForecastPoint[] = [];
   for (let off = 0; off < count; off++) {
     const snap = buildRouteSnapshot(analysis, off, vehicleClass);
+    const worst = snap.waypoints[snap.worstIndex]?.waypoint;
     hours.push({
       offset: off,
       timestampMs: snap.timestampMs,
@@ -154,6 +155,7 @@ export function computeDepartureCurve(
       maxHumidity: snap.maxHumidity,
       safeDurationSec: snap.safeDurationSec,
       bufferMin: snap.bufferMin,
+      worstSegment: worst ? { name: worst.road.ref || worst.road.name, distanceKm: worst.distanceKm } : undefined,
     });
   }
 

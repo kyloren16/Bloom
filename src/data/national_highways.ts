@@ -39,6 +39,9 @@ export interface NhSegmentProperties {
   safeSpeedKmh: number;
   mu: number;
   airSource: string;
+  visibilitySource?: string;
+  observedAt?: string;
+  roadAttributesSource?: "source" | "inferred";
 }
 
 export interface NhFeature {

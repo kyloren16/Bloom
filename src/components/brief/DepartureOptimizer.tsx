@@ -1,6 +1,7 @@
-import { CalendarClock, CheckCircle2, Clock, Sparkles } from "lucide-react";
+import { CalendarClock, CheckCircle2, ChevronDown, Clock, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { DepartureAnalysis } from "@/utils/forecastOptimizer";
+import type { HourlyForecastPoint } from "@/types";
 import { cn } from "@/utils/cn";
 import { dangerColor } from "@/utils/physics";
 import { formatDuration } from "@/utils/telemetry";
@@ -85,7 +86,7 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
                     </strong>
                   </>
                 ) : (
-                  " with clearer visibility"
+                  ""
                 )}
                 .
               </div>
@@ -112,6 +113,8 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
           </button>
         )}
       </div>
+
+      <DepartureComparison now={curve.now} optimal={curve.optimal} />
 
       {/* Clickable 24-hour risk bar chart */}
       <div className="mt-5 rounded-sm border border-line bg-surface-2 p-3.5">
@@ -263,6 +266,46 @@ export function DepartureOptimizer({ curve, selectedOffset, onSelectOffset, base
         />
       </div>
     </section>
+  );
+}
+
+function DepartureComparison({ now, optimal }: { now: HourlyForecastPoint; optimal: HourlyForecastPoint }) {
+  const visibility = (hour: HourlyForecastPoint) => hour.minVisibility >= 1000
+    ? `${(hour.minVisibility / 1000).toFixed(1)} km`
+    : `${Math.round(hour.minVisibility)} m`;
+  const segment = (hour: HourlyForecastPoint) => hour.worstSegment
+    ? `${hour.worstSegment.name || "Route"} · km ${Math.round(hour.worstSegment.distanceKm)}`
+    : "—";
+  const rows = [
+    { label: "Peak danger", value: (hour: HourlyForecastPoint) => `${hour.worstDanger} / 100` },
+    { label: "Minimum visibility", value: visibility },
+    { label: "Estimated drive", value: (hour: HourlyForecastPoint) => formatDuration(hour.safeDurationSec) },
+    { label: "Highest-risk segment", value: segment },
+  ];
+  return (
+    <details className="group mt-3 rounded-sm border border-line bg-surface-2 px-3 py-2.5">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-ink focus-visible:outline focus-visible:outline-accent">
+        Compare now with the best forecast window <ChevronDown size={13} aria-hidden="true" className="shrink-0 text-ink-2 group-open:rotate-180" />
+      </summary>
+      <table className="mt-2 w-full table-fixed text-left text-[11px] leading-snug sm:text-xs">
+        <thead>
+          <tr className="border-b border-line text-ink-2">
+            <th scope="col" className="w-1/3 py-2 font-normal">Forecast</th>
+            <th scope="col" className="px-1 py-2 font-medium text-ink">Leave now</th>
+            <th scope="col" className="px-1 py-2 font-medium text-ink">{optimal.offset ? `${optimal.clockLabel} IST (+${optimal.offset}h)` : "Now is the best window"}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ label, value }) => (
+            <tr key={label} className="border-b border-line/60 last:border-0">
+              <th scope="row" className="py-2 pr-1 font-normal text-ink-2">{label}</th>
+              <td className="break-words px-1 py-2 font-mono tnum text-ink">{value(now)}</td>
+              <td className="break-words px-1 py-2 font-mono tnum text-ink">{value(optimal)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
   );
 }
 
