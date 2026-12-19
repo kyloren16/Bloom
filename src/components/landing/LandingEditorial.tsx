@@ -182,6 +182,8 @@ export function LandingEditorial({
                   <span>μ_c = 0.75·μ</span>
                   <span>·</span>
                   <span>g = 9.81 m/s²</span>
+                  <span>·</span>
+                  <span>v in m/s</span>
                 </div>
               </div>
             </div>
@@ -191,7 +193,7 @@ export function LandingEditorial({
               <div className="rounded-md border border-line bg-[#111114]/95 p-5">
                 <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.08em] text-[#D8C9A9]">
                   <Layers size={13} className="text-[#E6A259]" />
-                  <span>Road Friction (μ) &amp; Fleet Class</span>
+                  <span>Road Friction (<span className="normal-case">μ</span>) &amp; Fleet Class</span>
                 </div>
                 <div className="mt-3 space-y-2 text-xs">
                   <div className="flex items-center justify-between border-b border-line/60 pb-1.5">
@@ -221,8 +223,8 @@ export function LandingEditorial({
                   <span>Corridor Risk Weights</span>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-ink-2">
-                  Every 5 km waypoint scores environmental visibility alongside OSM carriageway geometry and MoRTH
-                  accident history, dynamically scaling safe speed limits.
+                  Every 5 km waypoint blends environmental visibility, OSM carriageway geometry, and MoRTH accident
+                  history using the base weights below; severe spikes can push the final score higher.
                 </p>
                 <div className="mt-3 space-y-2 text-[11px]">
                   {[
@@ -237,10 +239,25 @@ export function LandingEditorial({
                         <span className="font-mono tnum text-ink">{row.pct}%</span>
                       </div>
                       <div className="mt-1 h-1 w-full rounded-full bg-surface-3">
-                        <div className="h-full rounded-full" style={{ width: `${row.pct * 2.2}%`, background: row.color }} />
+                        <div className="h-full rounded-full" style={{ width: `${row.pct}%`, background: row.color }} />
                       </div>
                     </div>
                   ))}
+                </div>
+                <div className="mt-3 border-t border-line/60 pt-2.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-ink-2">Total → Danger score</span>
+                    <span className="font-mono tnum text-ink">100% (0–100)</span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono tnum text-[10px] text-ink-3">
+                    <span>&lt;25 Low</span>
+                    <span>·</span>
+                    <span>25–49 Moderate</span>
+                    <span>·</span>
+                    <span>50–74 Severe</span>
+                    <span>·</span>
+                    <span>75+ Critical</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -367,17 +384,23 @@ export function LandingEditorial({
                       <Fraction num="ln(20)" den="MOR" />
                     </span>
                   </div>
-                  <div className="flex items-center justify-between border-b border-line/60 pb-1.5">
+                  <div className="flex items-center justify-between gap-2 border-b border-line/60 pb-1.5">
                     <span>Aerosol extinction</span>
-                    <span className="text-ink">
+                    <span className="text-right text-ink">
                       8.5×10<sup>−6</sup>·PM<sub className="text-[9px]">2.5</sub>·<i className="font-serif">f</i>(RH)
+                      <br />
+                      <span className="text-[10px] text-ink-2">
+                        + 1.6×10<sup>−6</sup>·max(0, PM<sub className="text-[9px]">10</sub>−PM
+                        <sub className="text-[9px]">2.5</sub>)
+                      </span>
                     </span>
                   </div>
-                  <div className="flex items-center justify-between border-b border-line/60 pb-1.5">
+                  <div className="flex items-center justify-between gap-2 border-b border-line/60 pb-1.5">
                     <span>Hygroscopic growth</span>
-                    <span className="text-[#E6A259]">
+                    <span className="text-right text-[#E6A259]">
                       <i className="font-serif">f</i>(RH) = (1 − <i className="font-serif">a</i>
-                      <sub className="text-[9px]">w</sub>)<sup>−0.45</sup>
+                      <sub className="text-[9px]">w</sub>)<sup>−0.45</sup>{" "}
+                      <span className="text-[10px] text-ink-3">(1–4.5×)</span>
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
@@ -389,7 +412,7 @@ export function LandingEditorial({
                 </div>
                 <p className="mt-2.5 text-[11px] leading-relaxed text-ink-2">
                   Fine particulates scatter blue wavelengths more strongly (brown winter smog), while water droplets
-                  reflect headlamps uniformly back toward the driver.
+                  scatter predominantly forward with a strong backscatter lobe that glares back toward the driver.
                 </p>
               </div>
 
@@ -402,22 +425,24 @@ export function LandingEditorial({
                   <li className="flex items-start gap-2">
                     <Radio size={12} className="mt-0.5 shrink-0 text-[#E6A259]" />
                     <span>
-                      <strong className="text-ink">Open-Meteo + CAMS:</strong> 25-hour visibility, RH, rain, temp, PM
-                      <sub>2.5</sub> &amp; PM<sub>10</sub>.
+                      <strong className="text-ink">Open-Meteo + CAMS:</strong> 24-hour forecast (Now–+24h) for
+                      visibility, RH, rain, temp, PM<sub>2.5</sub> &amp; PM<sub>10</sub>.
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Cpu size={12} className="mt-0.5 shrink-0 text-safe" />
                     <span>
-                      <strong className="text-ink">CPCB/DPCC &amp; METAR:</strong> WAQI ground AQI (≤ 20 km IDW) &amp;
-                      runway RVR (<code className="font-mono">VIDP, VIAG, VICG</code>).
+                      <strong className="text-ink">CPCB / State PCB &amp; METAR:</strong> WAQI ground AQI (≤ 20 km IDW,
+                      PM<sub>2.5</sub>-equivalent) &amp; airport visibility (12 stations, e.g.{" "}
+                      <code className="font-mono">VIDP, VICG, VABB</code>).
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Layers size={12} className="mt-0.5 shrink-0 text-[#93C5FD]" />
                     <span>
                       <strong className="text-ink">Uber H3 &amp; OSM Overpass:</strong> Hex-indexed{" "}
-                      <code className="font-mono">atmo:h3</code> cache + 120 m road geometry &amp; MoRTH blackspots.
+                      <code className="font-mono">bloom:atmo:h3</code> cache + 120 m road geometry &amp; MoRTH
+                      blackspots.
                     </span>
                   </li>
                 </ul>

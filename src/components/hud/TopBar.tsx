@@ -3,14 +3,10 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowUpRight,
-  Check,
-  ChevronDown,
   HelpCircle,
   Loader2,
   MapPin,
   Navigation,
-  Route,
-  Sparkles,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -18,7 +14,6 @@ import type { ApiName } from "@/types";
 import { BloomLogo } from "@/components/hud/BloomLogo";
 import { PlaceInput } from "@/components/hud/PlaceInput";
 import { ShareLinkButton } from "@/components/hud/ShareLinkButton";
-import { ROUTE_PRESETS } from "@/services/geocode";
 import { hasGoogleKey } from "@/services/routing";
 import { readSharedView, selectIsLoading, useDrishtiStore } from "@/store/useDrishtiStore";
 import { cn } from "@/utils/cn";
@@ -63,7 +58,6 @@ export function TopBar() {
     destination,
     setOrigin,
     setDestination,
-    setRoute,
     swapEndpoints,
     analyze,
     setAppStage,
@@ -78,7 +72,6 @@ export function TopBar() {
       destination: s.destination,
       setOrigin: s.setOrigin,
       setDestination: s.setDestination,
-      setRoute: s.setRoute,
       swapEndpoints: s.swapEndpoints,
       analyze: s.analyze,
       setAppStage: s.setAppStage,
@@ -92,20 +85,16 @@ export function TopBar() {
   const loading = useDrishtiStore(selectIsLoading);
   const shareable = useDrishtiStore((s) => Boolean(s.analyzedRoute || s.commandCockpitPoint));
   const [helpOpen, setHelpOpen] = useState(false);
-  const [corridorsOpen, setCorridorsOpen] = useState(false);
   const helpRef = useRef<HTMLDivElement>(null);
-  const corridorsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
       const target = e.target as Node;
       if (helpOpen && !helpRef.current?.contains(target)) setHelpOpen(false);
-      if (corridorsOpen && !corridorsRef.current?.contains(target)) setCorridorsOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setHelpOpen(false);
-        setCorridorsOpen(false);
       }
     };
     document.addEventListener("mousedown", onDoc);
@@ -114,11 +103,7 @@ export function TopBar() {
       document.removeEventListener("mousedown", onDoc);
       window.removeEventListener("keydown", onKey);
     };
-  }, [helpOpen, corridorsOpen]);
-
-  const activePreset = ROUTE_PRESETS.find(
-    (p) => p.origin.label === origin?.label && p.destination.label === destination?.label,
-  );
+  }, [helpOpen]);
 
   const hasError = Object.values(health).some((h) => h.status === "error");
   const statusColor = loading
@@ -166,7 +151,7 @@ export function TopBar() {
           </button>
         </div>
 
-        {/* Right Controls: Telemetry drawer (mobile) + NHAI Command + Corridors Menu + Help */}
+        {/* Right Controls: Telemetry drawer (mobile) + NHAI Command + Help */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:order-3">
           {shareable && !loading && (
             <ShareLinkButton
@@ -206,68 +191,6 @@ export function TopBar() {
             <span className="sm:hidden">Dashboard</span>
             <ArrowUpRight size={13} aria-hidden="true" />
           </button>
-
-          {/* Corridors Dropdown */}
-          <div ref={corridorsRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setCorridorsOpen((o) => !o)}
-              aria-expanded={corridorsOpen}
-              className={cn(
-                "flex h-8 items-center gap-1.5 rounded-md border px-2 text-[11px] font-medium transition-colors sm:gap-2 sm:px-3 sm:text-xs lg:h-9",
-                activePreset
-                  ? "border-line-strong bg-surface-2 text-ink"
-                  : "border-line bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink",
-              )}
-            >
-              <Sparkles size={13} className="text-accent" />
-              <span className="hidden sm:inline">
-                {activePreset ? activePreset.label : "Corridors"}
-              </span>
-              <span className="sm:hidden">Routes</span>
-              <ChevronDown size={13} className={cn("transition-transform duration-200", corridorsOpen && "rotate-180")} />
-            </button>
-
-            {corridorsOpen && (
-              <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[260px] max-w-[calc(100vw-1rem)] rounded-md border border-line bg-surface p-1.5 shadow-none sm:w-[270px]">
-                <div className="overline px-2.5 py-1.5">
-                  Quick highway presets
-                </div>
-                <div className="space-y-0.5">
-                  {ROUTE_PRESETS.map((p) => {
-                    const isSelected = activePreset?.id === p.id;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        disabled={loading}
-                        onClick={() => {
-                          setRoute(p.origin, p.destination, p.via);
-                          setCorridorsOpen(false);
-                          void useDrishtiStore.getState().analyze();
-                        }}
-                        className={cn(
-                          "flex w-full items-center justify-between rounded-sm px-2.5 py-2 text-left text-xs transition-colors",
-                          isSelected
-                            ? "bg-surface-3 font-semibold text-accent"
-                            : "text-ink hover:bg-surface-2",
-                        )}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 truncate">
-                            <Route size={12} className="shrink-0 text-ink-2" />
-                            <span>{p.label}</span>
-                          </div>
-                          <div className="ml-4 truncate text-[10px] text-ink-2">{p.highway}</div>
-                        </div>
-                        {isSelected && <Check size={14} className="shrink-0 text-accent" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
 
           {/* Help / Keyboard shortcuts popover */}
           <div ref={helpRef} className="relative">
@@ -343,7 +266,7 @@ export function TopBar() {
       </div>
 
       {/* Unified CAD Navigation Capsule (Row 2 on mobile, centered on lg+) */}
-      <div className="cad-grid-bg flex w-full min-w-0 items-center rounded-sm border border-line-strong bg-surface-2 p-1 shadow-none transition-colors focus-within:border-accent lg:order-2 lg:max-w-[620px] lg:flex-1">
+      <div className="cad-grid-bg flex w-full min-w-0 items-center rounded-sm border border-line-strong bg-surface-2 p-1 shadow-none transition-colors focus-within:border-accent lg:order-2 lg:max-w-[760px] lg:flex-1 lg:p-1.5">
         <div className="flex min-w-0 flex-1 items-center">
           <PlaceInput
             inputId="topbar-origin"
@@ -361,7 +284,7 @@ export function TopBar() {
           onClick={swapEndpoints}
           disabled={!origin && !destination}
           title="Swap origin and destination"
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 lg:h-9 lg:w-9"
         >
           <ArrowLeftRight size={13} />
         </button>
@@ -382,7 +305,7 @@ export function TopBar() {
           type="button"
           onClick={() => void analyze()}
           disabled={loading || !origin || !destination}
-          className="cad-hatch flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-[#9E8F76] bg-[#191612] px-2.5 text-xs font-semibold text-ink transition-all hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-3 disabled:text-ink-3 sm:px-3.5"
+          className="cad-hatch flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-[#9E8F76] bg-[#191612] px-2.5 text-xs font-semibold text-ink transition-all hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-3 disabled:text-ink-3 sm:px-3.5 lg:h-9 lg:px-4 lg:text-[13px]"
         >
           {loading ? <Loader2 size={13} className="animate-spin" /> : null}
           {loading ? "Analyzing…" : "Analyze"}
