@@ -131,7 +131,7 @@ flowchart TD
 
 **The deployed path** uses Amplify Hosting for the frontend and an EC2 instance in Mumbai for the Dockerized Express API. Caddy handles HTTPS. Express serves the grid and trip briefs, and the Node.js process runs the refresh schedule and publishes telemetry. The browser loads the prepared highway geometry directly from Amplify, so the API can send compact cell updates without retransmitting road coordinates.
 
-**CloudFront was part of our original deployment plan.** We uploaded the compressed national highway GeoJSON to a private S3 bucket and planned to serve it through CloudFront so browsers could download it from edge caches. AWS blocked distribution creation pending account verification. We opened an AWS Support case and bundled the prepared GeoJSON with the Amplify build so judges could use the national map while verification was pending. The deployed map loads the geometry from the same origin as the frontend.
+**CloudFront was part of my original deployment plan.** I uploaded the compressed national highway GeoJSON to a private S3 bucket and planned to serve it through CloudFront so browsers could download it from edge caches. AWS blocked distribution creation pending account verification. I opened an AWS Support case and bundled the prepared GeoJSON with the Amplify build so judges could use the national map while verification was pending. The deployed map loads the geometry from the same origin as the frontend.
 
 **History and alerts** run asynchronously. Amazon SQS buffers events while Lambda indexes them in DynamoDB. The indexer reports failed items individually so successful records in the same batch can finish. Repeated failures move to a dead-letter queue for investigation.
 
