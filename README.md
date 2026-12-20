@@ -142,7 +142,11 @@ flowchart TD
 
 **Amazon Bedrock is the primary provider for regional briefs.** If Nova Lite cannot provide a complete brief, the backend tries Gemini when `GEMINI_API_KEY` is set in `backend/.env`. Enabling Gemini allows the backend to send the brief's route context to Google after a Bedrock failure. If neither provider succeeds, the app shows Bloom’s local English summary. The response identifies the source as `bedrock`, `gemini` or `local_fallback`.
 
-### Why the grid refreshes in the background
+### Caching and grid refresh
+
+The deployed API keeps frequently requested data in memory. It reuses weather and air-quality responses by H3 cell for **15 minutes**, station and METAR responses for **15 minutes**, route results for **24 hours**, and corridor summaries for **20 minutes**. Setting `REDIS_URL` enables a shared Valkey cache. The API falls back to process memory if Valkey becomes unavailable.
+
+The national highway grid also has a separate on-disk snapshot in the `nh_grid_data` Docker volume. That snapshot lets the API restore the last complete grid after a restart.
 
 A visitor should be able to open the map without waiting for thousands of weather lookups. Bloom groups segments by their midpoint's H3 resolution-4 cell and requests conditions for each distinct cell. The checked-in network needs **1,571 locations per feed** instead of 9,725 segment lookups.
 
