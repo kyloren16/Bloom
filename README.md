@@ -131,6 +131,8 @@ flowchart TD
 
 **The deployed path** uses Amplify Hosting for the frontend and an EC2 instance in Mumbai for the Dockerized Express API. Caddy handles HTTPS. Express serves the grid and trip briefs, and the Node.js process runs the refresh schedule and publishes telemetry. The browser loads the prepared highway geometry directly from Amplify, so the API can send compact cell updates without retransmitting road coordinates.
 
+**CloudFront was part of our original deployment plan.** We uploaded the compressed national highway GeoJSON to a private S3 bucket and planned to serve it through CloudFront so browsers could download it from edge caches. AWS blocked distribution creation pending account verification. We opened an AWS Support case and bundled the prepared GeoJSON with the Amplify build so judges could use the national map while verification was pending. The deployed map loads the geometry from the same origin as the frontend.
+
 **History and alerts** run asynchronously. Amazon SQS buffers events while Lambda indexes them in DynamoDB. The indexer reports failed items individually so successful records in the same batch can finish. Repeated failures move to a dead-letter queue for investigation.
 
 | DynamoDB table | Keys | Role |
@@ -165,15 +167,15 @@ The schedule reduces repeated requests across visitors. Provider quotas still ap
 
 ### Visibility from weather, humidity and particles
 
-Bloom first takes the lower of weather-model visibility and a nearby usable METAR observation, when one is available. Fine particulate concentration $P_{2.5}$ and coarse particulate concentration $P_c$ are in $\mu\mathrm{g}/\mathrm{m}^3$. Relative humidity $RH$ is a percentage. Write $\operatorname{clip}(x,a,b)=\min(b,\max(a,x))$ and $[x]_0^1=\operatorname{clip}(x,0,1)$ throughout this section.
+Bloom first takes the lower of weather-model visibility and a nearby usable METAR observation, when one is available. Fine particulate concentration $P_{2.5}$ and coarse particulate concentration $P_c$ are in $\mu\mathrm{g}/\mathrm{m}^3$. Relative humidity $RH$ is a percentage. Write $\mathrm{clip}(x,a,b)=\min(b,\max(a,x))$ and $[x]_0^1=\mathrm{clip}(x,0,1)$ throughout this section.
 
 ```math
 \begin{aligned}
 P_f &= \max(0,P_{2.5}), \qquad P_c = \max(0,P_{10}-P_f) \\
-a_w &= \operatorname{clip}(RH/100,0,0.97) \\
-f_{RH} &= \operatorname{clip}\big((1-a_w)^{-0.45},1,4.5\big) \\
+a_w &= \mathrm{clip}(RH/100,0,0.97) \\
+f_{RH} &= \mathrm{clip}\big((1-a_w)^{-0.45},1,4.5\big) \\
 \beta_{\mathrm{PM}} &= (8.5\times10^{-6})P_f f_{RH} + (1.6\times10^{-6})P_c \\
-V_{\mathrm{PM}} &= \operatorname{clip}\left(\frac{3}{\max(10^{-5},\beta_{\mathrm{PM}})},45,10\,000\right)
+V_{\mathrm{PM}} &= \mathrm{clip}\left(\frac{3}{\max(10^{-5},\beta_{\mathrm{PM}})},45,10\,000\right)
 \end{aligned}
 ```
 
@@ -267,7 +269,7 @@ Visibility risk rises logarithmically between 8 km and 40 m. Fine-particle risk 
 
 ```math
 \begin{aligned}
-R_V &= 1-\frac{\ln(\operatorname{clip}(V,40,8000)/40)}{\ln(8000/40)} \\
+R_V &= 1-\frac{\ln(\mathrm{clip}(V,40,8000)/40)}{\ln(8000/40)} \\
 R_{\mathrm{PM}} &= \max\big(R_{2.5},0.85[(P_{10}-50)/400]_0^1\big) \\
 A &= [0.78\max(R_V,0.90R_{\mathrm{PM}})+0.14(R_V+R_{\mathrm{PM}})]_0^1 \\
 G &= [0.60[(11-w)/6]_0^1 + r_{\mathrm{divider}} + r_{\mathrm{lanes}}]_0^1 \\
@@ -282,7 +284,7 @@ Here $w$ is carriageway width in metres, the divider penalty is 0.45 for an undi
 W &= 0.45A + 0.22G + 0.18S + 0.15B \\
 I_{\mathrm{road}} &= \max\big(0.42G,\ 0.58S,\ B(0.42+0.34A)\big) \\
 O &= 0.82\left[\frac{p-q_{\mathrm{est}}}{\max(20,p)}\right]_0^1 \\
-\mathrm{Danger} &= \operatorname{round}\left(100[\max(W,\ 0.92A,\ I_{\mathrm{road}},\ 0.58W+0.48O)]_0^1\right)
+\mathrm{Danger} &= \mathrm{round}\left(100[\max(W,\ 0.92A,\ I_{\mathrm{road}},\ 0.58W+0.48O)]_0^1\right)
 \end{aligned}
 ```
 
@@ -297,7 +299,7 @@ For each forecast hour the optimizer uses one forecast slice across the waypoint
 q_0 &= \frac{s_{\mathrm{route}}}{\max(0.1,T_0/3600)} \\
 q_i &= \max(12,\min(q_0,q_{\mathrm{est},i})) \\
 T &= \max\left(T_0,\ 3600\sum_i\frac{\Delta s_i}{q_i}\right) \\
-C &= 0.65\,D_{\max}+0.35\,\overline D+0.08\operatorname{round}\big((T-T_0)/60\big)
+C &= 0.65\,D_{\max}+0.35\,\overline D+0.08\mathrm{round}\big((T-T_0)/60\big)
 \end{aligned}
 ```
 
@@ -305,7 +307,7 @@ $T_0$ is the router's baseline ETA in seconds. $D_{\max}$ and $\overline D$ are 
 
 ### Light, fog and visibility in the 3D cockpit
 
-The renderer maps visual range to total extinction. It allocates at least the extinction introduced by a particulate cap to haze and treats the remainder as water-droplet fog. $V_{\mathrm{raw}}$ is the weather visibility before the cap. The function $\beta(x)=3/\operatorname{clip}(x,1,100\,000)$ keeps the renderer's denominator in range.
+The renderer maps visual range to total extinction. It allocates at least the extinction introduced by a particulate cap to haze and treats the remainder as water-droplet fog. $V_{\mathrm{raw}}$ is the weather visibility before the cap. The function $\beta(x)=3/\mathrm{clip}(x,1,100\,000)$ keeps the renderer's denominator in range.
 
 ```math
 \begin{aligned}
@@ -351,7 +353,7 @@ The cockpit derives lighting from the forecast timestamp and waypoint. The Julia
 L &= (280.46+0.9856474n)\bmod 360^\circ \\
 M &= (357.528+0.9856003n)\bmod 360^\circ \\
 \lambda &= L+1.915\sin M+0.02\sin(2M), \qquad \varepsilon=23.439-0.0000004n \\
-\alpha &= \operatorname{atan2}(\cos\varepsilon\sin\lambda,\cos\lambda) \\
+\alpha &= \mathrm{atan2}(\cos\varepsilon\sin\lambda,\cos\lambda) \\
 \delta &= \arcsin(\sin\varepsilon\sin\lambda) \\
 \mathrm{GMST} &= (280.46061837+360.98564736629n)\bmod 360^\circ
 \end{aligned}
@@ -362,7 +364,7 @@ $L$ is mean solar longitude, $M$ is mean anomaly, $\lambda$ is the corrected ecl
 ```math
 \begin{aligned}
 e &= \arcsin(\sin\phi\sin\delta+\cos\phi\cos\delta\cos H_s) \\
-a &= \big(\operatorname{atan2}(\sin H_s,\cos H_s\sin\phi-\tan\delta\cos\phi)+180^\circ\big)\bmod 360^\circ \\
+a &= \big(\mathrm{atan2}(\sin H_s,\cos H_s\sin\phi-\tan\delta\cos\phi)+180^\circ\big)\bmod 360^\circ \\
 \mathbf u_{\mathrm{sun}} &= (\cos e\sin(a-\psi),\ \sin e,\ -\cos e\cos(a-\psi))
 \end{aligned}
 ```
