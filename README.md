@@ -3,7 +3,7 @@
 <img width="1280" height="720" alt="match-cut" src="https://github.com/user-attachments/assets/3999bcf0-11c4-4c81-88e3-232c295742b4" />
 
 
-## WinterHacks AWS Hackathon · [Launch Bloom](https://bloom.amplify.app/) · [Explore the national highway map](https://bloom.amplify.app/#command)
+## WinterHacks WeMakeDevs x  AWS Hackathon · [Launch Bloom](https://bloom.amplify.app/) · [Explore the national highway map](https://bloom.amplify.app/#command) · [Demo Video](youtube.com/watch?v=6mQt_KRVIYo&feature=youtu.be)
 
 A driver leaving Delhi can see clear skies at home and still meet a stretch of dense fog before Agra. **Where along the drive does visibility become a problem? Would leaving later help? Do they know how fast can they drive to reach safely? How much will smog and visiblity affect their arrival time?** Bloom lets drivers compare departure times, inspect the stretch that drives the risk score, and experience the difference from a simulated driver's seat.
 
@@ -15,9 +15,9 @@ Growing up in Delhi and seeing extreme SMOG conditions, one of the things I reme
 ### Logo
 <img width="400" height="400" alt="logo-svg" src="https://github.com/user-attachments/assets/0086fcf0-e9f4-4493-8ea5-01e0e5086c4d" />
 
-The logo is a visualization of that exact memory from Delhi winters—looking straight at oncoming car headlights through dense smog.
+The logo is a visualization of that exact memory from Delhi winters,looking straight at oncoming car headlights through dense smog.
 
-In clear air, a headlight stays sharp and contained. Once fine particulates and moisture hang over the road, airborne particles scatter that light outward until the beam dissolves into a hazy glow—the same effect that makes headlights appear long before the vehicle itself does. It ties together the personal memory behind the name **Bloom** and the real-world atmospheric scattering behind the visibility engine and 3D simulator. 
+In clear air, a headlight stays sharp and contained. Once fine particulates and moisture hang over the road, airborne particles scatter that light outward until the beam dissolves into a hazy glow,the same effect that makes headlights appear long before the vehicle itself does. It ties together the personal memory behind the name **Bloom** and the real-world atmospheric scattering behind the visibility engine and 3D simulator. 
 
 # Website and Frontend
 
@@ -132,6 +132,20 @@ flowchart TD
 **The deployed path** uses Amplify Hosting for the frontend and an EC2 instance in Mumbai for the Dockerized Express API. Caddy handles HTTPS. Express serves the grid and trip briefs, and the Node.js process runs the refresh schedule and publishes telemetry. The browser loads the prepared highway geometry directly from Amplify, so the API can send compact cell updates without retransmitting road coordinates.
 
 **CloudFront was part of my original deployment plan.** I uploaded the compressed national highway GeoJSON to a private S3 bucket and planned to serve it through CloudFront so browsers could download it from edge caches. AWS blocked distribution creation pending account verification. I opened an AWS Support case and bundled the prepared GeoJSON with the Amplify build so judges could use the national map while verification was pending. The deployed map loads the geometry from the same origin as the frontend.
+
+### Why I Chose DynamoDB Over OpenSearch
+
+MY original backend design used **Amazon OpenSearch** for geospatial blackspot lookups, 24-hour corridor history, and active danger alerts. On paper it was the obvious choice—native `geo_distance` queries and built-in dashboards. Once I checked what it would actually cost on my **$25 AWS credit budget** for a 10–14 day deployment in `ap-south-1` (Mumbai), it stopped making sense.
+
+Even the smallest provisioned OpenSearch node (`t3.small.search`) bills around the clock whether anyone is using the app or not. At roughly **$0.053/hour** in Mumbai, a single node runs close to **$18 for 14 days** before you even add EBS storage—eating most of our credits on one idle service and leaving almost no safety margin. OpenSearch Serverless was even further out of reach, with a dev/test minimum floor of around **$175/month**. To keep it inside $25, we would have had to squeeze our main Express server down to a 1 GB `t4g.micro` and cut it uncomfortably close.
+
+So we swapped OpenSearch for **Amazon DynamoDB (On-Demand)** and leaned into the **Uber H3** grid we were already using for caching:
+
+* **Geospatial blackspot search without a search cluster:** We seed MoRTH accident blackspots into `bloom-blackspots` partitioned by **H3 Resolution-5 cell** (`h3_r5`). Whenever a route or clicked highway point comes in, we call `h3.gridDisk(cell, 1)` to grab the cell and its 6 neighbors (~15–20 km coverage), run parallel DynamoDB `Query` calls, and filter the results with exact Haversine distance (`<= 10 km`). It returns in milliseconds and costs practically nothing at hackathon traffic levels.
+* **Auto-expiring history and alerts:** We store 24-hour trends in `bloom-telemetry-history` and high-danger alerts in `bloom-danger-alerts`, using **DynamoDB TTL** to automatically expire telemetry after 7 days and stale alerts after 2 hours—no cron cleanup jobs needed.
+* **Simpler architecture as a bonus:** OpenSearch required attaching our SQS consumer Lambda inside private VPC subnets along with fine-grained IAM role mappings. With DynamoDB, **SQS → standard Lambda → `BatchWriteItem`** works directly with a normal execution role and no VPC troubleshooting.
+
+With DynamoDB On-Demand priced per request in Mumbai (pennies for our traffic) instead of billing by the hour, our estimated 14-day total dropped to around **$11–$12**. That let us keep a comfortable **2 GB `t4g.small` EC2 instance** with more than half our $25 credits left as a buffer. The only real trade-off was giving up OpenSearch's built-in dashboards UI—which we didn't mind losing since we were already building our own React **NHAI Command** view (`/command`).
 
 **History and alerts** run asynchronously. Amazon SQS buffers events while Lambda indexes them in DynamoDB. The indexer reports failed items individually so successful records in the same batch can finish. Repeated failures move to a dead-letter queue for investigation.
 
@@ -401,7 +415,7 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:5173](http://localhost:5173/). Vite proxies `/api` to port 3000. Select **Delhi → Agra** to exercise routing, forecasts and the cockpit. The API defaults to an in-memory cache. Persistent corridor history requires the AWS ingestion pipeline.
+Open [localhost:5173](http://localhost:5173/).
 
 ## Code guide
 
