@@ -11,6 +11,9 @@ import { COLOR_BLACKSPOT_BG, COLOR_MODERATE, COLOR_SAFE, COLOR_SEVERE } from "@/
 const RouteMap = lazy(() => import("@/components/map/RouteMap").then((m) => ({ default: m.RouteMap })));
 const TacticalMap = lazy(() => import("@/components/map/TacticalMap").then((m) => ({ default: m.TacticalMap })));
 
+const mapActionClass =
+  "flex min-h-10 items-center gap-1.5 rounded-sm border border-line-strong bg-surface/95 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:text-ink-3 sm:min-h-8 sm:px-3.5";
+
 /** Full-bleed route map inside the open stage with PiP 3D preview, legend, and action pills. */
 export function MapCanvas() {
   const { analysis, departureHourOffset, setDepartureHourOffset } = useDrishtiStore(
@@ -24,7 +27,7 @@ export function MapCanvas() {
   const forecastTs = analysis?.hourlyTimestamps[departureHourOffset];
 
   return (
-    <div className="relative h-full w-full bg-canvas">
+    <div data-route-map className="relative h-full w-full bg-canvas [container-type:size]">
       <Suspense
         fallback={
           <div className="flex h-full w-full items-center justify-center text-sm text-ink-2">Loading map…</div>
@@ -50,54 +53,54 @@ export function MapCanvas() {
         </div>
       )}
 
-      {/* Clickable 200×112 PiP 3D visibility preview */}
-      <PiP3DPreview />
+      {/* Leave the bottom strip clear for map attribution. */}
+      <div data-map-controls className="pointer-events-none absolute inset-x-3 bottom-10 z-10 flex items-end gap-2 sm:inset-x-4">
+        <PiP3DPreview />
+        <div className="ml-auto flex flex-col items-end gap-2">
+          <div className="pointer-events-auto hidden items-center gap-3 rounded-sm border border-line bg-surface/95 px-3.5 py-1.5 font-mono text-[11px] text-ink-2 @min-[680px]:flex [@container(height<300px)]:hidden">
+            <span className="flex items-center gap-1.5">
+              <i className="h-1 w-3.5 rounded-full" style={{ background: COLOR_SAFE }} />
+              Low
+            </span>
+            <span className="flex items-center gap-1.5">
+              <i className="h-1 w-3.5 rounded-full" style={{ background: COLOR_MODERATE }} />
+              Moderate
+            </span>
+            <span className="flex items-center gap-1.5">
+              <i className="h-1 w-3.5 rounded-full" style={{ background: COLOR_SEVERE }} />
+              Severe
+            </span>
+            <span className="flex items-center gap-1.5">
+              <i className="h-2.5 w-2.5 rounded-full bg-[#9E9E9E]/45" />
+              Fog &gt;60
+            </span>
+            <span className="flex items-center gap-1.5">
+              <i
+                className="h-2 w-2 rotate-45 border"
+                style={{ background: COLOR_BLACKSPOT_BG, borderColor: COLOR_SEVERE }}
+              />
+              Blackspot
+            </span>
+          </div>
 
-      {/* Legend & map actions docked bottom-right above attribution */}
-      <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex flex-col items-end gap-2 sm:bottom-7 sm:right-4">
-        <div className="pointer-events-auto hidden items-center gap-3 rounded-sm border border-line bg-surface/95 px-3.5 py-1.5 font-mono text-[11px] text-ink-2 sm:flex">
-          <span className="flex items-center gap-1.5">
-            <i className="h-1 w-3.5 rounded-full" style={{ background: COLOR_SAFE }} />
-            Low
-          </span>
-          <span className="flex items-center gap-1.5">
-            <i className="h-1 w-3.5 rounded-full" style={{ background: COLOR_MODERATE }} />
-            Moderate
-          </span>
-          <span className="flex items-center gap-1.5">
-            <i className="h-1 w-3.5 rounded-full" style={{ background: COLOR_SEVERE }} />
-            Severe
-          </span>
-          <span className="flex items-center gap-1.5">
-            <i className="h-2.5 w-2.5 rounded-full bg-[#9E9E9E]/45" />
-            Fog &gt;60
-          </span>
-          <span className="flex items-center gap-1.5">
-            <i
-              className="h-2 w-2 rotate-45 border"
-              style={{ background: COLOR_BLACKSPOT_BG, borderColor: COLOR_SEVERE }}
-            />
-            Blackspot
-          </span>
-        </div>
-
-        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            disabled={!analysis}
-            onClick={() => window.dispatchEvent(new Event(RECENTER_EVENT))}
-            className="flex items-center gap-1.5 rounded-sm border border-line-strong bg-surface/95 px-2.5 py-1.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:text-ink-3 sm:px-3.5 sm:text-xs"
-          >
-            <Crosshair size={13} /> Recenter
-          </button>
-          <button
-            type="button"
-            disabled={!analysis}
-            onClick={() => window.dispatchEvent(new Event(FIT_EVENT))}
-            className="flex items-center gap-1.5 rounded-sm border border-line-strong bg-surface/95 px-2.5 py-1.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:bg-surface-3 disabled:cursor-not-allowed disabled:text-ink-3 sm:px-3.5 sm:text-xs"
-          >
-            <Maximize2 size={13} /> Fit route
-          </button>
+          <div className="pointer-events-auto flex flex-col gap-1.5 whitespace-nowrap @min-[420px]:flex-row sm:gap-2">
+            <button
+              type="button"
+              disabled={!analysis}
+              onClick={() => window.dispatchEvent(new Event(RECENTER_EVENT))}
+              className={mapActionClass}
+            >
+              <Crosshair size={13} /> Recenter
+            </button>
+            <button
+              type="button"
+              disabled={!analysis}
+              onClick={() => window.dispatchEvent(new Event(FIT_EVENT))}
+              className={mapActionClass}
+            >
+              <Maximize2 size={13} /> Fit route
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -144,7 +144,8 @@ function ViewStage() {
 
   return (
     <>
-      <div ref={mapRef} className="absolute inset-x-0 top-0 bottom-[78px] will-change-[opacity,transform] sm:bottom-[100px]">
+      {/* Reserve room for the worst-segment flag on phones and the full tooltip on larger screens. */}
+      <div ref={mapRef} className="absolute inset-x-0 top-0 bottom-[88px] will-change-[opacity,transform] sm:bottom-[136px]">
         <MapCanvas />
         <RouteSearchOverlay />
       </div>
@@ -192,7 +193,7 @@ function StageRoot() {
     <div
       ref={rootRef}
       data-stage-root
-      className="absolute inset-x-0 top-[106px] bottom-2 z-10 overflow-hidden bg-canvas lg:left-[412px] lg:top-[64px] lg:bottom-4"
+      className="absolute inset-x-0 top-[106px] bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-10 overflow-hidden bg-canvas lg:left-[412px] lg:top-[64px] lg:bottom-4"
     >
       <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex justify-start pl-2 pr-12 sm:top-4 sm:justify-center sm:px-0">
         <ViewSwitcher />
@@ -285,7 +286,7 @@ function WorkspaceShell() {
     return () => { entrance.kill(); };
   }, []);
   return (
-    <div ref={wrapRef} className="architectural-grid absolute inset-0 h-screen w-screen overflow-hidden bg-canvas font-sans text-ink select-none">
+    <div ref={wrapRef} className="architectural-grid absolute inset-0 h-dvh w-full overflow-hidden bg-canvas font-sans text-ink select-none">
       <StageRoot />
       <TopBar />
       <TelemetrySidebar />

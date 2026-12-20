@@ -6,7 +6,7 @@ import { GOOGLE_NIGHT_STYLE } from "@/components/map/mapStyle";
 import { NORTH_INDIA_CENTER } from "@/services/geocode";
 import { GOOGLE_MAP_ID, hasCloudMapId } from "@/services/routing";
 import { useDrishtiStore } from "@/store/useDrishtiStore";
-import { FIT_EVENT, MAP_PADDING, RECENTER_EVENT } from "@/utils/layout";
+import { FIT_EVENT, RECENTER_EVENT, routeFitPadding } from "@/utils/layout";
 import { COLOR_BLACKSPOT, COLOR_BLACKSPOT_BG, COLOR_SEVERE, dangerColor } from "@/utils/physics";
 import { buildDangerSegments, buildFogClouds, routeBlackspots, routeTollPlazas } from "@/utils/segments";
 import { telemetryAt } from "@/utils/telemetry";
@@ -113,7 +113,7 @@ function RouteOverlay({ onHoverSpot }: { onHoverSpot: (s: Blackspot | null) => v
     const fit = () => {
       const bounds = new google.maps.LatLngBounds();
       analysis.polyline.forEach((p) => bounds.extend(p));
-      map.fitBounds(bounds, MAP_PADDING);
+      map.fitBounds(bounds, routeFitPadding(map.getDiv()));
       map.setTilt(0);
       map.setHeading(0);
       useDrishtiStore.getState().setFollowCamera(true);

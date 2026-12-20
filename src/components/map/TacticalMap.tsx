@@ -7,7 +7,7 @@ import { setMapMoving } from "@/components/three/previewFrames";
 import { CORRIDOR_SHIELDS, NIGHT_VECTOR_STYLE } from "@/components/map/mapStyle";
 import { NORTH_INDIA_CENTER } from "@/services/geocode";
 import { useDrishtiStore } from "@/store/useDrishtiStore";
-import { FIT_EVENT, MAP_PADDING, RECENTER_EVENT } from "@/utils/layout";
+import { FIT_EVENT, RECENTER_EVENT, routeFitPadding } from "@/utils/layout";
 import { COLOR_BLACKSPOT, COLOR_BLACKSPOT_BG, COLOR_SEVERE, dangerColor } from "@/utils/physics";
 import {
   allTollPlazas,
@@ -329,7 +329,7 @@ export function TacticalMap() {
     const fit = () => {
       const b = new LngLatBounds();
       analysis.polyline.forEach((p) => b.extend([p.lng, p.lat]));
-      map.fitBounds(b, { padding: MAP_PADDING, pitch: 0, bearing: 0, duration: 700 });
+      map.fitBounds(b, { padding: routeFitPadding(map.getContainer()), pitch: 0, bearing: 0, duration: 700 });
       useDrishtiStore.getState().setFollowCamera(true);
     };
     // Only auto-fit when a *new* route is analyzed (dragging departure hour slider keeps camera put!)

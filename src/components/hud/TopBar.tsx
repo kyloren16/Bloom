@@ -1,5 +1,4 @@
 import {
-  Activity,
   ArrowLeft,
   ArrowLeftRight,
   ArrowUpRight,
@@ -7,6 +6,7 @@ import {
   Loader2,
   MapPin,
   Navigation,
+  PanelLeftOpen,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -130,13 +130,24 @@ export function TopBar() {
     <header className="pointer-events-auto absolute inset-x-0 top-0 z-40 flex flex-col gap-1.5 border-b border-line bg-surface px-2.5 py-2 lg:h-16 lg:flex-row lg:items-center lg:justify-between lg:gap-3 lg:px-4 lg:py-0">
       {/* Row 1 on mobile / Left+Right on desktop */}
       <div className="flex w-full items-center justify-between gap-2 lg:contents">
-        {/* Brand area: Compact, elegant, Home link */}
-        <div className="flex shrink-0 items-center gap-2 lg:order-1 lg:gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 lg:order-1 lg:gap-3">
+          <button
+            type="button"
+            onClick={toggleMobileSidebar}
+            aria-expanded={mobileSidebarOpen}
+            aria-controls="telemetry-panel"
+            title="Show route details and telemetry"
+            className="flex h-10 items-center gap-1.5 rounded-sm bg-accent px-2.5 text-xs font-semibold text-canvas transition-colors hover:bg-accent-hover active:bg-ink-2 lg:hidden"
+          >
+            <PanelLeftOpen size={18} aria-hidden="true" />
+            Details
+          </button>
           <button
             type="button"
             onClick={() => setAppStage("landing")}
             title="Return to landing"
-            className="group flex items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-surface-2 lg:gap-2.5 lg:px-2 lg:py-1.5"
+            aria-label="Return to Bloom home"
+            className="group flex items-center gap-2 rounded-md py-1 transition-colors hover:bg-surface-2 min-[400px]:px-1.5 lg:gap-2.5 lg:px-2 lg:py-1.5"
           >
             <div className="relative flex h-8 w-8 items-center justify-center rounded-sm border border-line bg-surface-2 transition-colors group-hover:border-accent lg:h-11 lg:w-11">
               <BloomLogo className="h-8 w-8 text-accent transition-opacity group-hover:opacity-0 lg:h-11 lg:w-11" />
@@ -145,13 +156,11 @@ export function TopBar() {
                 className="absolute text-accent opacity-0 transition-opacity group-hover:opacity-100"
               />
             </div>
-            <div className="flex items-center gap-2">
-              <span className="brand-title text-sm font-semibold text-ink lg:text-base">Bloom</span>
-            </div>
+            <span className="brand-title hidden text-sm font-semibold text-ink min-[400px]:inline lg:text-base">Bloom</span>
           </button>
         </div>
 
-        {/* Right Controls: Telemetry drawer (mobile) + NHAI Command + Help */}
+        {/* Share, dashboard and help */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:order-3">
           {shareable && !loading && (
             <ShareLinkButton
@@ -165,22 +174,6 @@ export function TopBar() {
               }}
             />
           )}
-          <button
-            type="button"
-            onClick={toggleMobileSidebar}
-            aria-expanded={mobileSidebarOpen}
-            title="Toggle telemetry panel"
-            className={cn(
-              "flex h-8 items-center gap-1.5 rounded-sm border px-2.5 text-xs font-medium transition-colors lg:hidden",
-              mobileSidebarOpen
-                ? "border-accent bg-surface-3 text-ink"
-                : "border-line bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink",
-            )}
-          >
-            <Activity size={13} className="text-accent" />
-            <span className="hidden sm:inline">Telemetry</span>
-          </button>
-
           <button
             type="button"
             onClick={() => enterCommand()}

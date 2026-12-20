@@ -13,5 +13,17 @@ export const OPEN_BOTTOM = 84 + GAP; // 100
  */
 export const MAP_PADDING = { top: 88, bottom: 112, left: 40, right: 40 };
 
+/** Fit above the responsive preview and buttons, leaving usable space in landscape. */
+export function routeFitPadding(map: HTMLElement) {
+  const controls = map.closest("[data-route-map]")?.querySelector<HTMLElement>("[data-map-controls]");
+  const height = map.clientHeight;
+  if (!controls || !height) return MAP_PADDING;
+  return {
+    ...MAP_PADDING,
+    top: Math.min(MAP_PADDING.top, Math.floor(height * 0.3)),
+    bottom: Math.min(height - controls.offsetTop + GAP, Math.floor(height * 0.45)),
+  };
+}
+
 export const RECENTER_EVENT = "drishti:recenter";
 export const FIT_EVENT = "drishti:fit";

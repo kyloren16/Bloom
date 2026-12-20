@@ -45,6 +45,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
   const tipKmRef = useRef<HTMLDivElement>(null);
   const tipMetaRef = useRef<HTMLDivElement>(null);
   const tipDotRef = useRef<HTMLSpanElement>(null);
+  const mobileRiskRef = useRef<HTMLSpanElement>(null);
   const worstFlagRef = useRef<HTMLButtonElement>(null);
   const kmRef = useRef<HTMLSpanElement>(null);
   const dragging = useRef(false);
@@ -74,7 +75,8 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
       const h = Math.max(2, (score / 100) * (CHART_H - 4));
       return { x, w: wPx, h, color: dangerColor(score), isWorst: i === snap.worstIndex || i + 1 === snap.worstIndex };
     });
-    const tickStep = total > 300 ? 50 : total > 120 ? 25 : 10;
+    const baseStep = total > 300 ? 50 : total > 120 ? 25 : 10;
+    const tickStep = baseStep * Math.max(1, Math.ceil((total * 32) / (Math.max(1, width) * baseStep)));
     const ticks: number[] = [];
     for (let k = 0; k <= total; k += tickStep) ticks.push(k);
     const worstWp = snap.waypoints[snap.worstIndex];
@@ -82,26 +84,18 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
     const worstX = worstProgress * width;
     const worstKm = worstWp?.waypoint.distanceKm ?? 0;
     const worstScore = worstWp?.physics.dangerScore ?? 0;
-    return { bars, ticks, worstX, worstProgress, worstKm, worstScore };
+    return { bars, ticks, worstX, worstKm, worstScore };
   }, [analysis, departureHourOffset, vehicleClass, width]);
 
   // Handle, tooltip, worst-flag fade and readout follow Zustand at 60 fps without React re-renders
   useEffect(() => {
     const apply = (p: number) => {
       if (handleRef.current) handleRef.current.style.left = `${p * 100}%`;
-      if (tipRef.current) {
-        tipRef.current.style.left = `${p * 100}%`;
-        const w = trackRef.current?.clientWidth ?? 0;
-        const px = p * w;
-        const shift = px < TOOLTIP_HALF ? TOOLTIP_HALF - px : px > w - TOOLTIP_HALF ? w - TOOLTIP_HALF - px : 0;
-        tipRef.current.style.transform = `translateX(calc(-50% + ${shift}px))`;
-      }
+      const tipX = Math.max(TOOLTIP_HALF, Math.min(width - TOOLTIP_HALF, p * width));
+      if (tipRef.current) tipRef.current.style.left = `${tipX}px`;
       if (worstFlagRef.current && chart) {
-        // Hide the static flag pill cleanly while the playhead tooltip overlaps it
-        const w = trackRef.current?.clientWidth ?? 800;
-        const distPx = Math.abs(p - chart.worstProgress) * w;
-        worstFlagRef.current.style.opacity = distPx < 108 ? "0" : "1";
-        worstFlagRef.current.style.pointerEvents = distPx < 108 ? "none" : "auto";
+        const overlaps = Math.abs(tipX - chart.worstX) < TOOLTIP_HALF + 36;
+        worstFlagRef.current.classList.toggle("sm:invisible", overlaps);
       }
       const s = useDrishtiStore.getState();
       if (!s.analysis) return;
@@ -114,6 +108,10 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
           tipMetaRef.current.textContent = `${Math.round(t.dangerScore)} / 100 · ${SEVERITY_LABEL[t.severity]}`;
         }
         if (tipDotRef.current) tipDotRef.current.style.background = dangerColor(t.dangerScore);
+        if (mobileRiskRef.current) {
+          mobileRiskRef.current.textContent = `${Math.round(t.dangerScore)} · ${SEVERITY_LABEL[t.severity]}`;
+          mobileRiskRef.current.style.color = dangerColor(t.dangerScore);
+        }
       }
     };
     apply(useDrishtiStore.getState().progress);
@@ -124,7 +122,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
       useDrishtiStore.subscribe((s) => s.demoFogOverride, () => apply(useDrishtiStore.getState().progress)),
     ];
     return () => unsubs.forEach((u) => u());
-  }, [analysis, chart]);
+  }, [analysis, chart, width]);
 
   // Auto-drive playback on the GSAP ticker
   useEffect(() => {
@@ -261,9 +259,9 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
               data-worst-flag
               onClick={jumpToWorst}
               title={`Jump to worst segment · km ${chart.worstKm.toFixed(0)} · Danger ${chart.worstScore}/100`}
-              className="absolute bottom-full z-10 mb-1.5 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded border border-danger bg-[#2B1416] px-1.5 py-0.5 text-[10px] font-semibold text-blackspot transition-colors duration-150 hover:bg-[#5A2327]"
+              className="absolute bottom-full z-10 mb-1.5 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded border border-danger bg-[#2B1416] px-1.5 py-0.5 text-[10px] font-semibold text-blackspot transition-colors duration-150 hover:bg-[#5A2327] sm:mb-3.5"
               style={{
-                left: `${Math.min(94, Math.max(6, chart.worstProgress * 100))}%`,
+                left: `${chart.worstX}px`,
               }}
             >
               <Flag size={9} className="shrink-0 fill-current" />
@@ -281,7 +279,7 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
           <div
             ref={tipRef}
             className={cn(
-              "pointer-events-none absolute bottom-full z-20 mb-2 w-[168px] rounded-md border border-line bg-surface-2 px-2 py-1.5 text-center shadow-none transition-opacity duration-150",
+              "pointer-events-none absolute bottom-full z-20 mb-3.5 w-[168px] rounded-md border border-line bg-surface-2 px-2 py-1.5 text-center shadow-none transition-opacity duration-150 max-sm:hidden",
               !analysis && "hidden",
               activeTab === "brief" && "opacity-0 group-hover/track:opacity-100",
             )}
@@ -316,12 +314,15 @@ export function RouteScrubber({ docked = false }: { docked?: boolean }) {
       </div>
 
       {/* Distance readout */}
-      <div className="w-[92px] shrink-0 border-l border-line pl-2 text-right sm:w-[150px] sm:pl-3">
+      <div className="w-[116px] shrink-0 border-l border-line pl-2 text-right sm:w-[160px] sm:pl-3">
         <div className="overline">Position</div>
-        <div className="mt-0.5 whitespace-nowrap font-mono tnum text-xs text-ink sm:mt-1 sm:text-sm">
-          <span ref={kmRef}>0.0</span> <span className="hidden sm:inline">km </span><span className="text-ink-2">/</span>{" "}
+        <div className={cn("mt-0.5 whitespace-nowrap font-mono tnum text-ink sm:mt-1 sm:text-xs",
+          analysis && analysis.distanceKm >= 1000 ? "text-[10px]" : "text-[11px]",
+        )}>
+          <span ref={kmRef}>0.0</span> <span className="text-ink-2">/</span>{" "}
           <span className="text-ink-2">{analysis ? analysis.distanceKm.toFixed(1) : "—"} km</span>
         </div>
+        {analysis && <span ref={mobileRiskRef} className="block text-[10px] font-medium sm:hidden" />}
       </div>
     </footer>
   );

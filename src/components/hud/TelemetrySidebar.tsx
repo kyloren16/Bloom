@@ -210,6 +210,7 @@ export function TelemetrySidebar() {
       )}
       <aside
         ref={scope}
+        id="telemetry-panel"
         data-workspace-sidebar
         className={cn(
           "architectural-grid flex flex-col overflow-hidden rounded-sm border border-line bg-surface shadow-none transition-transform duration-200",
