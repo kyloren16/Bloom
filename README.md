@@ -3,7 +3,7 @@
 <img width="1280" height="720" alt="match-cut" src="https://github.com/user-attachments/assets/3999bcf0-11c4-4c81-88e3-232c295742b4" />
 
 
-## WinterHacks WeMakeDevs x  AWS Hackathon · [Launch Bloom](https://bloom.amplify.app/) · [Explore the national highway map](https://bloom.amplify.app/#command) · [Demo Video](youtube.com/watch?v=6mQt_KRVIYo&feature=youtu.be)
+## WinterHacks WeMakeDevs x  AWS Hackathon · [Launch Bloom](https://bloom.amplify.app/) · [Explore the national highway map](https://bloom.amplify.app/#command) · [Demo Video](https://youtu.be/M2zbHiYLODk)
 
 A driver leaving Delhi can see clear skies at home and still meet a stretch of dense fog before Agra. **Where along the drive does visibility become a problem? Would leaving later help? Do they know how fast can they drive to reach safely? How much will smog and visiblity affect their arrival time?** Bloom lets drivers compare departure times, inspect the stretch that drives the risk score, and experience the difference from a simulated driver's seat.
 
