@@ -1,31 +1,32 @@
-# Bloom · Highway visibility and collision risk in India
+# Bloom · Highway visibility, 3D Cockpit Safety Simulator and Trip Planning
 
-**WinterHacks AWS Hackathon** · [Launch Bloom](https://bloom.amplify.app/) · [Analyze Delhi → Agra](https://bloom.amplify.app/#route?from=28.6129,77.2295&fromName=New%20Delhi&to=27.1751,78.0421&toName=Agra&view=map) · [Explore the national highway map](https://bloom.amplify.app/#command)
+<img width="1280" height="720" alt="match-cut" src="https://github.com/user-attachments/assets/3999bcf0-11c4-4c81-88e3-232c295742b4" />
 
-A driver leaving Delhi can see clear skies at home and still meet a stretch of dense fog before Agra. **Where along the drive does visibility become a problem? Would leaving later help?** Bloom lets drivers compare departure times, inspect the stretch that drives the risk score, and experience the difference from a simulated driver's seat.
+
+## WinterHacks AWS Hackathon · [Launch Bloom](https://bloom.amplify.app/) · [Explore the national highway map](https://bloom.amplify.app/#command)
+
+A driver leaving Delhi can see clear skies at home and still meet a stretch of dense fog before Agra. **Where along the drive does visibility become a problem? Would leaving later help? Do they know how fast can they drive to reach safely? How much will smog and visiblity affect their arrival time?** Bloom lets drivers compare departure times, inspect the stretch that drives the risk score, and experience the difference from a simulated driver's seat.
+
+# About Bloom
+Bloom collects real time data from the ground sensors present in meteorological stations. It then divides a trip into small segments dynamically. For each of  these segments safe speed, headway distance and a danger score is calculated. Users can then go through the entire trip, see the worst segments, get a trip brief. Bloom also has a 3d simulator which puts the user directly infront of the wheel without ever leaving. Based on the atmospheric data obtained, the 3d simulated creates an environment with having the same amount visiblity and environmental conditions. The user can experience this and then take a reflex test - You decide a speed - The car in front stops suddenly - Can you stop in time?
+
+### Why the name Bloom
+Growing up in Delhi and seeing extreme SMOG conditions, one of the things I remember the most about winters is standing outside waiting for school bus and seeing headlights of ongoing cars pierce through the smog. It gave kind of a glow or a light bloom.
+### Logo
+<img width="400" height="400" alt="logo-svg" src="https://github.com/user-attachments/assets/0086fcf0-e9f4-4493-8ea5-01e0e5086c4d" />
+
+The logo is a visualization of that exact memory from Delhi winters—looking straight at oncoming car headlights through dense smog.
+
+In clear air, a headlight stays sharp and contained. Once fine particulates and moisture hang over the road, airborne particles scatter that light outward until the beam dissolves into a hazy glow—the same effect that makes headlights appear long before the vehicle itself does. It ties together the personal memory behind the name **Bloom** and the real-world atmospheric scattering behind the visibility engine and 3D simulator. 
+
+# Website and Frontend
 
 [![Bloom landing page with a wireframe city, route search and four quick corridors](docs/bloom.png)](https://bloom.amplify.app/)
+The landing page has the visuals of a 3d city which also serves as a loading screen. You can input any source and destination (We use OpenStreetMap) and put Bloom into action. Or you can scroll down and understand the physics behind our deterministic engine.
+The frontend is built using React, TypeScript, Zustand, Three.js and MapLibre GL.
+<img width="1919" height="910" alt="image" src="https://github.com/user-attachments/assets/8e68cb64-b40d-4ce2-b0be-efe6ec26f64e" />
+<img width="1919" height="906" alt="image" src="https://github.com/user-attachments/assets/9227e632-cd49-4fd5-9281-a2b816139248" />
 
-| Route analysis | National coverage | Data freshness |
-| --- | --- | --- |
-| Samples roughly every 5 km across a 24-hour forecast | 9,725 imported highway segments grouped into 1,571 H3 cells | Three scheduled grid refreshes per day, with the last complete snapshot retained |
-
-> **Scope** · Bloom is a pre-trip planning and simulation prototype. Scores are relative estimates, not crash probabilities. Speed estimates are model outputs. Bloom cannot certify a road, speed or departure time as safe.
-
-## A three-minute tour for judges
-
-Use a desktop browser with WebGL enabled. The public demo requires no AWS account or sign-in. The route may take a few moments to load while Bloom requests weather and road details.
-
-| Time | Try this | What to look for |
-| --- | --- | --- |
-| 0:00 | Open [Delhi → Agra](https://bloom.amplify.app/#route?from=28.6129,77.2295&fromName=New%20Delhi&to=27.1751,78.0421&toName=Agra&view=map) or select the preset on the home page. | Follow the color changes along the route. Choose **Jump to worst segment** and inspect the factors behind the score. |
-| 0:45 | Open **3D cockpit sim** and switch from **Live conditions** to **Dense fog demo**. | Watch the lead car and the stopping estimates. Try **Unlit Truck**, then **Test reflexes**. Switch back to live conditions afterward. |
-| 1:30 | Open **Trip brief** and expand **Compare now with the best forecast window**. | Compare minimum visibility, peak danger, estimated drive time and the highest-risk stretch. Try **Generate PDF**. |
-| 2:15 | Open [NHAI Command](https://bloom.amplify.app/#command), switch layers and click a highway. | Check **Data status**, then expand **Corridor trend** and **Data provenance** in the highway panel. Use the link icon to share the view. |
-
-**If you have only 30 seconds**, open the national map and alternate between **Visibility** and **Danger Score**. Select a road to investigate why the two layers can disagree.
-
-## From one trip to a national view
 
 ### 1. Locate the stretch that changes the trip
 
@@ -39,13 +40,15 @@ In this capture, Bloom sampled **44 points over 212.4 km**. The highest-scoring 
 
 ![Animated comparison of live conditions and the dense fog simulation at kilometre 50 on the same Delhi to Agra route](docs/visibility.png)
 
-*The animation switches every three seconds between the captured conditions and a simulated 60 m fog scenario. The second frame is a deliberate stress test.* [Open the animated PNG](docs/visibility.png) · [View the fog frame](docs/fog.png)
+The user can then go through the entire trip through the map plotting (using OpenStreetMap) or through the 3D simulation.
+The 3D simulation puts the user behind the wheel and uses live data to simulate the environment. 
 
 - **Keep the location fixed** and change the vehicle between hatchback, SUV, two-wheeler and heavy truck. Camera height and braking assumptions change together.
 - **Compare lighting and hazards.** Switch between low beam, high beam and fog lamps. Compare the illuminated lead car with an unlit parked truck. The renderer models light scattered back toward the camera.
 - **Test your reaction.** Start the reflex test, wait for the cue and press **Space** to brake. The simulation uses your response time to estimate remaining distance or impact speed.
+- **Dense Fog Demo** This option is present just to simulate the worst case visibility scenario and only is there for a demo.
 
-The cockpit is a procedural Three.js scene driven by waypoint conditions. Buildings, traffic and road furniture are illustrative. The scene does not reconstruct the actual road from street imagery.
+The cockpit is a procedural Three.js scene driven by waypoint conditions. Buildings, traffic and road furniture are illustrative.
 
 ### 3. Compare departure times before committing to a plan
 
@@ -53,15 +56,30 @@ The cockpit is a procedural Three.js scene driven by waypoint conditions. Buildi
 
 In the captured run, leaving two hours later raised the forecast minimum visibility from **4.1 km to 5.4 km**. The peak score fell from **51 to 48**, while the estimated drive changed by just one minute. The comparison makes that trade-off explicit.
 
+<img width="1298" height="427" alt="image" src="https://github.com/user-attachments/assets/7d0101a7-abc2-41e0-acad-87e8f542be9b" />
+
+
 The Trip Brief also surfaces up to three separated danger zones, links them back to the cockpit and builds a driver checklist. The PDF keeps the trip summary available outside the app. Bedrock or Gemini can generate a regional advisory in 11 languages.
 
-**Sharing a trip** preserves route endpoints, via points, the selected tab, position, departure offset and simulation settings. The recipient loads current data, so a link can show different conditions later. Review the locations in a link before sharing it publicly.
+<img width="1367" height="450" alt="image" src="https://github.com/user-attachments/assets/cd3877dc-e82d-4711-bb77-e469ea481d41" />
+
+
+**Sharing a trip** preserves route endpoints, via points, the selected tab, position, departure offset and simulation settings. The recipient loads current data, so a link can show different conditions later. Review the locations in a link before sharing it publicly. The user can get all of this information using the "Generate PDF" button.
 
 ### 4. Inspect the wider network
 
 [![Deployed national highway map with the danger layer selected and Data status showing a complete 1,571-cell grid](docs/command.png)](https://bloom.amplify.app/#command)
 
-The Command Map pairs highway geometry from a PM GatiShakti / MoRTH export with regional weather and air-quality estimates. Several roads can share a cell. A colored line represents a regional estimate and can miss a local fog pocket.
+The Command Map pairs highway geometry from a PM GatiShakti / MoRTH export with regional weather and air-quality estimates. Several roads can share a cell. There are roughly 1571 cells.
+
+In ideal scenario these cells would be updated live. But for this hackathon project I had to Open-Meteo's free tier API's. Open-Meteo lists 10,000 calls/day and 500 calls/hour. To avoid hitting the rate limits, I came up with a plan to only refresh it 3 times a day. The current data time and the next refresh time can be viewed by using Data Status. 
+
+Each cell towards the end of the 8 hour window starts fetching data sequentially and then at the refresh time the data gets updated. You can click anywhere on the map and it will show the condition of that corridor, data provenance and corridor trend. You can simulate that corridor condition in the 3D Simulator also.
+
+| Route analysis | National coverage | Data freshness |
+| --- | --- | --- |
+| Samples roughly every 5 km across a 24-hour forecast | 9,725 imported highway segments grouped into 1,571 H3 cells | Three scheduled grid refreshes per day, with the last complete snapshot retained |
+
 
 | Control | What it tells you |
 | --- | --- |
@@ -70,6 +88,8 @@ The Command Map pairs highway geometry from a PM GatiShakti / MoRTH export with 
 | **Select a highway** | Inspect point conditions, road attributes and nearby blackspot information. Open the cockpit for that location when telemetry is available. |
 | **Corridor trend** | Explore the previous 24 hours of recorded history. Points show hourly aggregates in IST. Gaps indicate hours without records. |
 | **Data provenance** | Check the origin of the weather, air quality, road attributes and blackspot information before interpreting the score. |
+
+> **Scope** · Bloom is a pre-trip planning and simulation prototype. Scores are relative estimates, not crash probabilities. Speed estimates are model outputs. Bloom cannot certify a road, speed or departure time as safe.
 
 ## How Bloom uses AWS
 
