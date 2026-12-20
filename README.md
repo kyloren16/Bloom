@@ -167,7 +167,7 @@ The schedule reduces repeated requests across visitors. Provider quotas still ap
 
 ### Visibility from weather, humidity and particles
 
-Bloom first takes the lower of weather-model visibility and a nearby usable METAR observation, when one is available. Fine particulate concentration $P_{2.5}$ and coarse particulate concentration $P_c$ are in $\mu\mathrm{g}/\mathrm{m}^3$. Relative humidity $RH$ is a percentage. Write $\mathrm{clip}(x,a,b)=\min(b,\max(a,x))$ and $[x]_0^1=\mathrm{clip}(x,0,1)$ throughout this section.
+Bloom first takes the lower of weather-model visibility and a nearby usable METAR observation, when one is available. Fine particulate concentration $`P_{2.5}`$ and coarse particulate concentration $`P_c`$ are in $`\mu\mathrm{g}/\mathrm{m}^3`$. Relative humidity $`RH`$ is a percentage. Write $`\mathrm{clip}(x,a,b)=\min(b,\max(a,x))`$ and $`[x]_0^1=\mathrm{clip}(x,0,1)`$ throughout this section.
 
 ```math
 \begin{aligned}
@@ -179,7 +179,7 @@ V_{\mathrm{PM}} &= \mathrm{clip}\left(\frac{3}{\max(10^{-5},\beta_{\mathrm{PM}})
 \end{aligned}
 ```
 
-The humidity factor increases fine-particle extinction as particles absorb moisture. Subtracting fine PM from PM10 avoids counting it twice. The extinction coefficient $\beta_{\mathrm{PM}}$ is in inverse metres. The constant $3 \approx -\ln(0.05)$ comes from the Koschmieder contrast convention used here.
+The humidity factor increases fine-particle extinction as particles absorb moisture. Subtracting fine PM from PM10 avoids counting it twice. The extinction coefficient $`\beta_{\mathrm{PM}}`$ is in inverse metres. The constant $`3 \approx -\ln(0.05)`$ comes from the Koschmieder contrast convention used here.
 
 ```math
 V =
@@ -191,11 +191,11 @@ V_0 & \text{otherwise}
 V_0 = \min(V_{\mathrm{weather}},V_{\mathrm{METAR}})
 ```
 
-Without a usable METAR, $V_0$ is the weather estimate alone. Optional WAQI station data is averaged within 20 km using inverse-square weights $w_i=1/\max(0.5,d_i)^2$, with distances $d_i$ in km. For the resulting AQI $I=\sum_i w_i I_i/\sum_i w_i$, the backend estimates PM2.5 by interpolating within its breakpoint band, $P=P_\ell+(I-I_\ell)(P_h-P_\ell)/(I_h-I_\ell)$. This is a station-derived estimate. [Visibility model](backend/services/visibilityPhysics.js) · [Sensor fusion](backend/services/groundSensors.js) · [Browser atmosphere model](src/utils/atmosphere.ts)
+Without a usable METAR, $`V_0`$ is the weather estimate alone. Optional WAQI station data is averaged within 20 km using inverse-square weights $`w_i=1/\max(0.5,d_i)^2`$, with distances $`d_i`$ in km. For the resulting AQI $`I=\sum_i w_i I_i/\sum_i w_i`$, the backend estimates PM2.5 by interpolating within its breakpoint band, $`P=P_\ell+(I-I_\ell)(P_h-P_\ell)/(I_h-I_\ell)`$. This is a station-derived estimate. [Visibility model](backend/services/visibilityPhysics.js) · [Sensor fusion](backend/services/groundSensors.js) · [Browser atmosphere model](src/utils/atmosphere.ts)
 
 ### Traction, stopping distance and the reflex test
 
-A vehicle moving at $v=q/3.6$ metres per second for a speed of $q$ km/h covers $vt_r$ before braking. Bloom assumes constant braking deceleration $a=\mu g$ on a level road, with $g=9.81\,\mathrm{m}/\mathrm{s}^2$. The standard reaction time $t_r$ is 1.8 seconds, which adds **50 m** at 100 km/h before braking starts. The reflex test uses the time from the cue to the user's brake input with a minimum of 90 ms.
+A vehicle moving at $`v=q/3.6`$ metres per second for a speed of $`q`$ km/h covers $`vt_r`$ before braking. Bloom assumes constant braking deceleration $`a=\mu g`$ on a level road, with $`g=9.81\,\mathrm{m}/\mathrm{s}^2`$. The standard reaction time $`t_r`$ is 1.8 seconds, which adds **50 m** at 100 km/h before braking starts. The reflex test uses the time from the cue to the user's brake input with a minimum of 90 ms.
 
 ```math
 d_{\mathrm{stop}} = d_{\mathrm{reaction}} + d_{\mathrm{braking}}
@@ -213,14 +213,14 @@ d_{\mathrm{stop}} = d_{\mathrm{reaction}} + d_{\mathrm{braking}}
 \end{cases}
 ```
 
-| Vehicle | Brake factor $k_{\mathrm{vehicle}}$ |
+| Vehicle | Brake factor $`k_{\mathrm{vehicle}}`$ |
 | --- | ---: |
 | Hatchback | 1.00 |
 | SUV | 0.94 |
 | Two-wheeler | 0.82 |
 | Heavy truck | 0.68 |
 
-If the hazard is $d$ metres away when the reflex-test cue appears, the stopping margin is $d-d_{\mathrm{stop}}$. The simulated impact speed, in km/h, follows from the distance available for braking after reaction.
+If the hazard is $`d`$ metres away when the reflex-test cue appears, the stopping margin is $`d-d_{\mathrm{stop}}`$. The simulated impact speed, in km/h, follows from the distance available for braking after reaction.
 
 ```math
 q_{\mathrm{impact}} =
@@ -231,7 +231,7 @@ If the vehicle reaches the hazard during the reaction phase, speed is unchanged.
 
 ### Estimated speed ceiling and following distance
 
-Bloom converts visibility $V$ into a practical sight distance $D$. The speed ceiling uses 75% of the modeled braking capability and solves the stopping-distance quadratic at that sight distance.
+Bloom converts visibility $`V`$ into a practical sight distance $`D`$. The speed ceiling uses 75% of the modeled braking capability and solves the stopping-distance quadratic at that sight distance.
 
 ```math
 \begin{aligned}
@@ -241,7 +241,7 @@ q_{\mathrm{sight}} &= 3.6\left(\sqrt{(a_ct_r)^2+2a_cD}-a_ct_r\right)
 \end{aligned}
 ```
 
-Let $p$ be the posted speed limit in km/h, capped at 80 for the route's heavy-truck profile. Let $A$, $G$, $S$ and $B$ be atmosphere, road geometry, surface and blackspot risks defined below. The advisory cap combines the posted limit, a risk adjustment and a blackspot cap that approaches 50 km/h or the posted limit, whichever is lower.
+Let $`p`$ be the posted speed limit in km/h, capped at 80 for the route's heavy-truck profile. Let $`A`$, $`G`$, $`S`$ and $`B`$ be atmosphere, road geometry, surface and blackspot risks defined below. The advisory cap combines the posted limit, a risk adjustment and a blackspot cap that approaches 50 km/h or the posted limit, whichever is lower.
 
 ```math
 \begin{aligned}
@@ -257,15 +257,15 @@ The suggested gap uses three seconds of travel with a 15 m minimum. Bloom rounds
 
 ### Waypoint danger score
 
-The route pipeline samples the road about every 5 km. It accumulates great-circle distances between polyline points using the haversine formula. Here $R$ is roughly 6,371 km, and latitudes $\phi$ and longitude differences $\Delta\ell$ are in radians.
+The route pipeline samples the road about every 5 km. It accumulates great-circle distances between polyline points using the haversine formula. Here $`R`$ is roughly 6,371 km, and latitudes $`\phi`$ and longitude differences $`\Delta\ell`$ are in radians.
 
 ```math
 d = 2R\arcsin\sqrt{\sin^2(\Delta\phi/2)+\cos\phi_1\cos\phi_2\sin^2(\Delta\ell/2)}
 ```
 
-Between adjacent samples at distances $s_1$ and $s_2$, the cockpit interpolates continuous telemetry $X$ as $X=(1-u)X_1+uX_2$ with $u=[(s-s_1)/(s_2-s_1)]_0^1$. It uses the nearest sample for discrete road attributes. [Route sampling](src/utils/geo.ts) · [Cockpit telemetry](src/utils/telemetry.ts)
+Between adjacent samples at distances $`s_1`$ and $`s_2`$, the cockpit interpolates continuous telemetry $`X`$ as $`X=(1-u)X_1+uX_2`$ with $`u=[(s-s_1)/(s_2-s_1)]_0^1`$. It uses the nearest sample for discrete road attributes. [Route sampling](src/utils/geo.ts) · [Cockpit telemetry](src/utils/telemetry.ts)
 
-Visibility risk rises logarithmically between 8 km and 40 m. Fine-particle risk $R_{2.5}$ is obtained by linear interpolation between the PM2.5 breakpoints $(20,0)$, $(60,0.28)$, $(120,0.58)$, $(250,0.88)$ and $(400,1)$, with the end values held outside that range.
+Visibility risk rises logarithmically between 8 km and 40 m. Fine-particle risk $`R_{2.5}`$ is obtained by linear interpolation between the PM2.5 breakpoints $`(20,0)`$, $`(60,0.28)`$, $`(120,0.58)`$, $`(250,0.88)`$ and $`(400,1)`$, with the end values held outside that range.
 
 ```math
 \begin{aligned}
@@ -277,7 +277,7 @@ B &= [(8-d_b)/7]_0^1
 \end{aligned}
 ```
 
-Here $w$ is carriageway width in metres, the divider penalty is 0.45 for an undivided road and zero otherwise, and lane penalties are 0.35 for one lane or fewer, 0.15 for two lanes and zero otherwise. The surface risk $S$ sums surface and smoothness penalties and clips the result to 0–1. For example, a poor surface adds 0.70 and bad smoothness adds 0.55. The blackspot distance $d_b$ is in km, so risk stays at 1 within 1 km and drops to 0 at 8 km. With no nearby record, $B=0$.
+Here $`w`$ is carriageway width in metres, the divider penalty is 0.45 for an undivided road and zero otherwise, and lane penalties are 0.35 for one lane or fewer, 0.15 for two lanes and zero otherwise. The surface risk $`S`$ sums surface and smoothness penalties and clips the result to 0–1. For example, a poor surface adds 0.70 and bad smoothness adds 0.55. The blackspot distance $`d_b`$ is in km, so risk stays at 1 within 1 km and drops to 0 at 8 km. With no nearby record, $`B=0`$.
 
 ```math
 \begin{aligned}
@@ -288,11 +288,11 @@ O &= 0.82\left[\frac{p-q_{\mathrm{est}}}{\max(20,p)}\right]_0^1 \\
 \end{aligned}
 ```
 
-This gives a severe individual condition room to raise the score above the weighted average. The nationwide grid uses the same overall score structure with a simplified surface lookup, dry/wet friction and an infrastructure term of $0.72B$ in place of $B(0.42+0.34A)$. Scores are rankings from the model. [Route score](src/utils/physics.ts) · [National grid score](backend/routes/command.js)
+This gives a severe individual condition room to raise the score above the weighted average. The nationwide grid uses the same overall score structure with a simplified surface lookup, dry/wet friction and an infrastructure term of $`0.72B`$ in place of $`B(0.42+0.34A)`$. Scores are rankings from the model. [Route score](src/utils/physics.ts) · [National grid score](backend/routes/command.js)
 
 ### ETA and departure comparison
 
-For each forecast hour the optimizer uses one forecast slice across the waypoints. Segment $i$ has length $\Delta s_i$ in km and uses the estimate from its starting waypoint. The ETA calculation floors the segment speed at 12 km/h and caps it against the baseline route speed before applying that floor.
+For each forecast hour the optimizer uses one forecast slice across the waypoints. Segment $`i`$ has length $`\Delta s_i`$ in km and uses the estimate from its starting waypoint. The ETA calculation floors the segment speed at 12 km/h and caps it against the baseline route speed before applying that floor.
 
 ```math
 \begin{aligned}
@@ -303,11 +303,11 @@ C &= 0.65\,D_{\max}+0.35\,\overline D+0.08\mathrm{round}\big((T-T_0)/60\big)
 \end{aligned}
 ```
 
-$T_0$ is the router's baseline ETA in seconds. $D_{\max}$ and $\overline D$ are the peak and rounded mean waypoint danger scores. Bloom chooses the lowest cost $C$, retaining the earlier hour when a later result improves the cost by 0.01 or less. The estimate compares forecast hours using the same route and vehicle. [Departure optimizer](src/utils/forecastOptimizer.ts)
+$`T_0`$ is the router's baseline ETA in seconds. $`D_{\max}`$ and $`\overline D`$ are the peak and rounded mean waypoint danger scores. Bloom chooses the lowest cost $`C`$, retaining the earlier hour when a later result improves the cost by 0.01 or less. The estimate compares forecast hours using the same route and vehicle. [Departure optimizer](src/utils/forecastOptimizer.ts)
 
 ### Light, fog and visibility in the 3D cockpit
 
-The renderer maps visual range to total extinction. It allocates at least the extinction introduced by a particulate cap to haze and treats the remainder as water-droplet fog. $V_{\mathrm{raw}}$ is the weather visibility before the cap. The function $\beta(x)=3/\mathrm{clip}(x,1,100\,000)$ keeps the renderer's denominator in range.
+The renderer maps visual range to total extinction. It allocates at least the extinction introduced by a particulate cap to haze and treats the remainder as water-droplet fog. $`V_{\mathrm{raw}}`$ is the weather visibility before the cap. The function $`\beta(x)=3/\mathrm{clip}(x,1,100\,000)`$ keeps the renderer's denominator in range.
 
 ```math
 \begin{aligned}
@@ -318,7 +318,7 @@ H &= 22+26[(V-80)/1500]_0^1
 \end{aligned}
 ```
 
-The shader applies per-channel extinction multipliers for haze and droplets, with stronger blue attenuation in the haze. At height $z$ above the road, the fog component falls exponentially with scale height $H$ in metres. $\eta$ combines local density variation and scene scale. With each ray step of length $\Delta x$, the Beer–Lambert law defines the transmitted fraction.
+The shader applies per-channel extinction multipliers for haze and droplets, with stronger blue attenuation in the haze. At height $`z`$ above the road, the fog component falls exponentially with scale height $`H`$ in metres. $`\eta`$ combines local density variation and scene scale. With each ray step of length $`\Delta x`$, the Beer–Lambert law defines the transmitted fraction.
 
 ```math
 \begin{aligned}
@@ -330,7 +330,7 @@ The shader applies per-channel extinction multipliers for haze and droplets, wit
 \end{aligned}
 ```
 
-Vector operations above are per color channel. The shader accumulates $\Delta\mathbf L$ and adds it to the transmitted scene. The scattering albedo $\omega_0$ interpolates from 0.97 for droplets to 0.68 for haze according to $\beta_{\mathrm{haze}}/\beta_{\mathrm{total}}$. Lamp contributions use softened inverse-square falloff $1/(r^2+r_0^2)$, where $r_0$ limits brightness very close to a light. Beam angle and cutoff shape the headlight contribution.
+Vector operations above are per color channel. The shader accumulates $`\Delta\mathbf L`$ and adds it to the transmitted scene. The scattering albedo $`\omega_0`$ interpolates from 0.97 for droplets to 0.68 for haze according to $`\beta_{\mathrm{haze}}/\beta_{\mathrm{total}}`$. Lamp contributions use softened inverse-square falloff $`1/(r^2+r_0^2)`$, where $`r_0`$ limits brightness very close to a light. Beam angle and cutoff shape the headlight contribution.
 
 ```math
 \begin{aligned}
@@ -339,14 +339,13 @@ P(c) &= 0.82P_{\mathrm{HG}}(c,g_s)+0.18P_{\mathrm{HG}}(-c,0.55)
 \end{aligned}
 ```
 
-This two-lobe Henyey–Greenstein phase function adds backscatter to the forward lobe so bright beams can produce a veil of light in fog. $g_s$ interpolates from 0.62 for droplets to 0.55 for haze. Beam pitch, cone width, cutoff and intensity vary with the chosen headlight mode. [Atmosphere model](src/utils/atmosphere.ts) · [Volume shader](src/components/three/volumetrics/SmogVolumeEffect.ts) · [Headlight profiles](src/components/three/beamOptics.ts)
+This two-lobe Henyey–Greenstein phase function adds backscatter to the forward lobe so bright beams can produce a veil of light in fog. $`g_s`$ interpolates from 0.62 for droplets to 0.55 for haze. Beam pitch, cone width, cutoff and intensity vary with the chosen headlight mode. [Atmosphere model](src/utils/atmosphere.ts) · [Volume shader](src/components/three/volumetrics/SmogVolumeEffect.ts) · [Headlight profiles](src/components/three/beamOptics.ts)
 
-The visible-particle overlay combines fine and coarse pollution signals as $1-(1-F)(1-C)$, where $F=[(P_{2.5}-35)/185]_0^1$ and $C=[(P_{10}-60)/260]_0^1$. Lamp illumination of those particles falls as $e^{-x/R_b}$ along the beam, where $R_b$ is the beam-range parameter. Transmission along the remaining line of sight uses $e^{-\beta d}$ for camera distance $d$. These terms control the visual effect. [Particle intensity](src/utils/atmosphere.ts) · [Particle lighting shader](src/components/three/SmogParticulates.tsx)
+The visible-particle overlay combines fine and coarse pollution signals as $`1-(1-F)(1-C)`$, where $`F=[(P_{2.5}-35)/185]_0^1`$ and $`C=[(P_{10}-60)/260]_0^1`$. Lamp illumination of those particles falls as $`e^{-x/R_b}`$ along the beam, where $`R_b`$ is the beam-range parameter. Transmission along the remaining line of sight uses $`e^{-\beta d}`$ for camera distance $`d`$. These terms control the visual effect. [Particle intensity](src/utils/atmosphere.ts) · [Particle lighting shader](src/components/three/SmogParticulates.tsx)
 
-<details>
-<summary><strong>Solar position and cockpit daylight</strong></summary>
+### Solar position and cockpit daylight
 
-The cockpit derives lighting from the forecast timestamp and waypoint. The Julian day is $\mathrm{JD}=t_{\mathrm{UTC,ms}}/86\,400\,000+2\,440\,587.5$. Set $n=\mathrm{JD}-2\,451\,545$ and express the solar coordinates below in degrees, converting angles consistently when evaluating trigonometric functions.
+The cockpit derives lighting from the forecast timestamp and waypoint. The Julian day is $`\mathrm{JD}=t_{\mathrm{UTC,ms}}/86\,400\,000+2\,440\,587.5`$. Set $`n=\mathrm{JD}-2\,451\,545`$ and express the solar coordinates below in degrees, converting angles consistently when evaluating trigonometric functions.
 
 ```math
 \begin{aligned}
@@ -359,7 +358,7 @@ M &= (357.528+0.9856003n)\bmod 360^\circ \\
 \end{aligned}
 ```
 
-$L$ is mean solar longitude, $M$ is mean anomaly, $\lambda$ is the corrected ecliptic longitude, $\varepsilon$ is obliquity, and $\alpha$ and $\delta$ are right ascension and declination. The local hour angle $H_s$ is $\mathrm{GMST}+\ell-\alpha$ wrapped into $[-180^\circ,180^\circ)$, with $\ell$ the east-positive longitude. At latitude $\phi$, solar elevation $e$ and azimuth $a$ are
+$`L`$ is mean solar longitude, $`M`$ is mean anomaly, $`\lambda`$ is the corrected ecliptic longitude, $`\varepsilon`$ is obliquity, and $`\alpha`$ and $`\delta`$ are right ascension and declination. The local hour angle $`H_s`$ is $`\mathrm{GMST}+\ell-\alpha`$ wrapped into $`[-180^\circ,180^\circ)`$, with $`\ell`$ the east-positive longitude. At latitude $`\phi`$, solar elevation $`e`$ and azimuth $`a`$ are
 
 ```math
 \begin{aligned}
@@ -369,9 +368,7 @@ a &= \big(\mathrm{atan2}(\sin H_s,\cos H_s\sin\phi-\tan\delta\cos\phi)+180^\circ
 \end{aligned}
 ```
 
-The last expression rotates the sun into the scene for vehicle heading $\psi$. Daylight fades in with $x^2(3-2x)$ where $x=[(e+6^\circ)/16^\circ]_0^1$. Streetlights switch on below $2^\circ$. [Solar position and lighting](src/utils/solar.ts)
-
-</details>
+The last expression rotates the sun into the scene for vehicle heading $`\psi`$. Daylight fades in with $`x^2(3-2x)`$ where $`x=[(e+6^\circ)/16^\circ]_0^1`$. Streetlights switch on below $`2^\circ`$. [Solar position and lighting](src/utils/solar.ts)
 
 <details>
 <summary><strong>Optical regression capture</strong></summary>
@@ -405,79 +402,6 @@ npm run dev
 ```
 
 Open [localhost:5173](http://localhost:5173/). Vite proxies `/api` to port 3000. Select **Delhi → Agra** to exercise routing, forecasts and the cockpit. The API defaults to an in-memory cache. Persistent corridor history requires the AWS ingestion pipeline.
-
-### Enable the full national grid locally
-
-The Vite build includes the nationwide geometry. Give the API the same prepared file to match the browser's road IDs. Run the following once from the repository root, then restart the API.
-
-```bash
-node -e "require('node:fs').copyFileSync('public/nh-national-simplified.geojson', 'backend/data/nh-national.geojson', require('node:fs').constants.COPYFILE_EXCL)"
-```
-
-This command preserves any existing local import. If the destination exists, check that it matches the public file. Add these entries to `backend/.env` and leave `NH_GEOJSON_URL` empty.
-
-```dotenv
-NH_SOURCE_REQUIRED=true
-REQUIRE_AWS_SERVICES=false
-```
-
-Open [the local Command Map](http://localhost:5173/#command) and expand **Data status**. The API starts its first full refresh automatically. For persistence across local restarts, set `NH_GRID_SNAPSHOT_PATH` to a writable file outside the repository.
-
-## Deploy on AWS
-
-### Frontend on Amplify Hosting
-
-Build from the repository root using [amplify.yml](amplify.yml) and publish `dist/`. Configure the following variables before building. Values prefixed with `VITE_` are visible to browsers.
-
-| Build variable | Purpose |
-| --- | --- |
-| `VITE_DRISHTI_API_BASE_URL` | Public HTTPS backend base ending in `/api` |
-| `VITE_NH_GEOJSON_URL` | Optional override for the bundled highway file. The demo uses same-origin hosting. |
-| `VITE_GOOGLE_MAPS_API_KEY`, `VITE_GOOGLE_MAP_ID` | Optional browser-restricted key and map ID for Google Maps features |
-
-S3 with CloudFront is an alternative for serving the geometry. For the gzip artifact, configure `Content-Encoding: gzip`, a GeoJSON content type and CORS for the frontend origin. The bundled path works independently of CloudFront setup.
-
-### API on EC2
-
-1. Prepare the matching geometry as above. Start with [backend/.env.example](backend/.env.example) and set `API_DOMAIN` for Caddy, `ALLOWED_ORIGINS` to the exact Amplify origin and `AWS_REGION=ap-south-1` for Mumbai.
-2. Set `NH_SOURCE_REQUIRED=true`. The [Compose configuration](backend/docker-compose.yml) stores the completed snapshot on the `nh_grid_data` volume. Keep `REQUIRE_AWS_SERVICES=false` for the single-instance demo with optional integrations. Use the built-in schedule alone for the grid.
-3. Attach an EC2 instance role for the services you enable. Keep server credentials out of Git and frontend variables. Allow public HTTPS and HTTP for Caddy, restrict SSH to your administrative IP and keep port 3000 internal.
-4. Start the stack from the repository root on the instance.
-
-```bash
-cd backend
-sudo docker compose --env-file .env up -d --build
-sudo docker compose ps
-```
-
-### Persistent history and optional services
-
-Configure the two DynamoDB tables above with string keys and TTL on `expiresAt`. Connect the standard `bloom-telemetry-queue` to the Lambda indexer with partial batch failure reporting enabled. Configure `bloom-telemetry-dlq` on the source queue. Set the API's `SQS_QUEUE_URL` to the full queue URL and `DYNAMODB_TABLE_PREFIX=bloom`.
-
-The [backend guide](backend/README.md) covers geometry preparation, Lambda packaging, IAM and optional services. The demo uses memory caching. Valkey is available for a shared cache. The optional Bedrock integration uses `apac.amazon.nova-lite-v1:0` and requires model access.
-
-## Verify the deployment
-
-| Request | What to check |
-| --- | --- |
-| `GET /api/health` | Process uptime and service states. After a publish, check SQS `lastSuccessAt`. |
-| `GET /api/health/ready` | Readiness and `geometryCoverage: "imported"` for the full network. |
-| `GET /api/command/nh-grid/status` | Refresh phase, progress, timestamps, stale flag and cell count. This is the lightweight check during startup. |
-| `GET /api/command/nh-grid` | A complete response for the bundled geometry contains 1,571 cells. |
-| `GET /api/command/trend?corridorId=NH-52` | Recorded hourly aggregates when the corridor has recent history. |
-| `POST /api/brief` | Generate a Trip Brief and check whether its source is Amazon Bedrock, Google Gemini or the local English summary. |
-
-### Tests and build
-
-```bash
-node --test tests/*.test.mjs
-npm --prefix backend test
-npx tsc --noEmit
-npm run build
-npm --prefix backend run build:lambda
-```
-
-The tests cover optical range, share links, road lookup time limits, highway import, grid refresh behavior, rate limiting, corridor history and alert expiry. The final command packages the Lambda functions for deployment.
 
 ## Code guide
 
