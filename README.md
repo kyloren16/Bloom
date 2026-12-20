@@ -24,6 +24,16 @@ In clear air, a headlight stays sharp and contained. Once fine particulates and 
 [![Bloom landing page with a wireframe city, route search and four quick corridors](docs/bloom.png)](https://bloom.amplify.app/)
 The landing page has the visuals of a 3d city which also serves as a loading screen. You can input any source and destination (We use OpenStreetMap) and put Bloom into action. Or you can scroll down and understand the physics behind our deterministic engine.
 The frontend is built using React, TypeScript, Zustand, Three.js and MapLibre GL.
+
+| Frontend layer | Technologies |
+| --- | --- |
+| UI, language and tooling | <img src="docs/tech/react.svg" alt="" height="22"> **React** &nbsp; <img src="docs/tech/typescript.svg" alt="" height="22"> **TypeScript** &nbsp; <img src="docs/tech/vite.svg" alt="" height="22"> **Vite** &nbsp; <img src="docs/tech/tailwind.svg" alt="" height="22"> **Tailwind CSS** &nbsp; <img src="docs/tech/lucide.svg" alt="" height="22"> **Lucide** |
+| State and animation | <img src="docs/tech/zustand.jpg" alt="" height="22"> **Zustand** &nbsp; <img src="docs/tech/gsap.svg" alt="" height="22"> **GSAP** |
+| 3D cockpit and effects | <img src="docs/tech/three.svg" alt="" height="22"> **Three.js** &nbsp; <img src="docs/tech/webgl.svg" alt="" height="22"> **WebGL** &nbsp; React Three Fiber and postprocessing |
+| Maps and routing | <img src="docs/tech/maplibre.svg" alt="" height="22"> **MapLibre GL JS** &nbsp; <img src="docs/tech/openfreemap.png" alt="" height="22"> **OpenFreeMap** &nbsp; <img src="docs/tech/osm.svg" alt="" height="22"> **OpenStreetMap** &nbsp; <img src="docs/tech/osrm.svg" alt="" height="22"> **OSRM** &nbsp; <img src="docs/tech/googlemaps.svg" alt="" height="22"> **Google Maps (optional)** |
+
+The interface also uses `clsx` and `tailwind-merge` for class composition. Photon powers place search. Open-Meteo supplies browser-side weather and air-quality data when needed.
+
 <img width="1919" height="910" alt="image" src="https://github.com/user-attachments/assets/8e68cb64-b40d-4ce2-b0be-efe6ec26f64e" />
 <img width="1919" height="906" alt="image" src="https://github.com/user-attachments/assets/9227e632-cd49-4fd5-9281-a2b816139248" />
 
@@ -91,7 +101,18 @@ Each cell towards the end of the 8 hour window starts fetching data sequentially
 
 > **Scope** · Bloom is a pre-trip planning and simulation prototype. Scores are relative estimates, not crash probabilities. Speed estimates are model outputs. Bloom cannot certify a road, speed or departure time as safe.
 
-## How Bloom uses AWS
+## AWS & Backend
+
+| Backend layer | Technologies |
+| --- | --- |
+| API and deployment | <img src="docs/tech/node.svg" alt="" height="22"> **Node.js 22** &nbsp; <img src="docs/tech/express.svg" alt="" height="22"> **Express 5** &nbsp; <img src="docs/tech/docker.svg" alt="" height="22"> **Docker Compose** &nbsp; <img src="docs/tech/caddy.svg" alt="" height="22"> **Caddy** &nbsp; <img src="docs/tech/pino.svg" alt="" height="22"> **Pino** |
+| Hosting and compute | <img src="docs/tech/aws-amplify.svg" alt="" height="22"> **Amplify Hosting** &nbsp; <img src="docs/tech/amazon-ec2.svg" alt="" height="22"> **Amazon EC2** &nbsp; <img src="docs/tech/aws-lambda.svg" alt="" height="22"> **AWS Lambda** &nbsp; <img src="docs/tech/esbuild.svg" alt="" height="22"> **esbuild** |
+| Telemetry and geospatial indexing | <img src="docs/tech/amazon-simple-queue-service.svg" alt="" height="22"> **Amazon SQS** &nbsp; <img src="docs/tech/amazon-dynamodb.svg" alt="" height="22"> **Amazon DynamoDB** &nbsp; <img src="docs/tech/h3.svg" alt="" height="22"> **H3** |
+| Regional briefs | <img src="docs/tech/amazon-bedrock.svg" alt="" height="22"> **Amazon Bedrock** &nbsp; <img src="docs/tech/gemini.svg" alt="" height="22"> **Google Gemini (fallback)** |
+| Weather, roads and routing | <img src="docs/tech/openmeteo.png" alt="" height="22"> **Open-Meteo** &nbsp; <img src="docs/tech/osm.svg" alt="" height="22"> **OpenStreetMap / Overpass** &nbsp; <img src="docs/tech/osrm.svg" alt="" height="22"> **OSRM** &nbsp; <img src="docs/tech/googlemaps.svg" alt="" height="22"> **Google Routes (optional)** |
+| Optional infrastructure | <img src="docs/tech/aws-systems-manager.svg" alt="" height="22"> **Systems Manager** &nbsp; <img src="docs/tech/amazon-eventbridge.svg" alt="" height="22"> **Amazon EventBridge** &nbsp; <img src="docs/tech/amazon-simple-storage-service.svg" alt="" height="22"> **Amazon S3** &nbsp; <img src="docs/tech/amazon-cloudfront.svg" alt="" height="22"> **Amazon CloudFront** &nbsp; <img src="docs/tech/valkey.svg" alt="" height="22"> **Valkey** |
+
+Express runs on Node.js and handles the HTTP routes, validation and middleware for CORS, security headers, compression and rate limits. Pino logs requests. The weather pipeline combines Open-Meteo forecasts with CAMS air-quality data, nearby METAR observations and optional WAQI station readings.
 
 ```mermaid
 flowchart TD
@@ -108,7 +129,7 @@ flowchart TD
   C -.->|Optional regional advisory| M[Amazon Bedrock · Nova Lite]
 ```
 
-**The deployed path** uses Amplify Hosting for the frontend and an EC2 instance in Mumbai for the Dockerized API. Caddy handles HTTPS. The API serves the grid, runs the refresh schedule and publishes telemetry. The browser loads the prepared highway geometry directly from Amplify, so the API can send compact cell updates without retransmitting road coordinates.
+**The deployed path** uses Amplify Hosting for the frontend and an EC2 instance in Mumbai for the Dockerized Express API. Caddy handles HTTPS. Express serves the grid and trip briefs, and the Node.js process runs the refresh schedule and publishes telemetry. The browser loads the prepared highway geometry directly from Amplify, so the API can send compact cell updates without retransmitting road coordinates.
 
 **History and alerts** run asynchronously. Amazon SQS buffers events while Lambda indexes them in DynamoDB. The indexer reports failed items individually so successful records in the same batch can finish. Repeated failures move to a dead-letter queue for investigation.
 
@@ -130,7 +151,7 @@ A visitor should be able to open the map without waiting for thousands of weathe
 
 The schedule reduces repeated requests across visitors. Provider quotas still apply. The first build can take several minutes. A successful API health check alone does not establish that telemetry is current.
 
-## How to interpret the model
+## Physics
 
 ### Where the inputs come from
 
@@ -142,41 +163,224 @@ The schedule reduces repeated requests across visitors. Provider quotas still ap
 | Highway shapes | The [prepared GeoJSON](public/nh-national-simplified.geojson) preserves segment IDs, road attributes and H3 assignments after Mapshaper simplification. Proposed and under-construction entries are excluded during preparation. |
 | Historical blackspots | The [bundled points](src/data/morth_blackspots.json) are approximate and incomplete. Nationwide highway geometry does not imply nationwide crash-site coverage. The optional blackspot table needs a separate point dataset. |
 
-### How a waypoint becomes a score
+### Visibility from weather, humidity and particles
 
-The [route pipeline](src/services/pipeline.ts) combines the inputs at each sample. The [physics model](src/utils/physics.ts) gives atmosphere **45%**, road geometry **22%**, surface condition **18%** and blackspot proximity **15%** of the weighted score. A severe individual factor can raise the result above that average. These are engineering heuristics without calibration against observed crash probabilities.
+Bloom first takes the lower of weather-model visibility and a nearby usable METAR observation, when one is available. Fine particulate concentration $P_{2.5}$ and coarse particulate concentration $P_c$ are in $\mu\mathrm{g}/\mathrm{m}^3$. Relative humidity $RH$ is a percentage. Write $\operatorname{clip}(x,a,b)=\min(b,\max(a,x))$ and $[x]_0^1=\operatorname{clip}(x,0,1)$ throughout this section.
 
-For speed `v` in metres per second, Bloom models stopping distance as
-
-```text
-stopping distance = v × reaction time + v² / (2 × friction × gravity)
+```math
+\begin{aligned}
+P_f &= \max(0,P_{2.5}), \qquad P_c = \max(0,P_{10}-P_f) \\
+a_w &= \operatorname{clip}(RH/100,0,0.97) \\
+f_{RH} &= \operatorname{clip}\big((1-a_w)^{-0.45},1,4.5\big) \\
+\beta_{\mathrm{PM}} &= (8.5\times10^{-6})P_f f_{RH} + (1.6\times10^{-6})P_c \\
+V_{\mathrm{PM}} &= \operatorname{clip}\left(\frac{3}{\max(10^{-5},\beta_{\mathrm{PM}})},45,10\,000\right)
+\end{aligned}
 ```
 
-At 100 km/h, the model's default 1.8-second reaction delay alone accounts for **50 metres** before braking begins. The model adjusts friction for surface, moisture and vehicle class. To estimate a speed ceiling it uses a braking reserve and a practical sight-distance heuristic of `max(8 m, 0.35 × visibility − 10 m)`, then applies additional road and hazard constraints.
+The humidity factor increases fine-particle extinction as particles absorb moisture. Subtracting fine PM from PM10 avoids counting it twice. The extinction coefficient $\beta_{\mathrm{PM}}$ is in inverse metres. The constant $3 \approx -\ln(0.05)$ comes from the Koschmieder contrast convention used here.
 
-The [departure optimizer](src/utils/forecastOptimizer.ts) evaluates the route at each forecast hour and minimizes the following cost. A difficult stretch carries more weight than the route average, so a long clear section cannot easily mask it.
-
-```text
-cost = 0.65 × peak danger + 0.35 × mean danger + 0.08 × extra travel minutes
+```math
+V =
+\begin{cases}
+\min(V_0,V_{\mathrm{PM}}) & P_f+0.25P_c>25 \\
+V_0 & \text{otherwise}
+\end{cases}
+\qquad
+V_0 = \min(V_{\mathrm{weather}},V_{\mathrm{METAR}})
 ```
 
-Each comparison uses a common forecast hour across the sampled waypoints. Conditions can change during a journey. The suggested window depends on the available forecast and the model assumptions.
+Without a usable METAR, $V_0$ is the weather estimate alone. Optional WAQI station data is averaged within 20 km using inverse-square weights $w_i=1/\max(0.5,d_i)^2$, with distances $d_i$ in km. For the resulting AQI $I=\sum_i w_i I_i/\sum_i w_i$, the backend estimates PM2.5 by interpolating within its breakpoint band, $P=P_\ell+(I-I_\ell)(P_h-P_\ell)/(I_h-I_\ell)$. This is a station-derived estimate. [Visibility model](backend/services/visibilityPhysics.js) · [Sensor fusion](backend/services/groundSensors.js) · [Browser atmosphere model](src/utils/atmosphere.ts)
+
+### Traction, stopping distance and the reflex test
+
+A vehicle moving at $v=q/3.6$ metres per second for a speed of $q$ km/h covers $vt_r$ before braking. Bloom assumes constant braking deceleration $a=\mu g$ on a level road, with $g=9.81\,\mathrm{m}/\mathrm{s}^2$. The standard reaction time $t_r$ is 1.8 seconds, which adds **50 m** at 100 km/h before braking starts. The reflex test uses the time from the cue to the user's brake input with a minimum of 90 ms.
+
+```math
+d_{\mathrm{stop}} = d_{\mathrm{reaction}} + d_{\mathrm{braking}}
+= vt_r + \frac{v^2}{2\mu g}
+```
+
+```math
+\mu = k_{\mathrm{vehicle}}\mu_{\mathrm{road}},
+\qquad
+\mu_{\mathrm{road}} =
+\begin{cases}
+0.30 & \text{poor surface or smoothness} \\
+0.45 & \text{rain, humidity at least 92 percent, or visibility below 1 km} \\
+0.70 & \text{otherwise}
+\end{cases}
+```
+
+| Vehicle | Brake factor $k_{\mathrm{vehicle}}$ |
+| --- | ---: |
+| Hatchback | 1.00 |
+| SUV | 0.94 |
+| Two-wheeler | 0.82 |
+| Heavy truck | 0.68 |
+
+If the hazard is $d$ metres away when the reflex-test cue appears, the stopping margin is $d-d_{\mathrm{stop}}$. The simulated impact speed, in km/h, follows from the distance available for braking after reaction.
+
+```math
+q_{\mathrm{impact}} =
+3.6\sqrt{\max\big(0,v^2-2\mu g\max(0,d-vt_r)\big)}
+```
+
+If the vehicle reaches the hazard during the reaction phase, speed is unchanged. If braking uses less than the available distance, impact speed is zero. [Vehicle physics](src/utils/physics.ts) · [Reflex test](src/components/three/ReactionTestOverlay.tsx)
+
+### Estimated speed ceiling and following distance
+
+Bloom converts visibility $V$ into a practical sight distance $D$. The speed ceiling uses 75% of the modeled braking capability and solves the stopping-distance quadratic at that sight distance.
+
+```math
+\begin{aligned}
+D &= \max(8,\ 0.35V-10) \\
+a_c &= 0.75\mu g \\
+q_{\mathrm{sight}} &= 3.6\left(\sqrt{(a_ct_r)^2+2a_cD}-a_ct_r\right)
+\end{aligned}
+```
+
+Let $p$ be the posted speed limit in km/h, capped at 80 for the route's heavy-truck profile. Let $A$, $G$, $S$ and $B$ be atmosphere, road geometry, surface and blackspot risks defined below. The advisory cap combines the posted limit, a risk adjustment and a blackspot cap that approaches 50 km/h or the posted limit, whichever is lower.
+
+```math
+\begin{aligned}
+r &= \max\big(0.32,\ 1-(0.20G+0.20\max(0,S-0.05)+0.35B+0.18A)\big) \\
+p_b &= \min(p,50) \\
+p_{\mathrm{cap}} &= \min\big(p,\ p_b+(p-p_b)(1-B),\ \max(15,pr)\big) \\
+q_{\mathrm{est}} &= (1-0.10B)\min(q_{\mathrm{sight}},p_{\mathrm{cap}}) \\
+d_{\mathrm{follow}} &= \max\left(15,\ 3\frac{q_{\mathrm{est}}}{3.6}\right)
+\end{aligned}
+```
+
+The suggested gap uses three seconds of travel with a 15 m minimum. Bloom rounds down displayed speed ceilings. These coefficients are planning assumptions and the model has no guarantee of safe stopping on a specific road. [Vehicle physics](src/utils/physics.ts) · [Server speed calculation](backend/services/visibilityPhysics.js)
+
+### Waypoint danger score
+
+The route pipeline samples the road about every 5 km. It accumulates great-circle distances between polyline points using the haversine formula. Here $R$ is roughly 6,371 km, and latitudes $\phi$ and longitude differences $\Delta\ell$ are in radians.
+
+```math
+d = 2R\arcsin\sqrt{\sin^2(\Delta\phi/2)+\cos\phi_1\cos\phi_2\sin^2(\Delta\ell/2)}
+```
+
+Between adjacent samples at distances $s_1$ and $s_2$, the cockpit interpolates continuous telemetry $X$ as $X=(1-u)X_1+uX_2$ with $u=[(s-s_1)/(s_2-s_1)]_0^1$. It uses the nearest sample for discrete road attributes. [Route sampling](src/utils/geo.ts) · [Cockpit telemetry](src/utils/telemetry.ts)
+
+Visibility risk rises logarithmically between 8 km and 40 m. Fine-particle risk $R_{2.5}$ is obtained by linear interpolation between the PM2.5 breakpoints $(20,0)$, $(60,0.28)$, $(120,0.58)$, $(250,0.88)$ and $(400,1)$, with the end values held outside that range.
+
+```math
+\begin{aligned}
+R_V &= 1-\frac{\ln(\operatorname{clip}(V,40,8000)/40)}{\ln(8000/40)} \\
+R_{\mathrm{PM}} &= \max\big(R_{2.5},0.85[(P_{10}-50)/400]_0^1\big) \\
+A &= [0.78\max(R_V,0.90R_{\mathrm{PM}})+0.14(R_V+R_{\mathrm{PM}})]_0^1 \\
+G &= [0.60[(11-w)/6]_0^1 + r_{\mathrm{divider}} + r_{\mathrm{lanes}}]_0^1 \\
+B &= [(8-d_b)/7]_0^1
+\end{aligned}
+```
+
+Here $w$ is carriageway width in metres, the divider penalty is 0.45 for an undivided road and zero otherwise, and lane penalties are 0.35 for one lane or fewer, 0.15 for two lanes and zero otherwise. The surface risk $S$ sums surface and smoothness penalties and clips the result to 0–1. For example, a poor surface adds 0.70 and bad smoothness adds 0.55. The blackspot distance $d_b$ is in km, so risk stays at 1 within 1 km and drops to 0 at 8 km. With no nearby record, $B=0$.
+
+```math
+\begin{aligned}
+W &= 0.45A + 0.22G + 0.18S + 0.15B \\
+I_{\mathrm{road}} &= \max\big(0.42G,\ 0.58S,\ B(0.42+0.34A)\big) \\
+O &= 0.82\left[\frac{p-q_{\mathrm{est}}}{\max(20,p)}\right]_0^1 \\
+\mathrm{Danger} &= \operatorname{round}\left(100[\max(W,\ 0.92A,\ I_{\mathrm{road}},\ 0.58W+0.48O)]_0^1\right)
+\end{aligned}
+```
+
+This gives a severe individual condition room to raise the score above the weighted average. The nationwide grid uses the same overall score structure with a simplified surface lookup, dry/wet friction and an infrastructure term of $0.72B$ in place of $B(0.42+0.34A)$. Scores are rankings from the model. [Route score](src/utils/physics.ts) · [National grid score](backend/routes/command.js)
+
+### ETA and departure comparison
+
+For each forecast hour the optimizer uses one forecast slice across the waypoints. Segment $i$ has length $\Delta s_i$ in km and uses the estimate from its starting waypoint. The ETA calculation floors the segment speed at 12 km/h and caps it against the baseline route speed before applying that floor.
+
+```math
+\begin{aligned}
+q_0 &= \frac{s_{\mathrm{route}}}{\max(0.1,T_0/3600)} \\
+q_i &= \max(12,\min(q_0,q_{\mathrm{est},i})) \\
+T &= \max\left(T_0,\ 3600\sum_i\frac{\Delta s_i}{q_i}\right) \\
+C &= 0.65\,D_{\max}+0.35\,\overline D+0.08\operatorname{round}\big((T-T_0)/60\big)
+\end{aligned}
+```
+
+$T_0$ is the router's baseline ETA in seconds. $D_{\max}$ and $\overline D$ are the peak and rounded mean waypoint danger scores. Bloom chooses the lowest cost $C$, retaining the earlier hour when a later result improves the cost by 0.01 or less. The estimate compares forecast hours using the same route and vehicle. [Departure optimizer](src/utils/forecastOptimizer.ts)
+
+### Light, fog and visibility in the 3D cockpit
+
+The renderer maps visual range to total extinction. It allocates at least the extinction introduced by a particulate cap to haze and treats the remainder as water-droplet fog. $V_{\mathrm{raw}}$ is the weather visibility before the cap. The function $\beta(x)=3/\operatorname{clip}(x,1,100\,000)$ keeps the renderer's denominator in range.
+
+```math
+\begin{aligned}
+\beta_{\mathrm{total}} &= \beta(V) \\
+\beta_{\mathrm{haze}} &= \min\big(\beta_{\mathrm{total}},\max(\beta_{\mathrm{PM}},\beta_{\mathrm{total}}-\beta(V_{\mathrm{raw}}))\big) \\
+\beta_{\mathrm{fog}} &= \beta_{\mathrm{total}}-\beta_{\mathrm{haze}} \\
+H &= 22+26[(V-80)/1500]_0^1
+\end{aligned}
+```
+
+The shader applies per-channel extinction multipliers for haze and droplets, with stronger blue attenuation in the haze. At height $z$ above the road, the fog component falls exponentially with scale height $H$ in metres. $\eta$ combines local density variation and scene scale. With each ray step of length $\Delta x$, the Beer–Lambert law defines the transmitted fraction.
+
+```math
+\begin{aligned}
+\boldsymbol{\beta}(z) &= \eta\left(\boldsymbol{\beta}_{\mathrm{haze}}+\boldsymbol{\beta}_{\mathrm{fog}}e^{-z/H}\right) \\
+\mathbf T_{\mathrm{step}} &= \exp\big(-\boldsymbol{\beta}(z)\Delta x\big) \\
+\mathbf T_{\mathrm{out}} &= \mathbf T_{\mathrm{in}}\odot\mathbf T_{\mathrm{step}} \\
+\Delta\mathbf L &= \mathbf T_{\mathrm{in}}\odot(1-\mathbf T_{\mathrm{step}})
+\odot\big(\mathbf L_{\mathrm{ambient}}+\omega_0(\mathbf L_{\mathrm{sun}}+\mathbf L_{\mathrm{lamps}})\big)
+\end{aligned}
+```
+
+Vector operations above are per color channel. The shader accumulates $\Delta\mathbf L$ and adds it to the transmitted scene. The scattering albedo $\omega_0$ interpolates from 0.97 for droplets to 0.68 for haze according to $\beta_{\mathrm{haze}}/\beta_{\mathrm{total}}$. Lamp contributions use softened inverse-square falloff $1/(r^2+r_0^2)$, where $r_0$ limits brightness very close to a light. Beam angle and cutoff shape the headlight contribution.
+
+```math
+\begin{aligned}
+P_{\mathrm{HG}}(c,g_s) &= \frac{1-g_s^2}{4\pi(1+g_s^2-2g_sc)^{3/2}}, \qquad c=\cos\theta \\
+P(c) &= 0.82P_{\mathrm{HG}}(c,g_s)+0.18P_{\mathrm{HG}}(-c,0.55)
+\end{aligned}
+```
+
+This two-lobe Henyey–Greenstein phase function adds backscatter to the forward lobe so bright beams can produce a veil of light in fog. $g_s$ interpolates from 0.62 for droplets to 0.55 for haze. Beam pitch, cone width, cutoff and intensity vary with the chosen headlight mode. [Atmosphere model](src/utils/atmosphere.ts) · [Volume shader](src/components/three/volumetrics/SmogVolumeEffect.ts) · [Headlight profiles](src/components/three/beamOptics.ts)
+
+The visible-particle overlay combines fine and coarse pollution signals as $1-(1-F)(1-C)$, where $F=[(P_{2.5}-35)/185]_0^1$ and $C=[(P_{10}-60)/260]_0^1$. Lamp illumination of those particles falls as $e^{-x/R_b}$ along the beam, where $R_b$ is the beam-range parameter. Transmission along the remaining line of sight uses $e^{-\beta d}$ for camera distance $d$. These terms control the visual effect. [Particle intensity](src/utils/atmosphere.ts) · [Particle lighting shader](src/components/three/SmogParticulates.tsx)
 
 <details>
-<summary><strong>Inside the 3D renderer and its optical regression check</strong></summary>
+<summary><strong>Solar position and cockpit daylight</strong></summary>
 
-The [volumetric renderer](src/components/three/volumetrics/) integrates scattered light along the camera ray. The [atmosphere model](src/utils/atmosphere.ts) separates particles from water droplets. Headlight aim, particle scattering and changing sun angle affect the view. The small route-map preview uses cockpit frames so it shows the same environment.
+The cockpit derives lighting from the forecast timestamp and waypoint. The Julian day is $\mathrm{JD}=t_{\mathrm{UTC,ms}}/86\,400\,000+2\,440\,587.5$. Set $n=\mathrm{JD}-2\,451\,545$ and express the solar coordinates below in degrees, converting angles consistently when evaluating trigonometric functions.
 
-The cockpit can cap the rendered optical range in dry smog. This is a visual heuristic. The controlled comparison below holds weather visibility at 6,000 m and varies the particulate inputs.
+```math
+\begin{aligned}
+L &= (280.46+0.9856474n)\bmod 360^\circ \\
+M &= (357.528+0.9856003n)\bmod 360^\circ \\
+\lambda &= L+1.915\sin M+0.02\sin(2M), \qquad \varepsilon=23.439-0.0000004n \\
+\alpha &= \operatorname{atan2}(\cos\varepsilon\sin\lambda,\cos\lambda) \\
+\delta &= \arcsin(\sin\varepsilon\sin\lambda) \\
+\mathrm{GMST} &= (280.46061837+360.98564736629n)\bmod 360^\circ
+\end{aligned}
+```
+
+$L$ is mean solar longitude, $M$ is mean anomaly, $\lambda$ is the corrected ecliptic longitude, $\varepsilon$ is obliquity, and $\alpha$ and $\delta$ are right ascension and declination. The local hour angle $H_s$ is $\mathrm{GMST}+\ell-\alpha$ wrapped into $[-180^\circ,180^\circ)$, with $\ell$ the east-positive longitude. At latitude $\phi$, solar elevation $e$ and azimuth $a$ are
+
+```math
+\begin{aligned}
+e &= \arcsin(\sin\phi\sin\delta+\cos\phi\cos\delta\cos H_s) \\
+a &= \big(\operatorname{atan2}(\sin H_s,\cos H_s\sin\phi-\tan\delta\cos\phi)+180^\circ\big)\bmod 360^\circ \\
+\mathbf u_{\mathrm{sun}} &= (\cos e\sin(a-\psi),\ \sin e,\ -\cos e\cos(a-\psi))
+\end{aligned}
+```
+
+The last expression rotates the sun into the scene for vehicle heading $\psi$. Daylight fades in with $x^2(3-2x)$ where $x=[(e+6^\circ)/16^\circ]_0^1$. Streetlights switch on below $2^\circ$. [Solar position and lighting](src/utils/solar.ts)
+
+</details>
+
+<details>
+<summary><strong>Optical regression capture</strong></summary>
 
 ![Controlled cockpit previews with clear air on the left and dry smog on the right](docs/optical-range-check.png)
 
-| Test scene | PM2.5 / PM10 in µg/m³ | Rendered optical range |
-| --- | --- | --- |
-| Cleaner air, left | 10 / 40 | 6,000 m |
-| Dry smog, right | 180 / 210 | 809 m |
+The capture illustrates cleaner air and heavier smog. The current humidity-dependent model is covered by the optical regression suite.
 
-Run `node --test tests/smog-optics.test.mjs` to check the underlying calculations.
+```bash
+node --test tests/smog-optics.test.mjs
+```
 
 </details>
 
@@ -288,3 +492,5 @@ The tests cover optical range, share links, road lookup time limits, highway imp
 Built by **Ritvik Kumar** for the **WinterHacks AWS Hackathon**. Bloom uses React, TypeScript, Zustand, Three.js, MapLibre GL, H3, Node.js and Express. The national map screenshot comes from the deployed app. The route, cockpit and brief captures use the local app with the Delhi–Agra preset.
 
 The project code is available under the [MIT License](LICENSE). Third-party maps and datasets retain their respective licenses and attribution requirements. Map data © OpenStreetMap contributors, with tiles from OpenFreeMap and OpenMapTiles. Highway geometry is derived from the PM GatiShakti / MoRTH export. Weather and air-quality inputs come from Open-Meteo and CAMS.
+
+Technology logos come from the projects’ own sites, the Iconify Logos and Simple Icons collections, and the AWS Architecture Icons package. [Iconify Logos](https://icon-sets.iconify.design/logos/) · [Simple Icons](https://simpleicons.org/) · [AWS Architecture Icons](https://aws.amazon.com/architecture/icons/)
